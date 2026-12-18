@@ -1,84 +1,132 @@
 // -----------------------------------------------------------------------------
-//  ui_renderer.h - round-AMOLED renderer: procedural animated face, bezel stat
-//  arcs, reply text wrapped to the circle, thinking spinner, optional MJPEG
-//  clips per mood. Owned and called exclusively by the UI task (core 1).
+//  ui_renderer.h - CavieBuddy screens for the 466x466 round AMOLED, drawn as
+//  in the mockups: home (status bar, pixel-art dog, name + level, 5 hearts),
+//  activity scenes, conversation, pages (needs, memory, timer, growth/style),
+//  radial menu, notifications, voice, mini-games, setup QR, OTA progress.
+//  Owned and called exclusively by the UI task (core 1).
 // -----------------------------------------------------------------------------
 #pragma once
 
 #include <M5Unified.h>
 
+#include "companion.h"
 #include "mjpeg_player.h"
 #include "pet_state.h"
+
+enum class Page : uint8_t { Home = 0, Needs, Memory, Timer, Style, Count };
+
+constexpr int kMenuItems = 8;
+
+// Everything the screens need besides the pet itself (built by the UI task).
+struct UiModel {
+  Page page = Page::Home;
+  bool menuOpen = false;
+  bool voiceRecording = false;
+  bool voiceWaiting = false;      // clip sent, waiting for transcript/reply
+  float voiceLevel = 0;
+  float voiceProgress = 0;
+  uint8_t styleSel = 0;           // accessory being previewed on the Style page
+  uint8_t accessory = 0;          // equipped accessory
+  bool night = false;
+  bool timeValid = false;
+  uint8_t hour = 0, minute = 0;
+  int battery = -1;               // %, -1 unknown
+  bool charging = false;
+  bool wifiOn = false;
+  bool muted = false;
+  companion::Pomo pomo = companion::Pomo::Off;
+  uint32_t pomoRemainS = 0, pomoTotalS = 1;
+  uint8_t pomoDone = 0;
+  char petName[20] = "Pepita";
+  bool italian = true;
+  bool setupMode = false;
+  char apSsid[24] = {0};
+  char apPass[12] = {0};
+  int ota = -1;
+  char toast[48] = {0};           // short message, e.g. "Microfono non disponibile"
+  uint32_t toastUntilMs = 0;
+};
 
 class UiRenderer {
  public:
   bool begin();
+  void render(const PetState& s, const UiModel& m, uint32_t nowMs);
 
-  // Draws one complete frame and pushes it to the panel.
-  void render(const PetState& s, uint32_t nowMs);
+  // ---- Hit testing (screen coordinates) ----
+  int menuItemAt(int x, int y) const;          // -1 = none
+  int noticeButtonAt(int x, int y) const;      // 1 = yes, 0 = no, -1 = none
+  bool dogAt(int x, int y, const PetState& s) const;
+  int styleArrowAt(int x, int y) const;        // -1 left, +1 right, 0 none
+  bool timerCenterAt(int x, int y) const;
 
-  // Short overlay animation (food, heart, ball, ...) for local feedback.
-  void notifyEvent(PetEvent ev, uint32_t nowMs);
-
-  // Touch helpers: polar zones of the round screen.
-  enum class Zone : uint8_t { Center, Left, Right, Top, Bottom };
-  Zone zoneAt(int x, int y) const;
+  static const char* menuLabel(int i, bool italian);
 
   bool usingSprite() const { return sprite_ != nullptr; }
-
-  // Rendering mode. On the StopWatch M5GFX already keeps a PSRAM framebuffer
-  // in front of the CO5300 (flushed at endWrite), so "direct" drawing is
-  // flicker-free and is the default there; "sprite" adds our own back buffer.
   bool setSpriteMode(bool on);
-
-  // Full-screen colour bars + rings for a few seconds (display self-test).
   void showTestPattern(uint32_t nowMs) { testUntilMs_ = nowMs + 4000; }
-
   uint32_t frames() const { return frames_; }
   uint32_t lastFrameUs() const { return lastFrameUs_; }
   int width() const { return w_; }
   int height() const { return h_; }
 
  private:
+  using G = lgfx::LGFXBase;
+
+  // Screens
+  void drawHome(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  void drawConversation(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  void drawNeeds(G* g, const PetState& s, const UiModel& m);
+  void drawMemory(G* g, const PetState& s, const UiModel& m);
+  void drawTimer(G* g, const UiModel& m, uint32_t now);
+  void drawStyle(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  void drawMenu(G* g, const UiModel& m, uint32_t now);
+  void drawNotice(G* g, const PetState& s, uint32_t now);
+  void drawVoice(G* g, const UiModel& m, uint32_t now);
+  void drawGame(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  void drawSetup(G* g, const UiModel& m);
+  void drawOta(G* g, const UiModel& m);
+  void drawToast(G* g, const UiModel& m, uint32_t now);
+
+  // Pieces
+  void drawStatusBar(G* g, const UiModel& m, int y);
+  void drawNightSky(G* g, uint32_t now);
+  void drawPageDots(G* g, const UiModel& m);
+  void drawDogScene(G* g, const PetState& s, const UiModel& m, int cx, int cy, int scale,
+                    uint32_t now, bool allowScene);
+  void drawNameLine(G* g, const PetState& s, const UiModel& m, int baseline);
+  void drawHearts(G* g, const PetState& s, int cy);
+  void drawBubble(G* g, const char* text, int topY, int maxLines, uint32_t shownMs, uint32_t now,
+                  bool small);
+  void drawWaveform(G* g, int cy, float level, bool active, uint32_t now);
+  void drawThinkingDots(G* g, int cx, int cy, uint32_t now);
+  void drawConfetti(G* g, uint32_t now);
+  bool drawClipIfAny(G* g, Mood mood, uint32_t now);
+  void drawTestPattern(G* g);
+  void bar(G* g, int x, int y, int w, int h, uint8_t value, uint16_t color);
+
+  int dogScale(const PetState& s) const;
+  void updateAnim(const PetState& s, uint32_t now);
+
   struct Anim {
     uint32_t nextBlinkMs = 0;
     uint32_t blinkStartMs = 0;
-    uint32_t nextGlanceMs = 0;
-    float lookX = 0, lookY = 0;          // current (smoothed) gaze, -1..1
-    float targetX = 0, targetY = 0;
     uint32_t replySeq = 0;
     uint32_t replyShownMs = 0;
-    PetEvent fxEvent = PetEvent::Count;  // Count = none
-    uint32_t fxStartMs = 0;
-    uint32_t lastFrameMs = 0;
+    uint32_t levelSeq = 0;
+    uint32_t confettiMs = 0;
+    uint32_t noticeSeq = 0;
+    uint32_t noticeShownMs = 0;
+    float wave[24] = {0};
+    uint8_t waveHead = 0;
+    uint32_t lastWaveMs = 0;
   };
 
-  void drawFace(lgfx::LGFXBase* g, const PetState& s, uint32_t now, int cx, int cy);
-  void drawEye(lgfx::LGFXBase* g, int ex, int ey, int w, int h, int pupilR, float open,
-               uint32_t now);
-  void drawMouth(lgfx::LGFXBase* g, Mood mood, int cx, int my, uint32_t now);
-  void drawMoodAccent(lgfx::LGFXBase* g, Mood mood, int cx, int cy, uint32_t now);
-  void drawHud(lgfx::LGFXBase* g, const PetState& s, uint32_t now);
-  void drawSpinner(lgfx::LGFXBase* g, uint32_t now);
-  void drawReply(lgfx::LGFXBase* g, const PetState& s, uint32_t now);
-  void drawStatus(lgfx::LGFXBase* g, const PetState& s, uint32_t now);
-  void drawEventFx(lgfx::LGFXBase* g, uint32_t now);
-  void drawHeart(lgfx::LGFXBase* g, int x, int y, int size, uint16_t color);
-  void drawStatArc(lgfx::LGFXBase* g, float a0, float a1, uint8_t value, uint16_t color,
-                   bool warn, uint32_t now);
-  bool drawClipIfAny(lgfx::LGFXBase* g, Mood mood, uint32_t now);
-  void updateAnim(const PetState& s, uint32_t now);
-  void wrapText(lgfx::LGFXBase* g, const char* text, int topY, int lineH, int maxLines,
-                uint16_t color);
-
-  M5Canvas* sprite_ = nullptr;      // full-screen back buffer in PSRAM
-  M5Canvas* clipSprite_ = nullptr;  // last decoded MJPEG frame
+  M5Canvas* sprite_ = nullptr;
+  M5Canvas* clipSprite_ = nullptr;
   MjpegPlayer player_;
   bool hasClip_[(int)Mood::Count] = {false};
   int clipMood_ = -1;
   uint32_t nextClipFrameMs_ = 0;
-
-  void drawTestPattern(lgfx::LGFXBase* g, uint32_t now);
 
   uint32_t testUntilMs_ = 0;
   uint32_t frames_ = 0;

@@ -24,12 +24,23 @@ const Note kReply[] = {{1047, 70}, {0, 25}, {1568, 110}, {0, 0}};
 const Note kLowStat[] = {{440, 120}, {0, 60}, {440, 120}, {0, 60}, {330, 220}, {0, 0}};
 const Note kBoot[] = {{523, 80}, {659, 80}, {784, 80}, {1047, 160}, {0, 0}};
 
-const Note* const kTracks[] = {kClick, kFeed, kPlay, kPet, kReply, kLowStat, kBoot};
+const Note kLevelUp[] = {{784, 90}, {988, 90}, {1175, 90}, {1568, 260}, {0, 0}};
+const Note kNotify[] = {{1319, 90}, {0, 60}, {1319, 90}, {0, 0}};
+const Note kGameHit[] = {{1568, 35}, {2093, 45}, {0, 0}};
+const Note kGameWin[] = {{1047, 90}, {1319, 90}, {1568, 90}, {2093, 220}, {0, 0}};
+const Note kGameMiss[] = {{330, 90}, {247, 140}, {0, 0}};
+const Note kMicOn[] = {{988, 60}, {1480, 80}, {0, 0}};
+const Note kMicOff[] = {{1480, 60}, {988, 80}, {0, 0}};
+
+const Note* const kTracks[] = {kClick,   kFeed,    kPlay,    kPet,     kReply,
+                               kLowStat, kBoot,    kLevelUp, kNotify,  kGameHit,
+                               kGameWin, kGameMiss, kMicOn,  kMicOff};
 
 QueueHandle_t gQueue = nullptr;
 const Note* gCur = nullptr;
 uint32_t gNoteEndMs = 0;
 bool gMuted = false;
+bool gSuspended = false;
 
 }  // namespace
 
@@ -43,7 +54,7 @@ void play(Id id) {
 }
 
 void update(uint32_t now) {
-  if (!gQueue || !M5.Speaker.isEnabled()) return;
+  if (!gQueue || gSuspended || !M5.Speaker.isEnabled()) return;
 
   if (gCur && (int32_t)(now - gNoteEndMs) >= 0) {
     ++gCur;
@@ -77,5 +88,21 @@ void setMuted(bool m) {
 }
 
 bool muted() { return gMuted; }
+
+void suspend() {
+  if (gSuspended) return;
+  gSuspended = true;
+  gCur = nullptr;
+  if (gQueue) xQueueReset(gQueue);
+  M5.Speaker.stop();
+  M5.Speaker.end();
+}
+
+void resume() {
+  if (!gSuspended) return;
+  M5.Speaker.begin();
+  M5.Speaker.setVolume(SFX_VOLUME);
+  gSuspended = false;
+}
 
 }  // namespace sfx

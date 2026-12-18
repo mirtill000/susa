@@ -4,79 +4,116 @@
 #include "pet_state.h"
 
 #include <Preferences.h>
+#include <math.h>
 
-#include "config.h"
+#include "settings.h"
 
 PetStore gPet;
 
 namespace {
 
 constexpr const char* kNvsNamespace = "pet";
-constexpr uint8_t kSchemaVersion = 1;
-// AI-chosen mood is kept this long after an interaction before the game loop
-// goes back to the stat-derived mood.
-constexpr uint32_t kMoodHoldMs = 180000UL;
+constexpr uint8_t kSchemaVersion = 2;
+constexpr uint32_t kMoodHoldMs = 180000UL;  // AI mood kept 3 min after a reply
 
 const char* const kMoodNames[] = {"idle", "happy", "curious", "hungry", "sleepy", "alert"};
-const char* const kEventNames[] = {"FEED", "PLAY", "PET", "CHECK_IN", "BUTTON_PRESS"};
+const char* const kEventNames[] = {"FEED", "PLAY", "PET", "CHECK_IN", "BUTTON_PRESS", "WALK",
+                                   "BATH", "VOICE", "GAME", "POMODORO", "MORNING"};
+const char* const kWishNames[] = {"none", "play", "walk", "food", "bath", "sleep"};
 
 uint8_t clampStat(int v) { return (uint8_t)constrain(v, 0, 100); }
 
-// ---- Offline reply banks (ASCII only, <= 90 chars) ---------------------------
-const char* const kFeedReplies[] = {
-    "Gnam gnam! Delizioso, grazie!",
-    "Yum! My tummy is happy now.",
-    "Che buono! Ne vorrei ancora... forse.",
-    "Crunch crunch! Best snack ever.",
+// ---- Offline reply banks: {italian, english} ------------------------------------
+struct Line {
+  const char* it;
+  const char* en;
 };
-const char* const kFeedFullReplies[] = {
-    "Sono pieno! Magari piu tardi :)",
-    "No more, I'm stuffed!",
-};
-const char* const kPlayReplies[] = {
-    "Evviva! Giochiamo ancora!",
-    "Wheee! That was fun!",
-    "Ti ho preso! Tocca a te!",
-    "Again, again, again!",
-};
-const char* const kPlayTiredReplies[] = {
-    "Troppo stanco... facciamo un pisolino?",
-    "Zzz... too sleepy to play now.",
-};
-const char* const kPetReplies[] = {
-    "Purr... che coccole!",
-    "Aww, I love head pats.",
-    "Ancora, ancora! Mi piace!",
-    "You're my favourite human.",
-};
-const char* const kCheckInReplies[] = {
-    "Tutto ok qui. Ti penso!",
-    "Just chilling in my little circle.",
-    "Hai un minuto per me?",
-    "I counted the pixels. Still 466!",
-};
-const char* const kHungryCheckIn[] = {
-    "Ho fame... un biscottino?",
-    "My tummy is rumbling!",
-};
-const char* const kSleepyCheckIn[] = {
-    "Sbadiglio... che sonno.",
-    "Low battery... I mean, sleepy.",
-};
-const char* const kPokeReplies[] = {
-    "Ehi! Mi hai chiamato?",
-    "Boop! Hello there.",
-    "Si? Dimmi tutto!",
-};
+const Line kFeed[] = {{"Gnam gnam! Che buono, grazie!", "Yum! My tummy is happy now."},
+                      {"Crocchette! Il mio piatto preferito!", "Crunch crunch! Best snack ever."},
+                      {"Mmm... ancora un bocconcino?", "Delicious! One more bite?"}};
+const Line kFeedFull[] = {{"Pancia piena! Magari più tardi :)", "I'm stuffed! Maybe later :)"}};
+const Line kPlay[] = {{"Evviva! Lanciala ancora!", "Wheee! Throw it again!"},
+                      {"Presa! Che velocità!", "Got it! I'm super fast!"},
+                      {"Ancora, ancora, ancora!", "Again, again, again!"}};
+const Line kTired[] = {{"Che fatica... facciamo un pisolino?", "Too tired... nap time?"}};
+const Line kPet[] = {{"Che coccole! Scodinzolo tutto!", "Head pats! My tail is wagging!"},
+                     {"Ti voglio bene, sai?", "I love you, you know?"},
+                     {"Ancora grattini dietro l'orecchio!", "More ear scratches please!"}};
+const Line kWalk[] = {{"Che bello il parco! Quanti odori!", "The park! So many smells!"},
+                      {"Guarda, un piccione! Bau!", "Look, a pigeon! Woof!"},
+                      {"Passeggiata perfetta, grazie!", "Perfect walk, thank you!"}};
+const Line kBath[] = {{"Brrr... però ora profumo!", "Brrr... but now I smell nice!"},
+                      {"Bolle di sapone! Che solletico!", "Soap bubbles! It tickles!"}};
+const Line kCheck[] = {{"Tutto ok qui. Ti penso!", "All good here. Thinking of you!"},
+                       {"Hai un minuto per me?", "Got a minute for me?"},
+                       {"Sto sorvegliando il tuo polso!", "Guarding your wrist!"}};
+const Line kHungryCheck[] = {{"Ho un languorino... un biscotto?", "My tummy is rumbling!"}};
+const Line kSleepyCheck[] = {{"Sbadiglio... che sonno.", "Yawn... so sleepy."}};
+const Line kDirtyCheck[] = {{"Ho proprio bisogno di un bagnetto...", "I feel a bit muddy..."}};
+const Line kPoke[] = {{"Ehi! Mi hai chiamato?", "Boop! Hello there."}, {"Bau! Dimmi tutto!", "Woof! Tell me!"}};
+const Line kVoice[] = {{"Bau? Non ti ho capito bene...", "Woof? I didn't quite get that..."}};
+const Line kGameGood[] = {{"Che partita! Che talento!", "What a game! I'm a champion!"}};
+const Line kGameBad[] = {{"Riproviamo? La prossima vinco!", "Rematch? I'll win next time!"}};
+const Line kPomo[] = {{"Ottimo lavoro! Ora una pausa insieme?", "Great focus! Break time together?"}};
+const Line kMorning[] = {{"Buongiorno! Ho dormito benissimo!", "Good morning! I slept so well!"}};
+const Line kNight[] = {{"Zzz... è notte, dormiamo...", "Zzz... it's night, let's sleep..."}};
 
 template <size_t N>
-const char* pick(const char* const (&bank)[N], uint32_t salt) {
-  return bank[salt % N];
+const char* pick(const Line (&bank)[N], uint32_t salt) {
+  const Line& l = bank[salt % N];
+  const String lang = settings::get().language;
+  if (lang == "en") return l.en;
+  if (lang == "it+en") return (salt & 1) ? l.en : l.it;
+  return l.it;
 }
 
 }  // namespace
 
-// ---- String helpers ------------------------------------------------------------
+// ---- Growth ----------------------------------------------------------------------------
+uint8_t levelForXp(uint32_t xp) {
+  // level = 1 + floor(sqrt(xp / 8)) -> L5 @ 128 XP, L10 @ 648, L20 @ 2888
+  return (uint8_t)min<uint32_t>(99, 1 + (uint32_t)sqrtf(xp / 8.0f));
+}
+
+uint32_t xpForLevel(uint8_t level) {
+  if (level <= 1) return 0;
+  const uint32_t n = level - 1;
+  return n * n * 8;
+}
+
+Stage stageForLevel(uint8_t level) {
+  if (level >= 20) return Stage::Champion;
+  if (level >= 10) return Stage::Adult;
+  if (level >= 5) return Stage::Young;
+  return Stage::Puppy;
+}
+
+const char* stageName(Stage s, bool it) {
+  switch (s) {
+    case Stage::Puppy: return it ? "Cucciolo" : "Puppy";
+    case Stage::Young: return it ? "Giovane" : "Young";
+    case Stage::Adult: return it ? "Adulto" : "Adult";
+    case Stage::Champion: return it ? "Campione" : "Champion";
+  }
+  return "";
+}
+
+uint8_t accessoryUnlockLevel(uint8_t a) {
+  static constexpr uint8_t kLevels[kAccessoryCount] = {1, 1, 5, 8, 12};
+  return a < kAccessoryCount ? kLevels[a] : 255;
+}
+
+const char* accessoryName(uint8_t a) {
+  static const char* const kNames[kAccessoryCount] = {"Nessuno", "Collare rosso", "Papillon blu",
+                                                      "Bandana verde", "Berretto e occhiali"};
+  return a < kAccessoryCount ? kNames[a] : "?";
+}
+
+uint8_t wellbeing(const PetState& s) {
+  return (uint8_t)((s.happiness + (100 - s.hunger) + s.energy + s.hygiene) / 4);
+}
+
+// ---- String helpers ---------------------------------------------------------------------
 const char* moodToString(Mood m) {
   uint8_t i = (uint8_t)m;
   return i < (uint8_t)Mood::Count ? kMoodNames[i] : "idle";
@@ -95,6 +132,19 @@ const char* eventToString(PetEvent e) {
   return i < (uint8_t)PetEvent::Count ? kEventNames[i] : "UNKNOWN";
 }
 
+const char* wishToString(Wish w) {
+  uint8_t i = (uint8_t)w;
+  return i < (uint8_t)Wish::Count ? kWishNames[i] : "none";
+}
+
+Wish wishFromString(const char* s) {
+  if (!s) return Wish::None;
+  for (uint8_t i = 0; i < (uint8_t)Wish::Count; ++i) {
+    if (strcasecmp(s, kWishNames[i]) == 0) return (Wish)i;
+  }
+  return Wish::None;
+}
+
 const char* fallbackToString(FallbackReason r) {
   switch (r) {
     case FallbackReason::None: return "none";
@@ -104,62 +154,73 @@ const char* fallbackToString(FallbackReason r) {
     case FallbackReason::Timeout: return "timeout";
     case FallbackReason::HttpError: return "http-error";
     case FallbackReason::BadResponse: return "bad-response";
+    case FallbackReason::Night: return "night";
   }
   return "?";
 }
 
-void sanitizeReply(const char* src, char* dst, size_t dstSize) {
+void sanitizeText(const char* src, char* dst, size_t dstSize, size_t maxChars) {
   if (!dst || dstSize == 0) return;
-  size_t limit = min(dstSize - 1, PET_REPLY_MAX);
-  size_t o = 0;
+  size_t o = 0, chars = 0;
   const uint8_t* p = (const uint8_t*)(src ? src : "");
-  while (*p && o < limit) {
-    uint8_t c = *p;
+  while (*p && chars < maxChars) {
+    const uint8_t c = *p;
     if (c < 0x80) {
+      if (o + 1 >= dstSize) break;
       dst[o++] = (c == '\n' || c == '\r' || c == '\t') ? ' ' : (char)c;
       ++p;
+      ++chars;
       continue;
     }
-    // Two-byte UTF-8 Latin-1 range (C3 xx): map accented vowels to ASCII.
     if (c == 0xC3 && p[1]) {
-      uint8_t d = p[1] | 0x20;  // fold upper-case (C3 80..9F) onto lower (C3 A0..BF)
-      char r = 0;
-      if (d >= 0xA0 && d <= 0xA5) r = 'a';
-      else if (d >= 0xA8 && d <= 0xAB) r = 'e';
-      else if (d >= 0xAC && d <= 0xAF) r = 'i';
-      else if (d >= 0xB2 && d <= 0xB6) r = 'o';
-      else if (d >= 0xB9 && d <= 0xBC) r = 'u';
-      else if (d == 0xA7) r = 'c';
-      else if (d == 0xB1) r = 'n';
-      if (r) {
-        if (p[1] < 0xA0) r = (char)toupper(r);  // original was upper case
-        dst[o++] = r;
-        // Italian convention: final accented vowel -> add apostrophe (perche')
-        if (o < limit && (p[2] == 0 || p[2] == ' ' || ispunct(p[2]))) dst[o++] = '\'';
+      // Keep Latin-1 vowels the UI can draw with an accent mark (à è é ì ò ù,
+      // also upper case); map other Latin-1 letters to ASCII.
+      const uint8_t d = p[1] | 0x20;  // fold C3 80..9F onto C3 A0..BF
+      const bool keep = d == 0xA0 || d == 0xA8 || d == 0xA9 || d == 0xAC || d == 0xB2 ||
+                        d == 0xB3 || d == 0xB9;
+      if (keep) {
+        if (o + 2 >= dstSize) break;
+        dst[o++] = (char)p[0];
+        dst[o++] = (char)p[1];
+        ++chars;
+      } else {
+        char r = 0;
+        if (d >= 0xA1 && d <= 0xA5) r = 'a';
+        else if (d >= 0xAA && d <= 0xAB) r = 'e';
+        else if (d >= 0xAD && d <= 0xAF) r = 'i';
+        else if (d >= 0xB4 && d <= 0xB6) r = 'o';
+        else if (d >= 0xBA && d <= 0xBC) r = 'u';
+        else if (d == 0xA7) r = 'c';
+        else if (d == 0xB1) r = 'n';
+        if (r && o + 1 < dstSize) {
+          dst[o++] = p[1] < 0xA0 ? (char)toupper(r) : r;
+          ++chars;
+        }
       }
       p += 2;
       continue;
     }
-    // Typographic quotes / dashes (E2 80 xx) -> ASCII equivalents.
-    if (c == 0xE2 && p[1] == 0x80 && p[2]) {
-      uint8_t d = p[2];
+    if (c == 0xE2 && p[1] == 0x80 && p[2]) {  // typographic punctuation
+      const uint8_t d = p[2];
       char r = 0;
       if (d == 0x98 || d == 0x99) r = '\'';
       else if (d == 0x9C || d == 0x9D) r = '"';
       else if (d == 0x93 || d == 0x94) r = '-';
       else if (d == 0xA6) r = '.';
-      if (r) dst[o++] = r;
+      if (r && o + 1 < dstSize) {
+        dst[o++] = r;
+        ++chars;
+      }
       p += 3;
       continue;
     }
-    // Any other multi-byte sequence (emoji, ...): skip the whole code point.
-    ++p;
+    ++p;  // emoji / other code points: skip the whole sequence
     while ((*p & 0xC0) == 0x80) ++p;
   }
   dst[o] = '\0';
 }
 
-// ---- PetStore ------------------------------------------------------------------------
+// ---- PetStore --------------------------------------------------------------------------------
 bool PetStore::begin() {
   mutex_ = xSemaphoreCreateMutex();
   if (!mutex_) return false;
@@ -176,84 +237,205 @@ PetState PetStore::snapshot() {
   return copy;
 }
 
-void PetStore::applyReaction(int dHunger, int dHappiness, int dEnergy, Mood mood,
-                             const char* reply) {
+void PetStore::addXpLocked(PetState& s, uint32_t xp) {
+  const uint8_t before = levelForXp(s.xp);
+  s.xp += xp;
+  const uint8_t after = levelForXp(s.xp);
+  if (after > before) {
+    s.levelup_seq++;
+    s.notice.kind = NoticeKind::Info;
+    s.notice.wish = Wish::None;
+    if (stageForLevel(after) != stageForLevel(before)) {
+      snprintf(s.notice.text, sizeof(s.notice.text), "Livello %u! Ora: %s", after,
+               stageName(stageForLevel(after)));
+    } else {
+      snprintf(s.notice.text, sizeof(s.notice.text), "Livello %u! Evviva!", after);
+    }
+    s.notice.seq++;
+  }
+}
+
+void PetStore::addXp(uint32_t xp) {
+  modify([&](PetState& s) { addXpLocked(s, xp); });
+}
+
+void PetStore::applyReaction(int dHunger, int dHappiness, int dEnergy, int dHygiene, Mood mood,
+                             const char* reply, Activity scene, uint32_t xpGain) {
   modify([&](PetState& s) {
     s.hunger = clampStat((int)s.hunger + dHunger);
     s.happiness = clampStat((int)s.happiness + dHappiness);
     s.energy = clampStat((int)s.energy + dEnergy);
+    s.hygiene = clampStat((int)s.hygiene + dHygiene);
     s.mood = mood;
-    if (reply && *reply) sanitizeReply(reply, s.last_reply, sizeof(s.last_reply));
+    if (reply && *reply) sanitizeText(reply, s.last_reply, sizeof(s.last_reply), PET_REPLY_MAX);
+    if (scene != Activity::None) {
+      s.activity = scene;
+      s.activity_until_ms = millis() + ACTIVITY_SCENE_MS;
+    }
     s.reply_seq++;
     s.last_interaction_ms = millis();
+    if (xpGain) addXpLocked(s, xpGain);
   });
 }
 
-void PetStore::applyOfflineReaction(PetEvent ev, FallbackReason why) {
+void PetStore::applyOfflineReaction(PetEvent ev, FallbackReason why, int value) {
   PetState s = snapshot();
-  const uint32_t salt = s.age_minutes + s.reply_seq * 7u;  // deterministic variety
-  int dh = 0, dha = 0, de = 0;
+  const uint32_t salt = s.age_minutes + s.reply_seq * 7u;
+  int dh = 0, dha = 0, de = 0, dhy = 0;
+  uint32_t xp = 0;
   Mood mood = Mood::Idle;
+  Activity scene = Activity::None;
   const char* reply = nullptr;
+
+  if (why == FallbackReason::Night && ev != PetEvent::Voice) {
+    applyReaction(0, 0, 0, 0, Mood::Sleepy, pick(kNight, salt), Activity::None, 0);
+    return;
+  }
 
   switch (ev) {
     case PetEvent::Feed:
       if (s.hunger < 10) {
-        dha = -3; mood = Mood::Curious; reply = pick(kFeedFullReplies, salt);
+        dha = -3; mood = Mood::Curious; reply = pick(kFeedFull, salt);
       } else {
-        dh = -25; dha = +5; de = +5; mood = Mood::Happy; reply = pick(kFeedReplies, salt);
+        dh = -30; dha = +5; de = +5; mood = Mood::Happy; reply = pick(kFeed, salt);
+        scene = Activity::Eat; xp = 5;
       }
       break;
     case PetEvent::Play:
       if (s.energy < 15) {
-        dha = -2; mood = Mood::Sleepy; reply = pick(kPlayTiredReplies, salt);
+        dha = -2; mood = Mood::Sleepy; reply = pick(kTired, salt);
       } else {
-        dh = +5; dha = +15; de = -10; mood = Mood::Happy; reply = pick(kPlayReplies, salt);
+        dh = +5; dha = +15; de = -10; dhy = -3; mood = Mood::Happy; reply = pick(kPlay, salt);
+        scene = Activity::Play; xp = 8;
       }
       break;
     case PetEvent::Pet:
-      dha = +8; mood = Mood::Happy; reply = pick(kPetReplies, salt);
+      dha = +8; mood = Mood::Happy; reply = pick(kPet, salt); xp = 3;
+      break;
+    case PetEvent::Walk:
+      if (s.energy < 15) {
+        dha = -2; mood = Mood::Sleepy; reply = pick(kTired, salt);
+      } else {
+        dh = +6; dha = +15; de = -12; dhy = -8; mood = Mood::Happy; reply = pick(kWalk, salt);
+        scene = Activity::Walk; xp = 12;
+      }
+      break;
+    case PetEvent::Bath:
+      dhy = +45; dha = -2; mood = Mood::Happy; reply = pick(kBath, salt);
+      scene = Activity::Bath; xp = 6;
+      break;
+    case PetEvent::Voice:
+      mood = Mood::Curious; reply = pick(kVoice, salt); scene = Activity::Talk;
+      break;
+    case PetEvent::Game:
+      mood = value >= 5 ? Mood::Happy : Mood::Curious;
+      reply = value >= 5 ? pick(kGameGood, salt) : pick(kGameBad, salt);
+      break;
+    case PetEvent::Pomodoro:
+      dha = +5; mood = Mood::Happy; reply = pick(kPomo, salt);
+      break;
+    case PetEvent::Morning:
+      mood = Mood::Happy; reply = pick(kMorning, salt);
       break;
     case PetEvent::CheckIn:
       mood = deriveMood(s);
-      if (mood == Mood::Hungry) reply = pick(kHungryCheckIn, salt);
-      else if (mood == Mood::Sleepy) reply = pick(kSleepyCheckIn, salt);
-      else reply = pick(kCheckInReplies, salt);
+      if (mood == Mood::Hungry) reply = pick(kHungryCheck, salt);
+      else if (mood == Mood::Sleepy) reply = pick(kSleepyCheck, salt);
+      else if (s.hygiene < 30) reply = pick(kDirtyCheck, salt);
+      else reply = pick(kCheck, salt);
       break;
     case PetEvent::ButtonPress:
     default:
-      dha = +2; mood = Mood::Curious; reply = pick(kPokeReplies, salt);
+      dha = +2; mood = Mood::Curious; reply = pick(kPoke, salt);
       break;
   }
 
-  applyReaction(dh, dha, de, mood, reply);
-  modify([&](PetState& st) { st.last_fallback = why; });
+  applyReaction(dh, dha, de, dhy, mood, reply, scene, xp);
+  modify([&](PetState& st) {
+    st.last_fallback = why;
+    if (ev == PetEvent::Walk && scene == Activity::Walk) st.last_walk_age = st.age_minutes;
+  });
   log_i("offline reaction %s (%s): %s", eventToString(ev), fallbackToString(why), reply);
+}
+
+void PetStore::remember(const char* fact) {
+  char clean[PET_FACT_BYTES];
+  sanitizeText(fact, clean, sizeof(clean), FACT_MAX_CHARS);
+  if (strlen(clean) < 3) return;
+  modify([&](PetState& s) {
+    for (uint8_t i = 0; i < s.fact_count; ++i) {
+      if (strcasecmp(s.facts[i], clean) == 0) return;  // already known
+    }
+    for (int i = MAX_FACTS - 1; i > 0; --i) memcpy(s.facts[i], s.facts[i - 1], PET_FACT_BYTES);
+    strlcpy(s.facts[0], clean, PET_FACT_BYTES);
+    if (s.fact_count < MAX_FACTS) s.fact_count++;
+  });
+}
+
+void PetStore::forgetFacts() {
+  modify([](PetState& s) {
+    memset(s.facts, 0, sizeof(s.facts));
+    s.fact_count = 0;
+  });
+}
+
+void PetStore::notify(NoticeKind kind, Wish wish, const char* text) {
+  modify([&](PetState& s) {
+    s.notice.kind = kind;
+    s.notice.wish = wish;
+    sanitizeText(text, s.notice.text, sizeof(s.notice.text), 48);
+    s.notice.seq++;
+  });
+}
+
+void PetStore::clearNotice() {
+  modify([](PetState& s) { s.notice.kind = NoticeKind::None; });
+}
+
+void PetStore::setWish(Wish w) {
+  modify([w](PetState& s) { s.wish = w; });
 }
 
 Mood PetStore::deriveMood(const PetState& s) {
   if (s.energy < LOW_STAT_THRESHOLD) return Mood::Sleepy;
   if (s.hunger > 100 - LOW_STAT_THRESHOLD - 10) return Mood::Hungry;
-  if (s.happiness < LOW_STAT_THRESHOLD + 5) return Mood::Alert;  // needs attention
+  if (s.happiness < LOW_STAT_THRESHOLD + 5 || s.hygiene < LOW_STAT_THRESHOLD) return Mood::Alert;
   if (s.happiness > 75) return Mood::Happy;
   return Mood::Idle;
 }
 
-bool PetStore::tick(uint32_t nowMs) {
+bool PetStore::tick(uint32_t nowMs, bool night) {
+  // Activity scenes expire independently of the minute clock.
+  xSemaphoreTake(mutex_, portMAX_DELAY);
+  if (state_.activity != Activity::None && (int32_t)(nowMs - state_.activity_until_ms) >= 0) {
+    state_.activity = Activity::None;
+  }
+  xSemaphoreGive(mutex_);
+
   if (nowMs - lastTickMs_ < DECAY_INTERVAL_MS) return false;
   lastTickMs_ += DECAY_INTERVAL_MS;
+  const bool odd = (++minuteCounter_ & 1);
   modify([&](PetState& s) {
     s.age_minutes++;
-    s.hunger = clampStat((int)s.hunger + DECAY_HUNGER);
-    s.happiness = clampStat((int)s.happiness - DECAY_HAPPINESS);
     const bool idleLong = (nowMs - s.last_interaction_ms) > kMoodHoldMs;
+    if (night && idleLong) {
+      // Sleeping: slow hunger, recharge energy, nothing else changes.
+      s.asleep = true;
+      if (odd) s.hunger = clampStat((int)s.hunger + 1);
+      s.energy = clampStat((int)s.energy + 2);
+      s.mood = Mood::Sleepy;
+      return;
+    }
+    s.asleep = false;
+    s.hunger = clampStat((int)s.hunger + 2);
+    s.happiness = clampStat((int)s.happiness - 1);
+    if (odd) s.hygiene = clampStat((int)s.hygiene - 1);
     if (s.mood == Mood::Sleepy && idleLong) {
-      s.energy = clampStat((int)s.energy + SLEEP_ENERGY_REGEN);  // napping
+      s.energy = clampStat((int)s.energy + 3);  // daytime nap
     } else {
-      s.energy = clampStat((int)s.energy - DECAY_ENERGY);
+      s.energy = clampStat((int)s.energy - 1);
     }
     if (idleLong && !s.thinking) {
-      // Stay asleep until fully rested, otherwise follow the stats.
       if (!(s.mood == Mood::Sleepy && s.energy < 90)) s.mood = deriveMood(s);
     }
   });
@@ -262,34 +444,46 @@ bool PetStore::tick(uint32_t nowMs) {
 
 bool PetStore::saveIfDue(uint32_t nowMs, bool force) {
   if (!force && (!dirty_ || nowMs - lastSaveMs_ < PERSIST_INTERVAL_MS)) return false;
-  // Copy + clear the dirty flag atomically so a concurrent modify() is not lost.
   xSemaphoreTake(mutex_, portMAX_DELAY);
   PetState s = state_;
   dirty_ = false;
   xSemaphoreGive(mutex_);
+
   Preferences prefs;
   if (!prefs.begin(kNvsNamespace, false)) {
     log_e("NVS open failed");
-    modify([](PetState&) {});  // keep it dirty, retry next time
+    modify([](PetState&) {});
     return false;
   }
   prefs.putUChar("ver", kSchemaVersion);
   prefs.putUChar("hun", s.hunger);
   prefs.putUChar("hap", s.happiness);
   prefs.putUChar("ene", s.energy);
+  prefs.putUChar("hyg", s.hygiene);
   prefs.putUChar("mood", (uint8_t)s.mood);
   prefs.putULong("age", s.age_minutes);
+  prefs.putULong("xp", s.xp);
+  prefs.putULong("walk", s.last_walk_age);
+  prefs.putUShort("bcatch", s.best_catch);
+  prefs.putUShort("breflex", s.best_reflex_ms);
   prefs.putString("rep", s.last_reply);
+  String facts;
+  for (uint8_t i = 0; i < s.fact_count; ++i) {
+    if (i) facts += '\n';
+    facts += s.facts[i];
+  }
+  prefs.putString("facts", facts);
   prefs.end();
   lastSaveMs_ = nowMs;
-  log_i("pet state saved (age %lu min)", (unsigned long)s.age_minutes);
+  log_i("pet state saved (age %lu min, xp %lu)", (unsigned long)s.age_minutes, (unsigned long)s.xp);
   return true;
 }
 
 void PetStore::loadFromNvs() {
   Preferences prefs;
-  if (!prefs.begin(kNvsNamespace, true)) return;  // first boot: namespace absent
-  if (prefs.getUChar("ver", 0) == kSchemaVersion) {
+  if (!prefs.begin(kNvsNamespace, true)) return;  // first boot
+  const uint8_t ver = prefs.getUChar("ver", 0);
+  if (ver == 1 || ver == kSchemaVersion) {         // v1 = firmware 1.x
     state_.hunger = clampStat(prefs.getUChar("hun", state_.hunger));
     state_.happiness = clampStat(prefs.getUChar("hap", state_.happiness));
     state_.energy = clampStat(prefs.getUChar("ene", state_.energy));
@@ -297,7 +491,23 @@ void PetStore::loadFromNvs() {
     state_.mood = m < (uint8_t)Mood::Count ? (Mood)m : Mood::Idle;
     state_.age_minutes = prefs.getULong("age", 0);
     String rep = prefs.getString("rep", state_.last_reply);
-    sanitizeReply(rep.c_str(), state_.last_reply, sizeof(state_.last_reply));
+    sanitizeText(rep.c_str(), state_.last_reply, sizeof(state_.last_reply), PET_REPLY_MAX);
+  }
+  if (ver == kSchemaVersion) {
+    state_.hygiene = clampStat(prefs.getUChar("hyg", state_.hygiene));
+    state_.xp = prefs.getULong("xp", 0);
+    state_.last_walk_age = prefs.getULong("walk", 0);
+    state_.best_catch = prefs.getUShort("bcatch", 0);
+    state_.best_reflex_ms = prefs.getUShort("breflex", 0);
+    String facts = prefs.getString("facts", "");
+    int start = 0;
+    while (start < (int)facts.length() && state_.fact_count < MAX_FACTS) {
+      int nl = facts.indexOf('\n', start);
+      if (nl < 0) nl = facts.length();
+      String f = facts.substring(start, nl);
+      if (f.length()) strlcpy(state_.facts[state_.fact_count++], f.c_str(), PET_FACT_BYTES);
+      start = nl + 1;
+    }
   }
   prefs.end();
 }

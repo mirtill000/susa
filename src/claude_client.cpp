@@ -2,25 +2,23 @@
 //  claude_client.cpp
 //
 //  POST https://api.anthropic.com/v1/messages
-//    x-api-key: <key>
-//    anthropic-version: 2023-06-01
-//    content-type: application/json
+//    x-api-key / anthropic-version: 2023-06-01 / content-type: application/json
 //
-//  The model must answer with exactly:
-//    {"reply":"...","mood":"happy|curious|sleepy|hungry|alert",
-//     "delta_hunger":int,"delta_happiness":int,"delta_energy":int}
+//  The model answers with exactly one JSON object (structured output):
+//    {"reply","mood","delta_hunger","delta_happiness","delta_energy",
+//     "delta_hygiene","remember","wish"}
 // -----------------------------------------------------------------------------
 #include "claude_client.h"
 
 #include <ArduinoJson.h>
 #include <WiFi.h>
-#include <esp_crt_bundle.h>
 #include <esp_heap_caps.h>
-#include <esp_http_client.h>
 
 #include <new>
 
+#include "clock_service.h"
 #include "config.h"
+#include "net_http.h"
 
 namespace {
 
@@ -39,25 +37,53 @@ struct SpiRamAllocator : ArduinoJson::Allocator {
 };
 SpiRamAllocator gJsonAllocator;
 
-// Compact system prompt: kept constant so it is byte-identical on every call.
-const char kSystemPrompt[] =
-    "You are " PET_NAME ", a tiny virtual pet living inside a round smartwatch screen. "
-    "Each user message is a JSON snapshot of your stats plus the event that just happened. "
-    "Stats are 0-100; hunger 0=full, 100=starving. "
-    "Answer with ONLY one JSON object, no markdown, no code fences, no extra text: "
-    "{\"reply\":string,\"mood\":\"happy|curious|sleepy|hungry|alert\","
-    "\"delta_hunger\":int,\"delta_happiness\":int,\"delta_energy\":int}. "
-    "reply: max 90 characters, plain ASCII, no emoji, cute and playful, "
-    "language: " PET_LANGUAGE ". "
-    "Deltas between -25 and 25. FEED lowers hunger (unless already full); "
-    "PLAY raises happiness, costs energy, adds a bit of hunger (refuse if energy<15); "
-    "PET raises happiness; CHECK_IN reflects your state with small deltas; "
-    "BUTTON_PRESS is a poke, tiny reaction. "
-    "Prefer mood sleepy if energy<20, hungry if hunger>70.";
-
 constexpr int kDeltaLimit = 25;
 
+const char* const kMoodEnum[] = {"happy", "curious", "sleepy", "hungry", "alert"};
+const char* const kWishEnum[] = {"none", "play", "walk", "food", "bath", "sleep"};
+
 }  // namespace
+
+void ClaudeClient::setPersona(const Persona& p) {
+  const bool it = p.language != "en";
+  const bool female = p.gender != "m";
+  String s;
+  s.reserve(1400);
+  s += "You are " + p.name + ", a " PET_BREED " puppy";
+  s += female ? " (female)" : " (male)";
+  s += " living inside a round smartwatch screen. You are the owner's affectionate companion. "
+       "Each user message is a JSON snapshot: your stats (0-100; hunger 0=full, 100=starving; "
+       "hygiene 100=clean), growth stage, local time, what you remember about the owner, and "
+       "the event that just happened. "
+       "Answer with ONLY one JSON object with keys reply, mood, delta_hunger, delta_happiness, "
+       "delta_energy, delta_hygiene, remember, wish. "
+       "reply: max 90 characters, no emoji, warm and playful, first person, like a dog that "
+       "can talk. ";
+  if (p.language == "it+en") {
+    s += "Language: Italian, sometimes mixing in a simple English word to teach it. ";
+  } else if (it) {
+    s += "Language: Italian";
+    s += female ? " (you are female: use feminine forms for yourself). " : " (you are male). ";
+  } else {
+    s += "Language: English. ";
+  }
+  s += "Personality by stage: puppy = clumsy, excited, short simple words; young = curious "
+       "and cheeky; adult = loyal, caring, gives small wellbeing tips; champion = wise, "
+       "proud and sweet. "
+       "Deltas between -25 and 25: FEED lowers hunger (refuse if hunger<10); PLAY and WALK "
+       "raise happiness, cost energy, lower hygiene a bit (refuse if energy<15); BATH raises "
+       "hygiene a lot; PET raises happiness; VOICE: answer what the owner said (field said); "
+       "GAME: comment the score of the mini-game (catch: balls caught, 8+ is great; reflex: "
+       "milliseconds, under 300 is great); POMODORO: the owner finished a focus session, "
+       "cheer and suggest a short break; MORNING: greet the new day; CHECK_IN: speak "
+       "spontaneously about your state, the time of day or something you remember; "
+       "BUTTON_PRESS: a poke, tiny reaction. At night be sleepy and whisper. "
+       "remember: a short fact (max 40 chars) the owner just told you that is worth "
+       "remembering long-term (name, pets, hobbies, birthday...), otherwise \"\". "
+       "wish: what you'd like to do next: play, walk, food, bath, sleep or none. "
+       "mood: sleepy if energy<20, hungry if hunger>70.";
+  system_ = s;
+}
 
 ClaudeClient::ClaudeClient() {
 #if CLAUDE_HISTORY_TURNS > 0
@@ -74,15 +100,6 @@ ClaudeClient::~ClaudeClient() {
   if (!history_) return;
   for (int i = 0; i < CLAUDE_HISTORY_TURNS; ++i) history_[i].~Turn();
   heap_caps_free(history_);
-}
-
-String ClaudeClient::maskedKey() const {
-  if (apiKey_.isEmpty()) return "<none>";
-  String m = apiKey_.substring(0, min<int>(7, apiKey_.length()));
-  m += "...";
-  if (apiKey_.length() > 11) m += apiKey_.substring(apiKey_.length() - 4);
-  m += " (" + String(apiKey_.length()) + " chars)";
-  return m;
 }
 
 void ClaudeClient::clearHistory() {
@@ -113,15 +130,38 @@ void ClaudeClient::pushHistory(const String& user, const String& assistant) {
 #endif
 }
 
-// Compact per-turn payload: the pet's state, the event, and nothing else.
-String ClaudeClient::buildUserTurn(const PetState& s, PetEvent ev) const {
+// Compact per-turn payload: stats, stage, time, memories and the event.
+String ClaudeClient::buildUserTurn(const PetState& s, const AskContext& ctx) const {
   JsonDocument doc(&gJsonAllocator);
-  doc["event"] = eventToString(ev);
+  doc["event"] = eventToString(ctx.event);
+  if (ctx.said && *ctx.said) doc["said"] = ctx.said;
+  if (ctx.event == PetEvent::Game) {
+    doc["game"] = ctx.game ? ctx.game : "catch";
+    doc["score"] = ctx.value;
+  } else if (ctx.event == PetEvent::Pomodoro) {
+    doc["sessions_today"] = ctx.value;
+  }
   doc["hunger"] = s.hunger;
   doc["happiness"] = s.happiness;
   doc["energy"] = s.energy;
-  doc["mood"] = moodToString(s.mood);
-  doc["age_minutes"] = s.age_minutes;
+  doc["hygiene"] = s.hygiene;
+  const uint8_t lvl = levelForXp(s.xp);
+  doc["level"] = lvl;
+  doc["stage"] = stageName(stageForLevel(lvl), false);
+  tm t;
+  if (clk::localTime(t)) {
+    char hm[6];
+    snprintf(hm, sizeof(hm), "%02d:%02d", t.tm_hour, t.tm_min);
+    doc["time"] = hm;
+  }
+  doc["daypart"] = ctx.night ? "night" : (ctx.evening ? "bedtime soon" : clk::dayPartName(clk::dayPart()));
+  if (s.age_minutes > s.last_walk_age) {
+    doc["hours_since_walk"] = (s.age_minutes - s.last_walk_age) / 60;
+  }
+  if (s.fact_count) {
+    JsonArray f = doc["memories"].to<JsonArray>();
+    for (uint8_t i = 0; i < s.fact_count; ++i) f.add(s.facts[i]);
+  }
   String out;
   serializeJson(doc, out);
   return out;
@@ -131,12 +171,10 @@ bool ClaudeClient::buildRequestBody(const String& userTurn, String& out) const {
   JsonDocument doc(&gJsonAllocator);
   doc["model"] = CLAUDE_MODEL;
   doc["max_tokens"] = CLAUDE_MAX_TOKENS;
-  doc["system"] = kSystemPrompt;
-
+  doc["system"] = system_;
 #if CLAUDE_DISABLE_THINKING
   doc["thinking"]["type"] = "disabled";
 #endif
-
   JsonObject outputConfig;
   if (strlen(CLAUDE_EFFORT) > 0) {
     outputConfig = doc["output_config"].to<JsonObject>();
@@ -153,15 +191,20 @@ bool ClaudeClient::buildRequestBody(const String& userTurn, String& out) const {
   props["reply"]["type"] = "string";
   props["mood"]["type"] = "string";
   JsonArray moods = props["mood"]["enum"].to<JsonArray>();
-  for (const char* m : {"happy", "curious", "sleepy", "hungry", "alert"}) moods.add(m);
-  props["delta_hunger"]["type"] = "integer";
-  props["delta_happiness"]["type"] = "integer";
-  props["delta_energy"]["type"] = "integer";
+  for (const char* m : kMoodEnum) moods.add(m);
+  for (const char* k : {"delta_hunger", "delta_happiness", "delta_energy", "delta_hygiene"}) {
+    props[k]["type"] = "integer";
+  }
+  props["remember"]["type"] = "string";
+  props["wish"]["type"] = "string";
+  JsonArray wishes = props["wish"]["enum"].to<JsonArray>();
+  for (const char* w : kWishEnum) wishes.add(w);
   JsonArray req = schema["required"].to<JsonArray>();
-  for (const char* k : {"reply", "mood", "delta_hunger", "delta_happiness", "delta_energy"}) req.add(k);
+  for (const char* k : {"reply", "mood", "delta_hunger", "delta_happiness", "delta_energy",
+                        "delta_hygiene", "remember", "wish"}) {
+    req.add(k);
+  }
 #endif
-
-  // messages[]: rolling history (oldest first) then the new user turn.
   JsonArray messages = doc["messages"].to<JsonArray>();
   for (uint8_t i = 0; history_ && i < historyCount_; ++i) {
     const Turn& t = history_[(historyHead_ + i) % CLAUDE_HISTORY_TURNS];
@@ -175,7 +218,6 @@ bool ClaudeClient::buildRequestBody(const String& userTurn, String& out) const {
   JsonObject u = messages.add<JsonObject>();
   u["role"] = "user";
   u["content"] = userTurn;
-
   if (doc.overflowed()) return false;
   out = String();
   out.reserve(measureJson(doc) + 1);
@@ -212,11 +254,14 @@ bool ClaudeClient::parsePetJson(const String& text, ClaudeResult& r) {
     r.error = "pet JSON: missing reply";
     return false;
   }
-  sanitizeReply(reply, r.reply, sizeof(r.reply));
+  sanitizeText(reply, r.reply, sizeof(r.reply), PET_REPLY_MAX);
   r.mood = moodFromString(doc["mood"] | "idle", Mood::Idle);
   r.delta_hunger = constrain((int)(doc["delta_hunger"] | 0), -kDeltaLimit, kDeltaLimit);
   r.delta_happiness = constrain((int)(doc["delta_happiness"] | 0), -kDeltaLimit, kDeltaLimit);
   r.delta_energy = constrain((int)(doc["delta_energy"] | 0), -kDeltaLimit, kDeltaLimit);
+  r.delta_hygiene = constrain((int)(doc["delta_hygiene"] | 0), -50, 50);
+  sanitizeText(doc["remember"] | "", r.remember, sizeof(r.remember), FACT_MAX_CHARS);
+  r.wish = wishFromString(doc["wish"] | "none");
   return true;
 }
 
@@ -258,31 +303,7 @@ bool ClaudeClient::parseResponse(const String& body, ClaudeResult& r, String& as
   return true;
 }
 
-namespace {
-
-// Collected from HTTP_EVENT_ON_HEADER while the response headers arrive.
-struct HeaderCapture {
-  char retryAfter[16] = {0};
-  char requestId[64] = {0};
-};
-
-esp_err_t onHttpEvent(esp_http_client_event_t* evt) {
-  if (evt->event_id == HTTP_EVENT_ON_HEADER && evt->user_data) {
-    auto* h = static_cast<HeaderCapture*>(evt->user_data);
-    if (strcasecmp(evt->header_key, "retry-after") == 0) {
-      strlcpy(h->retryAfter, evt->header_value, sizeof(h->retryAfter));
-    } else if (strcasecmp(evt->header_key, "request-id") == 0) {
-      strlcpy(h->requestId, evt->header_value, sizeof(h->requestId));
-    }
-  }
-  return ESP_OK;
-}
-
-constexpr int kMaxResponseBytes = 16 * 1024;
-
-}  // namespace
-
-ClaudeResult ClaudeClient::ask(const PetState& state, PetEvent event) {
+ClaudeResult ClaudeClient::ask(const PetState& state, const AskContext& ctx) {
   ClaudeResult r;
   if (!hasApiKey()) {
     r.fail = FallbackReason::NoApiKey;
@@ -294,8 +315,7 @@ ClaudeResult ClaudeClient::ask(const PetState& state, PetEvent event) {
     r.error = "wifi down";
     return r;
   }
-
-  const String userTurn = buildUserTurn(state, event);
+  const String userTurn = buildUserTurn(state, ctx);
   String body;
   if (!buildRequestBody(userTurn, body)) {
     r.fail = FallbackReason::BadResponse;
@@ -303,106 +323,51 @@ ClaudeResult ClaudeClient::ask(const PetState& state, PetEvent event) {
     return r;
   }
 
-  // Transport: ESP-IDF esp_http_client (esp-tls + mbedTLS). It replaces Arduino's
-  // HTTPClient/WiFiClientSecure, whose Arduino-ESP32 3.x versions log spurious
-  // "setSocketOption(): fail on 0, errno: 9" errors and skip the socket timeouts.
-  HeaderCapture hdrs;
-  esp_http_client_config_t cfg = {};
-  cfg.url = CLAUDE_API_URL;
-  cfg.method = HTTP_METHOD_POST;
-  cfg.timeout_ms = CLAUDE_HTTP_TIMEOUT_MS;
-  cfg.buffer_size = 2048;
-  cfg.buffer_size_tx = 2048;
-  cfg.keep_alive_enable = false;
-  cfg.event_handler = onHttpEvent;
-  cfg.user_data = &hdrs;
-#ifdef ANTHROPIC_ROOT_CA_PEM
-  cfg.cert_pem = ANTHROPIC_ROOT_CA_PEM;          // pinned root CA from secrets.h
-#else
-  cfg.crt_bundle_attach = esp_crt_bundle_attach; // verify against IDF's CA bundle
-#endif
-
-  const uint32_t t0 = millis();
-  esp_http_client_handle_t client = esp_http_client_init(&cfg);
-  if (!client) {
-    r.fail = FallbackReason::HttpError;
-    r.error = "esp_http_client_init failed (out of memory?)";
-    return r;
-  }
-  esp_http_client_set_header(client, "x-api-key", apiKey_.c_str());
-  esp_http_client_set_header(client, "anthropic-version", CLAUDE_API_VERSION);
-  esp_http_client_set_header(client, "content-type", "application/json");
-
-  auto transportError = [&](const char* stage, esp_err_t err) {
-    const int sockErrno = esp_http_client_get_errno(client);
-    r.fail = FallbackReason::Timeout;
-    r.error = String("transport (") + stage + "): " + esp_err_to_name(err);
-    if (sockErrno) r.error += String(" / errno ") + sockErrno + " " + strerror(sockErrno);
-    // A TLS certificate problem shows up as ESP_ERR_HTTP_CONNECT together with
-    // an "esp-tls-mbedtls: ... verification failed" line in the core log.
-    r.latency_ms = millis() - t0;
-    esp_http_client_cleanup(client);
+  const net::Header headers[] = {
+      {"x-api-key", apiKey_.c_str()},
+      {"anthropic-version", CLAUDE_API_VERSION},
+      {"content-type", "application/json"},
   };
-
+#ifdef ANTHROPIC_ROOT_CA_PEM
+  const char* ca = ANTHROPIC_ROOT_CA_PEM;
+#else
+  const char* ca = nullptr;
+#endif
   log_d("POST %u bytes: %s", body.length(), body.c_str());
-  esp_err_t err = esp_http_client_open(client, body.length());
-  if (err != ESP_OK) {
-    transportError("connect/TLS", err);
+  net::HttpResult h = net::post(CLAUDE_API_URL, headers, 3,
+                                reinterpret_cast<const uint8_t*>(body.c_str()), body.length(),
+                                CLAUDE_HTTP_TIMEOUT_MS, 16 * 1024, ca);
+  r.latency_ms = h.latencyMs;
+  r.http_status = h.status;
+  if (!h.transportOk) {
+    r.fail = FallbackReason::Timeout;
+    r.error = h.error;
     return r;
   }
-  if (esp_http_client_write(client, body.c_str(), body.length()) != (int)body.length()) {
-    transportError("write", ESP_ERR_HTTP_WRITE_DATA);
-    return r;
-  }
-  const int64_t contentLength = esp_http_client_fetch_headers(client);
-  if (contentLength < 0) {
-    transportError("headers", (esp_err_t)(-contentLength));
-    return r;
-  }
-
-  const int code = esp_http_client_get_status_code(client);
-  String resp;
-  resp.reserve(contentLength > 0 && contentLength < kMaxResponseBytes ? (size_t)contentLength + 1 : 1024);
-  char chunk[512];
-  for (;;) {
-    const int n = esp_http_client_read(client, chunk, sizeof(chunk));
-    if (n <= 0) break;  // 0 = done (chunked or not), <0 = error/timeout
-    if ((int)resp.length() + n > kMaxResponseBytes) break;
-    resp.concat(chunk, n);
-  }
-  r.latency_ms = millis() - t0;
-  r.http_status = code;
-  esp_http_client_close(client);
-  esp_http_client_cleanup(client);
-
-  if (code != 200) {
-    if (code == 429 || code == 529) {  // rate limited / overloaded
+  if (h.status != 200) {
+    if (h.status == 429 || h.status == 529) {
       r.fail = FallbackReason::RateLimited;
-      r.retry_after_s = hdrs.retryAfter[0] ? (uint32_t)atoi(hdrs.retryAfter) : CLAUDE_DEFAULT_BACKOFF_S;
-      if (r.retry_after_s == 0) r.retry_after_s = CLAUDE_DEFAULT_BACKOFF_S;
+      r.retry_after_s = h.retryAfterS ? h.retryAfterS : CLAUDE_DEFAULT_BACKOFF_S;
     } else {
       r.fail = FallbackReason::HttpError;
     }
-    // Error envelope: {"type":"error","error":{"type":"...","message":"..."}}
     JsonDocument errDoc(&gJsonAllocator);
     String msg;
-    if (!deserializeJson(errDoc, resp)) {
+    if (!deserializeJson(errDoc, h.body)) {
       msg = String(errDoc["error"]["type"] | "") + ": " + String(errDoc["error"]["message"] | "");
     } else {
-      msg = resp.substring(0, 160);
+      msg = h.body.substring(0, 160);
     }
-    if (code == 401) msg += "  -> check x-api-key";
-    r.error = String("HTTP ") + code + " " + msg + " [" + hdrs.requestId + "]";
+    if (h.status == 401) msg += "  -> check the Anthropic API key";
+    r.error = String("HTTP ") + h.status + " " + msg + " [" + h.requestId + "]";
     return r;
   }
-
   String assistantJson;
-  if (!parseResponse(resp, r, assistantJson)) {
+  if (!parseResponse(h.body, r, assistantJson)) {
     r.fail = FallbackReason::BadResponse;
-    log_w("raw response: %s", resp.c_str());
+    log_w("raw response: %s", h.body.c_str());
     return r;
   }
-
   r.ok = true;
   pushHistory(userTurn, assistantJson);
   return r;

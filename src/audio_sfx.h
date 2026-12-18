@@ -9,12 +9,19 @@
 
 namespace sfx {
 
-enum class Id : uint8_t { Click = 0, Feed, Play, Pet, Reply, LowStat, Boot };
+enum class Id : uint8_t {
+  Click = 0, Feed, Play, Pet, Reply, LowStat, Boot, LevelUp, Notify, GameHit, GameWin, GameMiss,
+  MicOn, MicOff
+};
 
 void begin();
 void play(Id id);           // thread-safe, drops the request if busy queue
 void update(uint32_t nowMs); // call every frame from the UI task
 void setMuted(bool muted);
 bool muted();
+// The ES8311 codec is shared with the microphone: release the speaker while
+// recording (UI task only).
+void suspend();
+void resume();
 
 }  // namespace sfx
