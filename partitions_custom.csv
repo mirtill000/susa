@@ -1,0 +1,11 @@
+# Name,     Type, SubType,  Offset,    Size,      Flags
+# 16 MB flash layout for the M5Stack StopWatch (C152)
+#  nvs      : pet persistence + Wi-Fi / API credentials (Preferences)
+#  app0     : 4 MB firmware (single factory image, no OTA)
+#  spiffs   : 11 MB LittleFS image (label kept as 'spiffs' = Arduino/PIO default) for MJPEG clips / sprites  (pio run -t uploadfs)
+#  coredump : crash dumps for post-mortem debugging
+nvs,        data, nvs,      0x9000,    0x6000,
+phy_init,   data, phy,      0xF000,    0x1000,
+app0,       app,  factory,  0x10000,   0x400000,
+spiffs,     data, spiffs,   0x410000,  0xB00000,
+coredump,   data, coredump, 0xF10000,  0x10000,
