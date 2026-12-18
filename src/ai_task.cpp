@@ -220,9 +220,9 @@ void printStatus() {
                 WiFi.localIP().toString().c_str(), WiFi.RSSI());
   Serial.printf("API key    : %s\n", gClaude ? gClaude->maskedKey().c_str() : "<task not started>");
 #ifdef ANTHROPIC_ROOT_CA_PEM
-  Serial.println(F("TLS        : CA-verified (ANTHROPIC_ROOT_CA_PEM)"));
+  Serial.println(F("TLS        : verified, pinned root CA (ANTHROPIC_ROOT_CA_PEM)"));
 #else
-  Serial.println(F("TLS        : setInsecure() - development mode, NOT verified"));
+  Serial.println(F("TLS        : verified, ESP-IDF certificate bundle (esp_http_client)"));
 #endif
   Serial.printf("Model      : %s  max_tokens=%d\n", CLAUDE_MODEL, CLAUDE_MAX_TOKENS);
   Serial.printf("Claude     : %lu calls, %lu offline replies, last HTTP %d\n",

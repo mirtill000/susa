@@ -64,22 +64,12 @@ bool UiRenderer::begin() {
   cx_ = w_ / 2;
   cy_ = h_ / 2;
 
-  // Full-screen 16-bit back buffer (466*466*2 = ~434 KB) must live in PSRAM.
-  if (psramFound() && ESP.getFreePsram() > (size_t)w_ * h_ * 2 + 64 * 1024) {
-    sprite_ = new M5Canvas(&M5.Display);
-    sprite_->setColorDepth(16);
-    sprite_->setPsram(true);
-    if (!sprite_->createSprite(w_, h_)) {
-      delete sprite_;
-      sprite_ = nullptr;
-    }
-  }
-  if (!sprite_) {
-    Serial.println(F("[ui] WARNING: no PSRAM back buffer -> direct drawing (flicker, lower fps)"));
-  } else {
-    Serial.printf("[ui] %dx%d sprite in PSRAM, %u KB PSRAM left\n", w_, h_,
-                  (unsigned)(ESP.getFreePsram() / 1024));
-  }
+  // Panels that M5GFX already framebuffers (StopWatch CO5300) don't need a
+  // second full-screen buffer of ours.
+  const bool panelHasFb = M5.getBoard() == m5::board_t::board_M5StopWatch;
+  Serial.printf("[ui] display %dx%d, board %d, M5GFX framebuffer: %s\n", w_, h_,
+                (int)M5.getBoard(), panelHasFb ? "yes" : "no");
+  setSpriteMode(!panelHasFb);
 
   // Probe optional MJPEG clips: /clips/<mood>.mjpeg
   bool anyClip = false;
@@ -91,7 +81,7 @@ bool UiRenderer::begin() {
       Serial.printf("[ui] clip found: %s\n", path.c_str());
     }
   }
-  if (anyClip && sprite_ && player_.begin()) {
+  if (anyClip && player_.begin()) {
     clipSprite_ = new M5Canvas(&M5.Display);
     clipSprite_->setColorDepth(16);
     clipSprite_->setPsram(true);
@@ -162,28 +152,80 @@ void UiRenderer::updateAnim(const PetState& s, uint32_t now) {
 }
 
 // ---- Frame ----------------------------------------------------------------------------
+bool UiRenderer::setSpriteMode(bool on) {
+  if (on && !sprite_) {
+    // Full-screen 16-bit back buffer (~434 KB) must live in PSRAM.
+    if (psramFound() && ESP.getFreePsram() > (size_t)w_ * h_ * 2 + 64 * 1024) {
+      sprite_ = new M5Canvas(&M5.Display);
+      sprite_->setColorDepth(16);
+      sprite_->setPsram(true);
+      if (!sprite_->createSprite(w_, h_)) {
+        delete sprite_;
+        sprite_ = nullptr;
+      }
+    }
+    if (!sprite_) Serial.println(F("[ui] sprite mode unavailable (PSRAM) -> direct drawing"));
+  } else if (!on && sprite_) {
+    sprite_->deleteSprite();
+    delete sprite_;
+    sprite_ = nullptr;
+  }
+  Serial.printf("[ui] render mode: %s, %u KB PSRAM free\n", sprite_ ? "sprite" : "direct",
+                (unsigned)(ESP.getFreePsram() / 1024));
+  return (sprite_ != nullptr) == on;
+}
+
 void UiRenderer::render(const PetState& s, uint32_t now) {
+  const uint32_t t0 = micros();
   updateAnim(s, now);
 
   lgfx::LGFXBase* g = sprite_ ? static_cast<lgfx::LGFXBase*>(sprite_)
                               : static_cast<lgfx::LGFXBase*>(&M5.Display);
+  // Direct mode: everything between startWrite/endWrite lands in M5GFX's
+  // framebuffer and is flushed once at endWrite (no flicker).
   if (!sprite_) M5.Display.startWrite();
   g->fillScreen(kBlack);
 
-  if (s.thinking || !drawClipIfAny(g, s.mood, now)) {
-    drawFace(g, s, now, cx_, cy_);
+  if ((int32_t)(testUntilMs_ - now) > 0) {
+    drawTestPattern(g, now);
+  } else {
+    if (s.thinking || !drawClipIfAny(g, s.mood, now)) {
+      drawFace(g, s, now, cx_, cy_);
+    }
+    drawEventFx(g, now);
+    drawHud(g, s, now);
+    if (s.thinking) drawSpinner(g, now);
+    drawStatus(g, s, now);
+    drawReply(g, s, now);
   }
-  drawEventFx(g, now);
-  drawHud(g, s, now);
-  if (s.thinking) drawSpinner(g, now);
-  drawStatus(g, s, now);
-  drawReply(g, s, now);
 
   if (sprite_) {
     sprite_->pushSprite(0, 0);
   } else {
     M5.Display.endWrite();
   }
+  lastFrameUs_ = micros() - t0;
+  if (frames_++ == 0) Serial.printf("[ui] first frame drawn in %lu us\n", (unsigned long)lastFrameUs_);
+}
+
+void UiRenderer::drawTestPattern(lgfx::LGFXBase* g, uint32_t now) {
+  // 8 vertical colour bars + white rings at the safe radius and the panel edge.
+  static constexpr uint16_t bars[] = {kWhite, rgb(255, 255, 0), rgb(0, 255, 255), rgb(0, 255, 0),
+                                      rgb(255, 0, 255), rgb(255, 0, 0), rgb(0, 0, 255), kDim};
+  const int bw = (w_ + 7) / 8;
+  for (int i = 0; i < 8; ++i) g->fillRect(i * bw, 0, bw, h_, bars[i]);
+  g->fillCircle(cx_, cy_, 90, kBlack);
+  g->drawCircle(cx_, cy_, UI_SAFE_RADIUS, kWhite);
+  g->drawCircle(cx_, cy_, min(w_, h_) / 2 - 1, kWarn);
+  g->setFont(&fonts::FreeSansBold12pt7b);
+  g->setTextSize(1);
+  g->setTextDatum(lgfx::textdatum_t::middle_center);
+  g->setTextColor(kWhite);
+  char buf[24];
+  snprintf(buf, sizeof(buf), "%dx%d", w_, h_);
+  g->drawString("TEST", cx_, cy_ - 15);
+  g->drawString(buf, cx_, cy_ + 15);
+  (void)now;
 }
 
 bool UiRenderer::drawClipIfAny(lgfx::LGFXBase* g, Mood mood, uint32_t now) {
@@ -214,8 +256,10 @@ bool UiRenderer::drawClipIfAny(lgfx::LGFXBase* g, Mood mood, uint32_t now) {
   }
   // Lift the clip a little so the reply text below stays readable.
   const int lift = player_.frameHeight() > 260 ? 0 : 25;
-  (void)g;  // clips are only enabled together with the PSRAM back buffer
-  clipSprite_->pushSprite(sprite_, cx_ - CLIP_MAX_SIZE / 2, cy_ - CLIP_MAX_SIZE / 2 - lift);
+  (void)g;
+  const int x = cx_ - CLIP_MAX_SIZE / 2, y = cy_ - CLIP_MAX_SIZE / 2 - lift;
+  if (sprite_) clipSprite_->pushSprite(sprite_, x, y);
+  else clipSprite_->pushSprite(&M5.Display, x, y);
   return true;
 }
 

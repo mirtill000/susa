@@ -13,10 +13,10 @@
 #include "claude_client.h"
 
 #include <ArduinoJson.h>
-#include <HTTPClient.h>
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
+#include <esp_crt_bundle.h>
 #include <esp_heap_caps.h>
+#include <esp_http_client.h>
 
 #include <new>
 
@@ -258,6 +258,30 @@ bool ClaudeClient::parseResponse(const String& body, ClaudeResult& r, String& as
   return true;
 }
 
+namespace {
+
+// Collected from HTTP_EVENT_ON_HEADER while the response headers arrive.
+struct HeaderCapture {
+  char retryAfter[16] = {0};
+  char requestId[64] = {0};
+};
+
+esp_err_t onHttpEvent(esp_http_client_event_t* evt) {
+  if (evt->event_id == HTTP_EVENT_ON_HEADER && evt->user_data) {
+    auto* h = static_cast<HeaderCapture*>(evt->user_data);
+    if (strcasecmp(evt->header_key, "retry-after") == 0) {
+      strlcpy(h->retryAfter, evt->header_value, sizeof(h->retryAfter));
+    } else if (strcasecmp(evt->header_key, "request-id") == 0) {
+      strlcpy(h->requestId, evt->header_value, sizeof(h->requestId));
+    }
+  }
+  return ESP_OK;
+}
+
+constexpr int kMaxResponseBytes = 16 * 1024;
+
+}  // namespace
+
 ClaudeResult ClaudeClient::ask(const PetState& state, PetEvent event) {
   ClaudeResult r;
   if (!hasApiKey()) {
@@ -279,76 +303,96 @@ ClaudeResult ClaudeClient::ask(const PetState& state, PetEvent event) {
     return r;
   }
 
-  WiFiClientSecure tls;
+  // Transport: ESP-IDF esp_http_client (esp-tls + mbedTLS). It replaces Arduino's
+  // HTTPClient/WiFiClientSecure, whose Arduino-ESP32 3.x versions log spurious
+  // "setSocketOption(): fail on 0, errno: 9" errors and skip the socket timeouts.
+  HeaderCapture hdrs;
+  esp_http_client_config_t cfg = {};
+  cfg.url = CLAUDE_API_URL;
+  cfg.method = HTTP_METHOD_POST;
+  cfg.timeout_ms = CLAUDE_HTTP_TIMEOUT_MS;
+  cfg.buffer_size = 2048;
+  cfg.buffer_size_tx = 2048;
+  cfg.keep_alive_enable = false;
+  cfg.event_handler = onHttpEvent;
+  cfg.user_data = &hdrs;
 #ifdef ANTHROPIC_ROOT_CA_PEM
-  // Production: verify api.anthropic.com against the pinned root CA.
-  tls.setCACert(ANTHROPIC_ROOT_CA_PEM);
+  cfg.cert_pem = ANTHROPIC_ROOT_CA_PEM;          // pinned root CA from secrets.h
 #else
-  // DEVELOPMENT ONLY: encrypted but *unauthenticated* TLS (no MITM protection).
-  // For production define ANTHROPIC_ROOT_CA_PEM in secrets.h (see
-  // secrets.h.example) or attach the IDF certificate bundle with
-  // tls.setCACertBundle(...) and remove this call.
-  tls.setInsecure();
+  cfg.crt_bundle_attach = esp_crt_bundle_attach; // verify against IDF's CA bundle
 #endif
-  tls.setHandshakeTimeout(CLAUDE_CONNECT_TIMEOUT_MS / 1000);
-
-  HTTPClient http;
-  http.setReuse(false);
-  http.useHTTP10(true);  // no chunked transfer encoding -> simpler/faster parse
-  http.setConnectTimeout(CLAUDE_CONNECT_TIMEOUT_MS);
-  http.setTimeout(CLAUDE_HTTP_TIMEOUT_MS);
 
   const uint32_t t0 = millis();
-  if (!http.begin(tls, CLAUDE_API_URL)) {
+  esp_http_client_handle_t client = esp_http_client_init(&cfg);
+  if (!client) {
     r.fail = FallbackReason::HttpError;
-    r.error = "http.begin failed";
+    r.error = "esp_http_client_init failed (out of memory?)";
     return r;
   }
-  http.addHeader("x-api-key", apiKey_);
-  http.addHeader("anthropic-version", CLAUDE_API_VERSION);
-  http.addHeader("content-type", "application/json");
-  const char* wanted[] = {"retry-after", "request-id"};
-  http.collectHeaders(wanted, 2);
+  esp_http_client_set_header(client, "x-api-key", apiKey_.c_str());
+  esp_http_client_set_header(client, "anthropic-version", CLAUDE_API_VERSION);
+  esp_http_client_set_header(client, "content-type", "application/json");
+
+  auto transportError = [&](const char* stage, esp_err_t err) {
+    const int sockErrno = esp_http_client_get_errno(client);
+    r.fail = FallbackReason::Timeout;
+    r.error = String("transport (") + stage + "): " + esp_err_to_name(err);
+    if (sockErrno) r.error += String(" / errno ") + sockErrno + " " + strerror(sockErrno);
+    // A TLS certificate problem shows up as ESP_ERR_HTTP_CONNECT together with
+    // an "esp-tls-mbedtls: ... verification failed" line in the core log.
+    r.latency_ms = millis() - t0;
+    esp_http_client_cleanup(client);
+  };
 
   log_d("POST %u bytes: %s", body.length(), body.c_str());
-  const int code = http.POST(body);
-  r.latency_ms = millis() - t0;
-  r.http_status = code > 0 ? code : 0;
-
-  if (code <= 0) {
-    // Negative codes are HTTPClient transport errors (connect refused/timeout,
-    // TLS handshake failure, read timeout ...).
-    char tlsErr[96] = {0};
-    int tlsCode = tls.lastError(tlsErr, sizeof(tlsErr));
-    r.fail = FallbackReason::Timeout;
-    r.error = String("transport: ") + HTTPClient::errorToString(code) +
-              (tlsCode ? String(" / TLS ") + tlsCode + " " + tlsErr : String());
-    http.end();
+  esp_err_t err = esp_http_client_open(client, body.length());
+  if (err != ESP_OK) {
+    transportError("connect/TLS", err);
+    return r;
+  }
+  if (esp_http_client_write(client, body.c_str(), body.length()) != (int)body.length()) {
+    transportError("write", ESP_ERR_HTTP_WRITE_DATA);
+    return r;
+  }
+  const int64_t contentLength = esp_http_client_fetch_headers(client);
+  if (contentLength < 0) {
+    transportError("headers", (esp_err_t)(-contentLength));
     return r;
   }
 
-  const String resp = http.getString();
-  const String requestId = http.header("request-id");
-  const String retryAfter = http.header("retry-after");
-  http.end();
+  const int code = esp_http_client_get_status_code(client);
+  String resp;
+  resp.reserve(contentLength > 0 && contentLength < kMaxResponseBytes ? (size_t)contentLength + 1 : 1024);
+  char chunk[512];
+  for (;;) {
+    const int n = esp_http_client_read(client, chunk, sizeof(chunk));
+    if (n <= 0) break;  // 0 = done (chunked or not), <0 = error/timeout
+    if ((int)resp.length() + n > kMaxResponseBytes) break;
+    resp.concat(chunk, n);
+  }
+  r.latency_ms = millis() - t0;
+  r.http_status = code;
+  esp_http_client_close(client);
+  esp_http_client_cleanup(client);
 
   if (code != 200) {
     if (code == 429 || code == 529) {  // rate limited / overloaded
       r.fail = FallbackReason::RateLimited;
-      r.retry_after_s = retryAfter.length() ? (uint32_t)retryAfter.toInt() : CLAUDE_DEFAULT_BACKOFF_S;
+      r.retry_after_s = hdrs.retryAfter[0] ? (uint32_t)atoi(hdrs.retryAfter) : CLAUDE_DEFAULT_BACKOFF_S;
+      if (r.retry_after_s == 0) r.retry_after_s = CLAUDE_DEFAULT_BACKOFF_S;
     } else {
       r.fail = FallbackReason::HttpError;
     }
     // Error envelope: {"type":"error","error":{"type":"...","message":"..."}}
-    JsonDocument err(&gJsonAllocator);
+    JsonDocument errDoc(&gJsonAllocator);
     String msg;
-    if (!deserializeJson(err, resp)) {
-      msg = String(err["error"]["type"] | "") + ": " + String(err["error"]["message"] | "");
+    if (!deserializeJson(errDoc, resp)) {
+      msg = String(errDoc["error"]["type"] | "") + ": " + String(errDoc["error"]["message"] | "");
     } else {
       msg = resp.substring(0, 160);
     }
     if (code == 401) msg += "  -> check x-api-key";
-    r.error = String("HTTP ") + code + " " + msg + " [" + requestId + "]";
+    r.error = String("HTTP ") + code + " " + msg + " [" + hdrs.requestId + "]";
     return r;
   }
 

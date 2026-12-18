@@ -31,6 +31,11 @@ namespace {
 UiRenderer gUi;
 TaskHandle_t gUiTask = nullptr;
 
+// Serial-console requests for the UI task (the renderer is only touched there).
+volatile bool gReqTestPattern = false;
+volatile int8_t gReqSpriteMode = -1;  // -1 none, 0 direct, 1 sprite
+volatile float gUiFps = 0;
+
 // ---- UI task ---------------------------------------------------------------------------
 struct InputState {
   uint32_t lastInputMs = 0;
@@ -133,13 +138,23 @@ void uiTaskMain(void*) {
       M5.Display.setBrightness(UI_BRIGHTNESS_DIM);
     }
 
+    if (gReqTestPattern) {
+      gReqTestPattern = false;
+      wakeDisplay(in, now);
+      gUi.showTestPattern(now);
+    }
+    if (gReqSpriteMode >= 0) {
+      gUi.setSpriteMode(gReqSpriteMode == 1);
+      gReqSpriteMode = -1;
+    }
+
     const PetState s = gPet.snapshot();  // short lock, then render lock-free
     gUi.render(s, now);
     sfx::update(millis());
 
     if (++frames == 300) {
       const uint32_t t = millis();
-      log_i("ui %.1f fps", frames * 1000.0f / (t - fpsT0));
+      gUiFps = frames * 1000.0f / (t - fpsT0);
       frames = 0;
       fpsT0 = t;
     }
@@ -160,6 +175,8 @@ void printHelp() {
       "  feed|play|pet|checkin|poke   inject an event (goes to Claude)\n"
       "  mood <idle|happy|curious|hungry|sleepy|alert>   force a mood (UI test)\n"
       "  stats <hunger> <happiness> <energy>             set stats\n"
+      "  screen                 4 s colour-bar test pattern (display check)\n"
+      "  render <direct|sprite> switch rendering mode\n"
       "  mute                   toggle sound\n"
       "  save                   persist pet state now\n"
       "  reset                  reset the pet to defaults"));
@@ -179,9 +196,14 @@ void handleCommand(String line) {
     printHelp();
   } else if (cmd == "status") {
     ai::printStatus();
-    Serial.printf("UI         : %dx%d %s, UI stack %u bytes free\n", gUi.width(), gUi.height(),
-                  gUi.usingSprite() ? "PSRAM sprite" : "direct draw",
-                  gUiTask ? (unsigned)uxTaskGetStackHighWaterMark(gUiTask) : 0u);
+    Serial.printf("UI         : board %d, %dx%d, %s mode, %lu frames, %.1f fps, last frame %lu us\n",
+                  (int)M5.getBoard(), gUi.width(), gUi.height(),
+                  gUi.usingSprite() ? "sprite" : "direct", (unsigned long)gUi.frames(), gUiFps,
+                  (unsigned long)gUi.lastFrameUs());
+    Serial.printf("UI task    : %s, stack %u bytes free, brightness %u\n",
+                  gUiTask ? "running" : "NOT STARTED",
+                  gUiTask ? (unsigned)uxTaskGetStackHighWaterMark(gUiTask) : 0u,
+                  (unsigned)M5.Display.getBrightness());
   } else if (cmd == "wifi") {
     const int s2 = arg.indexOf(' ');
     const String ssid = s2 < 0 ? arg : arg.substring(0, s2);
@@ -217,6 +239,13 @@ void handleCommand(String line) {
       s.happiness = constrain(ha, 0, 100);
       s.energy = constrain(e, 0, 100);
     });
+  } else if (cmd == "screen") {
+    gReqTestPattern = true;
+    Serial.println(F("test pattern for 4 s: colour bars, white ring = safe radius, red ring = panel edge"));
+  } else if (cmd == "render") {
+    if (arg == "sprite") gReqSpriteMode = 1;
+    else if (arg == "direct") gReqSpriteMode = 0;
+    else Serial.println(F("usage: render <direct|sprite>"));
   } else if (cmd == "mute") {
     sfx::setMuted(!sfx::muted());
     Serial.printf("sound %s\n", sfx::muted() ? "muted" : "on");
@@ -255,7 +284,17 @@ void setup() {
   cfg.clear_display = true;
   M5.begin(cfg);
   M5.Display.setBrightness(UI_BRIGHTNESS_ACTIVE);
+
+  // Boot splash drawn straight on the panel. If it stays up and the face never
+  // appears, the display works and the problem is in the UI task (see `status`).
+  M5.Display.startWrite();
   M5.Display.fillScreen(TFT_BLACK);
+  M5.Display.drawCircle(M5.Display.width() / 2, M5.Display.height() / 2, UI_SAFE_RADIUS, TFT_DARKGREY);
+  M5.Display.setTextDatum(middle_center);
+  M5.Display.setFont(&fonts::FreeSansBold18pt7b);
+  M5.Display.setTextColor(TFT_WHITE);
+  M5.Display.drawString(PET_NAME, M5.Display.width() / 2, M5.Display.height() / 2);
+  M5.Display.endWrite();
 
   Serial.println();
   Serial.println(F("==== " PET_NAME " virtual pet - M5Stack StopWatch ===="));
@@ -276,8 +315,11 @@ void setup() {
   gUi.begin();
 
   if (!ai::begin()) Serial.println(F("[ai] FATAL: could not start AI task"));
-  xTaskCreatePinnedToCore(uiTaskMain, "ui", UI_TASK_STACK, nullptr, UI_TASK_PRIO, &gUiTask,
-                          UI_TASK_CORE);
+  if (xTaskCreatePinnedToCore(uiTaskMain, "ui", UI_TASK_STACK, nullptr, UI_TASK_PRIO, &gUiTask,
+                              UI_TASK_CORE) != pdPASS) {
+    gUiTask = nullptr;
+    Serial.println(F("[ui] FATAL: could not start UI task"));
+  }
 
   sfx::play(sfx::Id::Boot);
   printHelp();

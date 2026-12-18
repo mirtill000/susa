@@ -137,18 +137,27 @@ Open `pio device monitor` and type `status`.
    `FAILED (rate-limited) ... HTTP 429` is followed by
    `backing off for N s`, and the pet answers offline in the meantime. The
    network dot turns amber.
-5. **TLS:** `status` prints `TLS : setInsecure() - development mode`. For
-   production, define `ANTHROPIC_ROOT_CA_PEM` in `secrets.h`. `status` then
-   prints `CA-verified`, and a wrong CA shows up as
-   `transport: connection refused / TLS -9984 ...`.
+5. **TLS:** requests go through ESP-IDF `esp_http_client` and are always
+   verified against the built-in root CA bundle. `status` prints
+   `TLS : verified, ESP-IDF certificate bundle`. To pin one root CA, define
+   `ANTHROPIC_ROOT_CA_PEM` in `secrets.h`. A certificate problem shows up as
+   `transport (connect/TLS): ESP_ERR_HTTP_CONNECT` plus an `esp-tls` line.
 6. **Mood switch:** type `mood sleepy`, then `mood alert`, `mood curious` and
    so on. The face, accents and clip should change on the next frame. Use
    `stats 90 10 10` to see the low-stat arcs blink and hear the alert chime.
 7. **Offline fallback:** use `wifi nowhere x` (or switch the router off) and
    `poke`. The log shows `offline reaction BUTTON_PRESS (no-wifi)`. Reset with
    `forget`.
-8. **Stack and fps:** `status` shows the free stack high-water marks.
-   `CORE_DEBUG_LEVEL=3` logs `ui xx.x fps` every 300 frames.
+8. **Black screen:** with USB-CDC, everything printed before the monitor
+   attaches is lost. Type `status` to see the board id (`30` = StopWatch), the
+   frame count and the fps. If the **"Susa" splash** stays on screen, the panel
+   works but the UI task isn't rendering. If even the splash never appears,
+   the panel or board detection is the problem. `screen` shows colour bars for
+   4 s. `render sprite` / `render direct` switches the rendering mode
+   (`direct` is the default on the StopWatch, where M5GFX already keeps a
+   framebuffer).
+9. **Stack and fps:** `status` shows the free stack high-water marks.
+   `status` also reports the fps.
 
 ## Notes
 

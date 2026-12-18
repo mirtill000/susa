@@ -25,6 +25,17 @@ class UiRenderer {
   Zone zoneAt(int x, int y) const;
 
   bool usingSprite() const { return sprite_ != nullptr; }
+
+  // Rendering mode. On the StopWatch M5GFX already keeps a PSRAM framebuffer
+  // in front of the CO5300 (flushed at endWrite), so "direct" drawing is
+  // flicker-free and is the default there; "sprite" adds our own back buffer.
+  bool setSpriteMode(bool on);
+
+  // Full-screen colour bars + rings for a few seconds (display self-test).
+  void showTestPattern(uint32_t nowMs) { testUntilMs_ = nowMs + 4000; }
+
+  uint32_t frames() const { return frames_; }
+  uint32_t lastFrameUs() const { return lastFrameUs_; }
   int width() const { return w_; }
   int height() const { return h_; }
 
@@ -67,6 +78,11 @@ class UiRenderer {
   int clipMood_ = -1;
   uint32_t nextClipFrameMs_ = 0;
 
+  void drawTestPattern(lgfx::LGFXBase* g, uint32_t now);
+
+  uint32_t testUntilMs_ = 0;
+  uint32_t frames_ = 0;
+  uint32_t lastFrameUs_ = 0;
   int w_ = 466, h_ = 466, cx_ = 233, cy_ = 233;
   Anim a_;
 };
