@@ -4,6 +4,9 @@
 #include "pet_art.h"
 
 #include <math.h>
+#include <stdio.h>
+
+#include "avatar.h"
 
 namespace pa {
 namespace {
@@ -85,7 +88,77 @@ struct Px {
   }
 };
 
+bool gRealistic = true;
+
+// Layer ids of the realistic avatar, resolved once.
+struct Ids {
+  bool ok = false;
+  int tail[3], body, bodyPaw, ears, paw, head, eye[5], mouth[4], neck[9], hat[9], glasses, crown;
+  int run[4], sleep;
+};
+Ids gIds;
+
+const Ids& ids() {
+  if (!gIds.ok) {
+    char n[24];
+    for (int i = 0; i < 3; ++i) {
+      snprintf(n, sizeof(n), "sit_tail%d", i);
+      gIds.tail[i] = av::find(n);
+    }
+    gIds.body = av::find("sit_body");
+    gIds.bodyPaw = av::find("sit_bodypaw");
+    gIds.ears = av::find("sit_ears");
+    gIds.paw = av::find("sit_paw");
+    gIds.head = av::find("sit_head");
+    static const char* const kEyes[5] = {"eye_open", "eye_happy", "eye_closed", "eye_big", "eye_sad"};
+    for (int i = 0; i < 5; ++i) gIds.eye[i] = av::find(kEyes[i]);
+    static const char* const kMouths[4] = {"mouth_smile", "mouth_tongue", "mouth_open", "mouth_flat"};
+    for (int i = 0; i < 4; ++i) gIds.mouth[i] = av::find(kMouths[i]);
+    for (int i = 0; i < 9; ++i) {
+      snprintf(n, sizeof(n), "acc%dn", i);
+      gIds.neck[i] = av::find(n);
+      snprintf(n, sizeof(n), "acc%dh", i);
+      gIds.hat[i] = av::find(n);
+    }
+    gIds.glasses = av::find("acc4e");
+    gIds.crown = av::find("crown");
+    for (int i = 0; i < 4; ++i) {
+      snprintf(n, sizeof(n), "run%d", i);
+      gIds.run[i] = av::find(n);
+    }
+    gIds.sleep = av::find("sleep");
+    gIds.ok = true;
+  }
+  return gIds;
+}
+
+// Blush, thermometer and sweat drop (art coordinates, shared by both styles).
+void drawExtras(lgfx::LGFXBase* g, const Px& p, int x, int y, int s, const Pose& pose, bool real) {
+  if (pose.blush) {
+    if (real) {
+      av::glow(x + 10 * s, y + (int)(11.8f * s), 2 * s, 255, 90, 120, 150);
+      av::glow(x + 22 * s, y + (int)(11.8f * s), 2 * s, 255, 90, 120, 150);
+    } else {
+      p.rect(8.5f, 12.2f, 2, 1, rgb(255, 130, 150));
+      p.rect(21.5f, 12.2f, 2, 1, rgb(255, 130, 150));
+    }
+  }
+  if (pose.thermometer) {  // from the left corner of the mouth
+    const float my = real ? 13.6f : 15.0f, mx = real ? 14.6f : 14.0f;
+    g->drawLine(x + (int)(mx * s), y + (int)(my * s), x + 7 * s, y + (int)((my + 3) * s), kWhite);
+    g->drawLine(x + (int)(mx * s), y + (int)(my * s) + 1, x + 7 * s, y + (int)((my + 3) * s) + 1, kWhite);
+    p.circle(7, my + 3, 0.9f, kRed);
+  }
+  if (pose.sweat) {
+    p.circle(24.5f, 6.5f, 0.9f, rgb(150, 210, 255));
+    p.tri(23.7f, 6.2f, 25.3f, 6.2f, 24.5f, 4.4f, rgb(150, 210, 255));
+  }
+}
+
 }  // namespace
+
+void setRealistic(bool on) { gRealistic = on; }
+bool realistic() { return gRealistic && av::ready(); }
 
 void begin() {
   for (const auto& e : art::kPalette) {
@@ -103,6 +176,10 @@ void drawSprite(lgfx::LGFXBase* g, const art::Sprite& sp, int x, int y, int s, b
 }
 
 void drawRun(lgfx::LGFXBase* g, int x, int y, int s, int frame, bool flip, bool upsideDown) {
+  if (realistic()) {
+    av::drawLayer(ids().run[frame & 3], x, y, s / 8.0f, av::kRunW, av::kRunH, flip, upsideDown);
+    return;
+  }
   // Frames 1 and 3 mix the body/tail of one sprite with the legs of the other:
   // four distinct steps out of two drawings.
   const char* rows[24];
@@ -126,10 +203,46 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth,
   drawSitting(g, x, y, s, eyes, mouth, acc, crown, Pose());
 }
 
+void drawSleeping(lgfx::LGFXBase* g, int x, int y, int s) {
+  if (realistic()) {
+    av::drawLayer(ids().sleep, x, y, s / 8.0f, av::kSleepW, av::kSleepH);
+    return;
+  }
+  drawSprite(g, art::kSleep, x, y, s);
+}
+
 void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth, uint8_t acc,
                  bool crown, const Pose& pose) {
   using namespace art;
   const Px p{g, x, y, s};
+  if (realistic()) {
+    const Ids& I = ids();
+    const float k = s / 8.0f;
+    const int B = av::kSitBox;
+    auto L = [&](int id) { av::drawLayer(id, x, y, k, B, B); };
+    if (pose.tail != 127) L(I.tail[pose.tail < -0.5f ? 0 : pose.tail > 0.5f ? 2 : 1]);
+    L(pose.pawUp ? I.bodyPaw : I.body);
+    if (acc < 9 && I.neck[acc] >= 0) L(I.neck[acc]);
+    L(I.ears);
+    if (pose.pawUp) L(I.paw);
+    L(I.head);
+    int e = 0;
+    switch (eyes) {
+      case Eyes::Happy: e = 1; break;
+      case Eyes::Closed: e = 2; break;
+      case Eyes::Big: e = 3; break;
+      case Eyes::Sad: e = 4; break;
+      default: break;
+    }
+    L(I.eye[e]);
+    L(I.mouth[(int)mouth & 3]);
+    if (acc == 4 || eyes == Eyes::Sunglasses) L(I.glasses);
+    const bool hat = acc < 9 && I.hat[acc] >= 0;
+    if (hat) L(I.hat[acc]);
+    if (crown && !hat) L(I.crown);
+    drawExtras(g, p, x, y, s, pose, true);
+    return;
+  }
   // Fluffy tail peeking out on the right, behind the body.
   if (pose.tail != 127) {
     const float t = pose.tail;
@@ -240,19 +353,7 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth,
     p.rect(20.3f, 22.2f, 0.4f, 1.3f, color('w'));
     p.rect(22.1f, 22.2f, 0.4f, 1.3f, color('w'));
   }
-  if (pose.blush) {
-    p.rect(8.5f, 12.2f, 2, 1, rgb(255, 130, 150));
-    p.rect(21.5f, 12.2f, 2, 1, rgb(255, 130, 150));
-  }
-  if (pose.thermometer) {  // from the left corner of the mouth
-    g->drawLine(x + 14 * s, y + 15 * s, x + 7 * s, y + 18 * s, kWhite);
-    g->drawLine(x + 14 * s, y + 15 * s + 1, x + 7 * s, y + 18 * s + 1, kWhite);
-    p.circle(7, 18, 0.9f, kRed);
-  }
-  if (pose.sweat) {
-    p.circle(24.5f, 6.5f, 0.9f, rgb(150, 210, 255));
-    p.tri(23.7f, 6.2f, 25.3f, 6.2f, 24.5f, 4.4f, rgb(150, 210, 255));
-  }
+  drawExtras(g, p, x, y, s, pose, false);
 
   if (crown) {
     const float b = kHeadTopY + 0.6f;

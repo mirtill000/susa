@@ -24,9 +24,10 @@ find "$m5gfx/src" \( -name '*.cpp' -o -name '*.c' \) \
       esac
     done
 src="$root/src"
+(cd "$root" && ld -r -b binary -o "$here/pack.o" assets/pepita.avp)
 g++ -O1 -std=gnu++17 -w -I"$here/stub" -I"$src" -I"$root/include" -I"$m5gfx/src" $sdl_cflags \
   "$here/preview.cpp" "$here/stubs.cpp" "$here/stubs_v3.cpp" "$src/ui_renderer.cpp" \
-  "$src/ui_screens.cpp" "$src/ui_games.cpp" "$src/ui_text.cpp" "$src/pet_art.cpp" \
+  "$src/ui_screens.cpp" "$src/ui_games.cpp" "$src/ui_text.cpp" "$src/pet_art.cpp" "$src/avatar.cpp" "$here/pack.o" \
   "$src/pet_state.cpp" "$src/games.cpp" "$src/settings.cpp" "$src/progress.cpp" "$src/tools.cpp" \
   "$here"/obj/*.o $sdl_libs -lpthread -o "$here/preview"
 cd "$here" && rm -f shots/*.ppm && ./preview > /dev/null

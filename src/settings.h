@@ -32,6 +32,7 @@ struct Settings {
   float lat = 0, lon = 0;  // 0,0 = unknown
   String icsUrl;       // private iCal link of your calendar ("" = off)
   bool watchFace = true;   // clock face when the screen dims
+  bool pixelArt = false;   // false = realistic avatar, true = the old pixel-art Pepita
 };
 
 namespace settings {

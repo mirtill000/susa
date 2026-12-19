@@ -52,6 +52,7 @@ struct UiModel {
   int agendaScroll = 0;
   tools::Tool tool = tools::Tool::None;
   bool watchFace = false;         // dimmed screen shows the clock face
+  bool pixelArt = false;          // old pixel-art Pepita instead of the realistic one
   uint8_t month = 0, day = 0, wday = 0;
   uint32_t bounceMs = 0;          // tap on the dog: little hop
   char noteText[assist::kTextBytes] = {0};  // NoteView
@@ -155,6 +156,7 @@ class UiRenderer {
   // Pieces
   void drawStatusBar(G* g, const UiModel& m, int y);
   void drawNightSky(G* g, uint32_t now);
+  void drawFireflies(uint32_t now);
   void drawPageDots(G* g, const UiModel& m);
   void drawDogScene(G* g, const PetState& s, const UiModel& m, int cx, int cy, int scale,
                     uint32_t now, bool allowScene);

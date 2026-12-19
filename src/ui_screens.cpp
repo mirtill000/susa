@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <math.h>
 
+#include "avatar.h"
 #include "games.h"
 #include "pet_art.h"
 #include "progress.h"
@@ -551,7 +552,7 @@ void UiRenderer::drawWatchFace(G* g, const PetState& s, const UiModel& m, uint32
   }
   // Pepita, small, at the bottom
   if (s.asleep || m.night) {
-    pa::drawSprite(g, art::kSleep, cx_ - 54, 340, 3);
+    pa::drawSleeping(g, cx_ - 54, 340, 3);
     g->setFont(kFontSmall);
     txt::draw(g, "z", cx_ + 50, 336 - (int)((now / 300) % 10), kDim);
   } else {
@@ -800,7 +801,12 @@ void UiRenderer::drawNoteView(G* g, const UiModel& m) {
 // ---- Scenery ---------------------------------------------------------------------------------------
 void UiRenderer::drawSky(G* g, const UiModel& m, uint32_t now) {
   if (m.night) {
+    av::setLight(av::lightFor(0, true, false));
     drawNightSky(g, now);
+    if (pa::realistic()) {
+      av::glow(cx_ + 120, 130, 90, 120, 130, 170, 80);  // moon halo
+      drawFireflies(now);
+    }
     pa::drawIcon(g, pa::Icon::Moon, cx_ + 120, 130, 30, rgb(240, 230, 180));
     return;
   }
@@ -821,6 +827,7 @@ void UiRenderer::drawSky(G* g, const UiModel& m, uint32_t now) {
   const bool storm = c_.wx.valid && c_.wx.sky == weather::Sky::Storm;
   const bool grey = c_.wx.valid && (c_.wx.sky == weather::Sky::Cloudy || c_.wx.sky == weather::Sky::Rain ||
                                     c_.wx.sky == weather::Sky::Fog || storm);
+  av::setLight(av::lightFor(h, false, grey));
   if (grey) {
     top = mix(top, {28, 30, 38}, 0.6f);
     hor = mix(hor, {50, 54, 64}, 0.6f);
@@ -840,8 +847,13 @@ void UiRenderer::drawSky(G* g, const UiModel& m, uint32_t now) {
   if (!grey && h >= 6 && h <= 20) {
     const float p = (h - 6) / 14.0f;
     const int sx = cx_ - (int)(cosf(p * kPi) * 165), sy = 190 - (int)(sinf(p * kPi) * 80);
-    const uint16_t sc = (h < 8 || h > 17.5f) ? rgb(255, 150, 60) : rgb(255, 220, 90);
-    g->fillCircle(sx, sy, 22, rgb(60, 50, 30));
+    const bool warm = h < 8 || h > 17.5f;
+    const uint16_t sc = warm ? rgb(255, 150, 60) : rgb(255, 220, 90);
+    if (pa::realistic()) {
+      av::glow(sx, sy, 80, 255, warm ? 120 : 190, warm ? 40 : 80, 110);
+    } else {
+      g->fillCircle(sx, sy, 22, rgb(60, 50, 30));
+    }
     g->fillCircle(sx, sy, 17, sc);
   }
   // Drifting clouds when cloudy (behind the dog).
@@ -851,6 +863,20 @@ void UiRenderer::drawSky(G* g, const UiModel& m, uint32_t now) {
       const int x = (int)((now / (60 + i * 25) + i * 170) % span) - 80;
       pa::drawCloud(g, x, 128 + i * 26, 70 + i * 16, rgb(70 + i * 8, 74 + i * 8, 86 + i * 8));
     }
+  }
+}
+
+// Glowing fireflies drifting in the dark (realistic style, AMOLED: true black around them).
+void UiRenderer::drawFireflies(uint32_t now) {
+  static const int16_t base[][2] = {{95, 160}, {372, 128}, {352, 300}, {118, 318}, {300, 82}, {60, 240}};
+  const float t = now / 1000.0f;
+  for (int i = 0; i < 6; ++i) {
+    const int x = base[i][0] + (int)(sinf(t * 0.35f + i * 1.3f) * 22);
+    const int y = base[i][1] + (int)(cosf(t * 0.27f + i * 2.1f) * 16);
+    const float pulse = 0.5f + 0.5f * sinf(t * (1.1f + i * 0.17f) + i);
+    const uint8_t st = (uint8_t)(60 + pulse * 150);
+    av::glow(x, y, 26, 110, 170, 40, st);
+    av::glow(x, y, 6, 255, 255, 170, st);
   }
 }
 

@@ -18,6 +18,7 @@
 #include <LittleFS.h>
 #include <math.h>
 
+#include "avatar.h"
 #include "config.h"
 #include "games.h"
 #include "intents.h"
@@ -83,7 +84,11 @@ bool UiRenderer::begin() {
   const bool panelHasFb = M5.getBoard() == m5::board_t::board_M5StopWatch;
   Serial.printf("[ui] display %dx%d, board %d, M5GFX framebuffer: %s\n", w_, h_,
                 (int)M5.getBoard(), panelHasFb ? "yes" : "no");
-  setSpriteMode(!panelHasFb);
+  // The realistic avatar blends into a frame buffer we can read: it needs the
+  // canvas (sprite) mode even on panels that keep their own framebuffer.
+  const bool avatarOk = av::begin();
+  if (!avatarOk) Serial.println(F("[ui] realistic avatar unavailable -> pixel art"));
+  setSpriteMode(!panelHasFb || avatarOk);
 
   bool anyClip = false;
   for (int m = 0; m < (int)Mood::Count; ++m) {
@@ -228,6 +233,9 @@ void UiRenderer::render(const PetState& s, const UiModel& m, uint32_t now) {
   G* g = sprite_ ? static_cast<G*>(sprite_) : static_cast<G*>(&M5.Display);
   if (!sprite_) M5.Display.startWrite();
   g->fillScreen(kBlack);
+  av::setTarget(sprite_ ? (uint16_t*)sprite_->getBuffer() : nullptr, w_, h_);
+  av::setLight(av::neutralLight());
+  pa::setRealistic(!m.pixelArt);
 
   if ((int32_t)(testUntilMs_ - now) > 0) {
     drawTestPattern(g);
@@ -381,7 +389,7 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
   if (act == Activity::None && (s.asleep || (m.night && s.mood == Mood::Sleepy))) {
     const int w = 36 * sc, h = 18 * sc;
     pa::drawCushion(g, cx, cy + h / 2 - sc, w + 30, h / 2 + 34, pg.cushion);
-    pa::drawSprite(g, art::kSleep, cx - w / 2, cy - h / 2 + bob / 2, sc);
+    pa::drawSleeping(g, cx - w / 2, cy - h / 2 + bob / 2, sc);
     g->setFont(kFontBig);
     const float t = (now % 2400) / 2400.0f;
     txt::draw(g, "z", cx + w / 2 - 30 + (int)(t * 20), cy - h / 2 - (int)(t * 40), kDim);

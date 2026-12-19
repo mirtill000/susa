@@ -20,6 +20,10 @@ enum class Icon : uint8_t {
 };
 
 void begin();                          // builds the palette lookup table
+// Realistic avatar (avatar.h) when its layers are loaded and a frame buffer is
+// set; otherwise, or with setRealistic(false), the original pixel art.
+void setRealistic(bool on);
+bool realistic();
 uint16_t color(char key);
 
 // Sprite with its top-left at (x, y), `scale` screen px per art px.
@@ -40,6 +44,9 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int scale, Eyes eyes, Mouth mo
                  uint8_t accessory, bool crown);
 void drawSitting(lgfx::LGFXBase* g, int x, int y, int scale, Eyes eyes, Mouth mouth,
                  uint8_t accessory, bool crown, const Pose& pose);
+
+// Curled up asleep, 36x18 art px box.
+void drawSleeping(lgfx::LGFXBase* g, int x, int y, int scale);
 
 // Side view gallop, 4 frames (0..3) mixed from the two run sprites. 36x24 art px.
 void drawRun(lgfx::LGFXBase* g, int x, int y, int scale, int frame, bool flipX = false,

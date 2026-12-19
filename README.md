@@ -15,6 +15,14 @@ morning briefing, wrist tools, iCal calendar and phone notifications.
 
 ![All screens, rendered by tools/screen_preview](docs/screens.png)
 
+**3.1 – realistic Pepita, made for the AMOLED.** Pepita is no longer pixel art:
+she has fur, wavy ears, glossy eyes and soft shadows, and she is lit like the
+scene around her. In daylight she gets a warm edge light, gold at sunset, and at
+night she is lit only by a blue moonlight rim on pure black. The moon has a
+halo and fireflies glow around her. Black pixels on an AMOLED are switched off,
+so the lights really stand out. The old pixel-art look is still one setting
+away (panel → *Aspetto di Pepita*).
+
 ## Features
 
 | | |
@@ -65,7 +73,8 @@ include/secrets.h.example optional compile-time defaults (git-ignored secrets.h)
 src/
   main.cpp                setup, UI task (core 1), input, serial console
   ui_renderer.*           all screens (home, scenes, pages, menu, notices, games, setup)
-  pet_art.* sprite_data.h pixel-art dog, expressions, accessories, crown, icons
+  avatar.*                realistic Pepita: layer compositing, time-of-day light, glow
+  pet_art.* sprite_data.h dog poses (realistic layers or pixel art), accessories, icons
   ui_text.*               UTF-8 text with Italian accents, round word-wrap
   pet_state.*             stats, XP/levels, memory, wishes, notices, offline brain, NVS
   ai_task.*               AI task (core 0): Wi-Fi, NTP, Claude, voice, diary
@@ -90,6 +99,8 @@ src/
   settings.*              user settings in NVS ("cfg")
   audio_sfx.*             non-blocking chimes on M5.Speaker
   mjpeg_player.*          optional MJPEG clips from LittleFS
+assets/pepita.avp         realistic Pepita artwork (33 layers, ~670 KB, linked into the firmware)
+tools/avatar_lab/         generator of the artwork (build_assets.py) and style studies
 tools/screen_preview/     renders all screens to PNG on a PC (real UI code)
 tools/preview_sprites.py  renders sprite_data.h to PNG
 ```
@@ -241,6 +252,39 @@ It compiles the real `ui_renderer.cpp` / `ui_screens.cpp` / `ui_games.cpp` / `pe
 M5GFX's desktop backend and renders 62 scenes (`preview.cpp`). Edit the pixel
 art in `src/sprite_data.h` and check it in seconds.
 
+## The realistic avatar
+
+`tools/avatar_lab/build_assets.py` draws Pepita procedurally with signed
+distance fields, a key light, fur strand noise and soft cast shadows, at 2×
+supersampling. It cuts her into layers that the watch composes like a puppet:
+
+- **Sitting, front view:** tail (3 wag positions), body, body with raised paw,
+  ears, paw, head, 5 eyes (open, happy, closed, big, sad), 4 mouths (smile,
+  tongue, open, flat). Every accessory is drawn in matching style, plus the
+  crown.
+- **Side view:** 4 gallop frames for running, walking, playing and the arcade
+  games.
+- **Sleeping:** curled up on the cushion.
+
+Each pixel is stored as RGB565 premultiplied by alpha, plus 4 bits of alpha
+and 4 bits of "rim" (how much the surface faces away). Rows are span-encoded,
+so transparent areas take no space.
+
+At boot the layers are decoded into PSRAM at full and half size (about 2 MB).
+`src/avatar.cpp` then blends them into the UI canvas with nearest-neighbour
+scaling and flips. It multiplies the colours by the light of the moment and
+adds the rim light, so one set of artwork gives dawn, day, sunset, evening and
+night. The same module draws additive glows (sun, moon halo, fireflies, blush).
+
+To change the look, edit `build_assets.py`, run
+`python3 tools/avatar_lab/build_assets.py --preview` (numpy, scipy, Pillow),
+then rebuild. `assets/pepita.avp` is embedded by `board_build.embed_files`.
+
+The realistic avatar needs the canvas render mode, because it has to read the
+pixels under her to blend. The firmware switches to it automatically, which
+costs about 430 KB more PSRAM. If you choose `render direct` on the serial
+console, the pixel art comes back.
+
 ## MJPEG clips (optional)
 
 Clips in `data/clips/<mood>.mjpeg` (`idle happy curious hungry sleepy alert`)
@@ -319,6 +363,9 @@ note", "remind me at 6 pm to…", "add milk to the shopping list") work as well.
   the speaker and an always-listening mic would drain the battery. iCal
   recurrences are simplified (daily/weekly/monthly/yearly, no exceptions);
   seasons assume the northern hemisphere.
+- 3.1's frame rate with the realistic avatar has not been measured on the
+  watch yet: `status` prints the fps. If it is too slow, the panel setting
+  *Aspetto di Pepita → Pixel art* restores the previous renderer.
 - 3.0 adds new NVS keys; a 2.x pet is migrated automatically (bond starts at 40).
 - Cost: a Claude call is about 600 input / 80 output tokens on Haiku 5.5, plus
   ~3 automatic check-ins per hour in daytime: a few cents per month.

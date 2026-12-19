@@ -547,6 +547,7 @@ void refreshModel(const PetState& s, uint32_t now) {
     gC.m.italian = st.language != "en";
     gC.m.accessory = st.accessory;
     gC.watchFaceEnabled = st.watchFace;
+    gC.m.pixelArt = st.pixelArt;
   }
   gC.m.night = companion::night();
   tm t;

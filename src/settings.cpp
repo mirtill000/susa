@@ -69,6 +69,7 @@ void begin() {
     s.lon = p.getFloat("lon", s.lon);
     s.icsUrl = p.getString("ics", s.icsUrl);
     s.watchFace = p.getBool("wface", s.watchFace);
+    s.pixelArt = p.getBool("pixart", s.pixelArt);
     p.end();
   }
   if (s.petName.isEmpty()) s.petName = PET_DEFAULT_NAME;
@@ -113,6 +114,7 @@ void save(const Settings& s) {
   p.putFloat("lon", s.lon);
   p.putString("ics", s.icsUrl);
   p.putBool("wface", s.watchFace);
+  p.putBool("pixart", s.pixelArt);
   p.end();
 }
 

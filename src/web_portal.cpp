@@ -90,6 +90,7 @@ const char kCommonFields[] PROGMEM = R"HTML(<div class="card">
 <label>Link iCal privato del calendario (Google: Impostazioni &gt; il tuo calendario &gt; "Indirizzo segreto in formato iCal")</label>
 <input name="ics" type="password" placeholder="%ICSMASK%"><small>Lascia vuoto per non cambiarlo, scrivi <b>-</b> per toglierlo.</small>
 <label>Schermo a riposo</label><select name="wface"><option value="1" %WF1%>Quadrante orologio</option><option value="0" %WF0%>Solo luminosità ridotta</option></select>
+<label>Aspetto di Pepita</label><select name="pixart"><option value="0" %PX0%>Realistica (luci OLED)</option><option value="1" %PX1%>Pixel art</option></select>
 </div>)HTML";
 
 const char kPanelBody[] PROGMEM = R"HTML(
@@ -195,6 +196,8 @@ String fill(String page, const Settings& s) {
   page.replace("%ICSMASK%", s.icsUrl.length() ? "(impostato)" : "https://calendar.google.com/...basic.ics");
   page.replace("%WF1%", s.watchFace ? "selected" : "");
   page.replace("%WF0%", s.watchFace ? "" : "selected");
+  page.replace("%PX0%", s.pixelArt ? "" : "selected");
+  page.replace("%PX1%", s.pixelArt ? "selected" : "");
   page.replace("%HOST%", WEB_HOSTNAME ".local");
   return page;
 }
@@ -259,6 +262,7 @@ void handleSave() {
     calChanged = true;
   }
   if (gServer->hasArg("wface")) s.watchFace = arg("wface") == "1";
+  if (gServer->hasArg("pixart")) s.pixelArt = arg("pixart") == "1";
   settings::save(s);
   if (weatherChanged) weather::requestRefresh();
   if (calChanged) cal::requestRefresh();
