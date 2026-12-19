@@ -48,6 +48,7 @@ void begin() {
     it.list = (List)min<int>((int)List::Count - 1, o["l"] | 0);
     it.done = o["d"] | false;
     it.fired = o["f"] | false;
+    it.autoSnoozes = o["s"] | 0;
     it.at = (time_t)(o["at"] | 0);
     it.created = (time_t)(o["c"] | 0);
     strlcpy(it.text, o["t"] | "", sizeof(it.text));
@@ -112,17 +113,25 @@ bool remove(uint16_t id) {
   return i >= 0;
 }
 
-bool snooze(uint16_t id, int minutes) {
+bool snooze(uint16_t id, int minutes, bool automatic) {
   lock();
   const int i = indexOf(id);
+  bool rescheduled = false;
   if (i >= 0) {
-    gItems[i].at = time(nullptr) + minutes * 60;
-    gItems[i].fired = false;
-    gItems[i].done = false;
+    Item& it = gItems[i];
+    if (automatic && it.autoSnoozes >= kMaxAutoSnoozes) {
+      it.fired = true;  // missed: stays in the list, stops ringing
+    } else {
+      it.autoSnoozes = automatic ? it.autoSnoozes + 1 : 0;
+      it.at = time(nullptr) + minutes * 60;
+      it.fired = false;
+      it.done = false;
+      rescheduled = true;
+    }
     gDirty = true;
   }
   unlock();
-  return i >= 0;
+  return rescheduled;
 }
 
 bool find(uint16_t id, Item& out) {
@@ -198,6 +207,7 @@ String toJson() {
     o["l"] = (int)gItems[i].list;
     o["d"] = gItems[i].done;
     o["f"] = gItems[i].fired;
+    if (gItems[i].autoSnoozes) o["s"] = gItems[i].autoSnoozes;
     o["at"] = (uint32_t)gItems[i].at;
     o["c"] = (uint32_t)gItems[i].created;
     o["t"] = gItems[i].text;

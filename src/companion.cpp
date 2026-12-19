@@ -121,7 +121,8 @@ void serviceAlerts(uint32_t now, const Settings& st) {
   assist::Item r;
   if (assist::takeDueReminder(r)) {
     gPet.notify(NoticeKind::Reminder, Wish::None, r.text, r.id);
-    sfx::play(sfx::Id::Alarm);
+    // A reminder coming back by itself stays silent at night.
+    if (!(r.autoSnoozes > 0 && night())) sfx::play(r.autoSnoozes ? sfx::Id::Notify : sfx::Id::Alarm);
     return;
   }
 

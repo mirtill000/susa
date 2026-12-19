@@ -23,6 +23,36 @@ halo and fireflies glow around her. Black pixels on an AMOLED are switched off,
 so the lights really stand out. The old pixel-art look is still one setting
 away (panel → *Aspetto di Pepita*).
 
+**3.2 – smoother Pepita, sleep sounds and festivities.**
+
+![3.2: blink, springy ears, sleeping face, Relax, Christmas and Halloween](docs/novita_3_2.png)
+
+- **Ears and eyelids are separate layers now.** Her ears hang from a pivot and
+  swing on a spring: they fly up at the top of a jump or a tap-bounce and
+  stretch on landing. She blinks in steps (eyelids at ⅓, ⅔, shut, back up),
+  and when she is drowsy her eyelids stay half closed.
+- **Rendering:** 8-bit alpha and rim instead of 4-bit. Each layer is resampled
+  with an area filter at the exact on-screen scale, so the fur no longer
+  shimmers when she moves. The swinging ears use bilinear filtering, and every
+  pixel goes through ordered dithering, so glows and shading show no banding.
+- **Sleeping face:** brighter, with a white muzzle, lighter eye sockets and a
+  moonlight that is cool but no longer blue.
+- **Relax** (B → *Relax*): rain, sea waves, pink noise, fireplace, a
+  music-box lullaby and a 4-7-8 breathing guide. All of them are generated live
+  on the watch. There is a sleep timer with a slow fade-out.
+- **Seasonal events:** Christmas, New Year, Valentine's, Easter, Halloween,
+  Pepita's birthday and yours. Each one brings decorations, a hat, a greeting
+  with a gift of golden kibble, and a festive touch in Claude's replies.
+- **Fixes:**
+  - Notices now queue by priority, so a reminder is never overwritten.
+  - An ignored reminder snoozes at most 3 times (silently at night).
+  - The weather and calendar back off after failures.
+  - The calendar honours `EXDATE` and moved or cancelled occurrences
+    (`RECURRENCE-ID`). Its download stops as soon as you talk to Pepita.
+  - Answers are no longer cut at 220 characters.
+  - Settings are no longer read inside the pet lock.
+  - PSRAM is cleaned up properly if the avatar fails to load.
+
 ## Features
 
 | | |
@@ -98,9 +128,12 @@ src/
   web_portal.*            captive setup portal, web panel, web OTA, ArduinoOTA, mDNS
   settings.*              user settings in NVS ("cfg")
   audio_sfx.*             non-blocking chimes on M5.Speaker
+  relax.*                 sleep / relax sounds synthesised live (speaker channel 7)
+  events.*                seasonal events and birthdays (dates, gifts, Claude note)
   mjpeg_player.*          optional MJPEG clips from LittleFS
-assets/pepita.avp         realistic Pepita artwork (33 layers, ~670 KB, linked into the firmware)
+assets/pepita.avp         realistic Pepita artwork (39 layers, ~1 MB, linked into the firmware)
 tools/avatar_lab/         generator of the artwork (build_assets.py) and style studies
+tools/relax_lab/          renders the relax sounds to WAV on a PC
 tools/screen_preview/     renders all screens to PNG on a PC (real UI code)
 tools/preview_sprites.py  renders sprite_data.h to PNG
 ```
@@ -225,7 +258,7 @@ for the StopWatch.
 |---|---|
 | **A** click | next page: Home → Stato e bisogni → Agenda → Strumenti → Pomodoro → Memoria → Crescita e stile |
 | **A** hold | push-to-talk: speak, release to send (max 6 s) |
-| **B** click | action menu: Pappa, Gioco, Passeggiata, Bagnetto, Sala giochi, Negozio, Sfide, Veterinario, Buongiorno, Configura |
+| **B** click | action menu: Pappa, Gioco, Passeggiata, Bagnetto, Sala giochi, Negozio, Sfide, Veterinario, Buongiorno, Relax, Configura |
 | **B** hold | mute / unmute |
 | Notifications | **B** or ✓ = yes, **A** or ✗ = no (or tap) |
 | Swipe left/right | change page |
@@ -235,6 +268,7 @@ for the StopWatch.
 | Agenda page | arrows = tab, swipe up/down = scroll, tap = done / read note, hold = delete |
 | Tools page | tap a tool; power button or the ◀ arrow = back to the grid |
 | Arcade / Shop | arrows or swipe = choose, tap the centre = play / buy / place |
+| Relax | arrows = choose the sound (switches at once while playing), tap the centre = play / stop, *Timer* chip = off → 15 → 30 → 60 min, *Vol* chip = 3 levels. Sounds keep playing when you leave the screen |
 | Reminder notice | ✓ = done, +10' = snooze 10 minutes |
 | Power button click | back to Home / quit a game |
 
@@ -249,7 +283,7 @@ tools/screen_preview/build.sh  # -> tools/screen_preview/shots/*.png, docs/scree
 ```
 
 It compiles the real `ui_renderer.cpp` / `ui_screens.cpp` / `ui_games.cpp` / `pet_art.cpp` / `ui_text.cpp` against
-M5GFX's desktop backend and renders 62 scenes (`preview.cpp`). Edit the pixel
+M5GFX's desktop backend and renders 82 scenes (`preview.cpp`). Edit the pixel
 art in `src/sprite_data.h` and check it in seconds.
 
 ## The realistic avatar
@@ -258,23 +292,46 @@ art in `src/sprite_data.h` and check it in seconds.
 distance fields, a key light, fur strand noise and soft cast shadows, at 2×
 supersampling. It cuts her into layers that the watch composes like a puppet:
 
-- **Sitting, front view:** tail (3 wag positions), body, body with raised paw,
-  ears, paw, head, 5 eyes (open, happy, closed, big, sad), 4 mouths (smile,
-  tongue, open, flat). Every accessory is drawn in matching style, plus the
-  crown.
+- **Sitting, front view:**
+  - tail (3 wag positions), body, body with raised paw, paw, head
+  - left and right ear, as separate layers
+  - 5 eyes (open, happy, closed, big, sad) and 2 eyelid layers (⅓ and ⅔
+    closed). The eyelids are cut out of the head's own fur colour, so they
+    match it exactly.
+  - 4 mouths (smile, tongue, open, flat)
+  - every accessory, drawn in matching style, plus the crown and the event
+    hats (Santa, witch, bunny ears)
 - **Side view:** 4 gallop frames for running, walking, playing and the arcade
   games.
 - **Sleeping:** curled up on the cushion.
 
-Each pixel is stored as RGB565 premultiplied by alpha, plus 4 bits of alpha
-and 4 bits of "rim" (how much the surface faces away). Rows are span-encoded,
-so transparent areas take no space.
+Each pixel ("AVP3" pack) is stored as RGB565 premultiplied by alpha, plus 8
+bits of alpha and 8 bits of "rim" (how much the surface faces away). Rows are
+span-encoded, so transparent areas take no space.
 
-At boot the layers are decoded into PSRAM at full and half size (about 2 MB).
-`src/avatar.cpp` then blends them into the UI canvas with nearest-neighbour
-scaling and flips. It multiplies the colours by the light of the moment and
-adds the rim light, so one set of artwork gives dawn, day, sunset, evening and
-night. The same module draws additive glows (sun, moon halo, fireflies, blush).
+At boot the layers are decoded into PSRAM as premultiplied RGBA8888 plus rim,
+at full and half size (about 2.9 MB). `src/avatar.cpp` blends them into the UI
+canvas:
+
+- **Plain placements** use a copy of the layer resampled with an area filter at
+  the exact scale. The copies are kept in a 1.5 MB LRU cache, and each one is
+  built once, the first time a page draws Pepita at that size. Every position
+  shows the same pixels, so the fur does not shimmer.
+- **Transformed layers** (the springy ears, enlargements) are sampled
+  bilinearly through an affine transform, at sub-pixel precision.
+- **Output:** every pixel is lit (the colour is multiplied by the light of the
+  moment, then the rim light is added) and written through a 4×4 ordered
+  dither. The dither thresholds stay inside one RGB565 step, so the background
+  under a soft edge is never re-noised.
+
+One set of artwork gives dawn, day, sunset, evening and night. The same module
+draws additive glows (sun, moon halo, fireflies, blush, event lights).
+
+The ears hang from fixed pivots (`av::kEarPivot*`, printed by the generator).
+`UiRenderer::earPhysics` turns the dog's vertical acceleration into a damped
+spring that drives the swing and the stretch. Pepita's height on screen is
+tracked with sub-pixel values, so a 1-pixel breathing step does not make the
+ears twitch.
 
 To change the look, edit `build_assets.py`, run
 `python3 tools/avatar_lab/build_assets.py --preview` (numpy, scipy, Pillow),
@@ -284,6 +341,54 @@ The realistic avatar needs the canvas render mode, because it has to read the
 pixels under her to blend. The firmware switches to it automatically, which
 costs about 430 KB more PSRAM. If you choose `render direct` on the serial
 console, the pixel art comes back.
+
+## Relax sounds
+
+`src/relax.cpp` is a set of small synthesisers. They run in the UI task and
+fill 250 ms blocks of 16 kHz PCM, queued on M5.Speaker channel 7 with three
+rotating buffers. They mix with the chimes, so no audio files are needed:
+
+- **Rain:** pink-noise hiss with gusts, plus drops and plinks.
+- **Sea waves:** brown noise whose filter opens as each wave swells and breaks,
+  then foam.
+- **Pink noise:** Paul Kellet's filter.
+- **Fireplace:** a low roar with bursts of crackles and the odd pop.
+- **Lullaby:** a generative C-pentatonic music box with a bass line and a short
+  echo.
+- **Breathing 4-7-8:** a soft pad that rises and falls with the circle on
+  screen (*Inspira 4 s, Trattieni 7 s, Espira 8 s*), with a bell at each
+  change.
+
+Sounds fade in over 2.5 s and fade out over 3 s. The sleep timer ends with a
+45 s fade. While the microphone records, the speaker is released and the
+sound pauses. To listen on a PC:
+
+```bash
+g++ -O2 -std=gnu++17 -Isrc tools/relax_lab/render.cpp src/relax.cpp -o /tmp/relax && /tmp/relax /tmp
+```
+
+This writes `relax_1.wav` … `relax_6.wav` (40 s each).
+
+## Seasonal events
+
+| Event | When | Scene | Hat |
+|---|---|---|---|
+| Natale | 8 Dec – 6 Jan (big day 24–26 Dec) | tree with blinking lights and a star, snow sparkles | Santa |
+| Capodanno | 31 Dec – 1 Jan | tree and fireworks | Santa |
+| San Valentino | 13–15 Feb (14) | rising hearts | – |
+| Pasqua | Saturday – Easter Monday (computed) | painted eggs | bunny ears |
+| Halloween | 25 Oct – 1 Nov (31) | glowing carved pumpkin, bats | witch |
+| Pepita's birthday | the day she was first switched on, from the next year | cake with candles, confetti | party hat |
+| Your birthday | panel → *Il tuo compleanno* (gg/mm) | cake, confetti | party hat |
+
+- **Hat:** she wears the event hat only when she has no hat accessory on.
+- **Gift:** on the big day, between 8:00 and 22:00, she greets you once per
+  event and year with golden kibble (30–80). The gift is saved in NVS
+  namespace `events`.
+- **Claude:** gets an `event` field ("Christmas season", "today is YOUR
+  birthday: you turn 2"…).
+- **Watch face:** shows the event's name on the big day.
+- **Turn off:** panel → *Eventi stagionali*.
 
 ## MJPEG clips (optional)
 
@@ -313,6 +418,11 @@ New in 3.0: `coins <n>`, `sick` (fall ill at the next minute), `vet`, `gift`,
 `todo <text>`, `shop latte, uova`, `remind <minutes> <text>`, `list`,
 `notify <text>`, `weather`, `cal`, `briefing`.
 
+New in 3.2: `relax <rain|waves|noise|fire|lullaby|breath|stop>` and
+`event <xmas|newyear|valentine|easter|halloween|bday|owner|off> [peak]`. Add
+`peak` to simulate the big day, including the greeting and the gift (once a
+year).
+
 ### Voice commands handled on the watch
 
 | Say | Result |
@@ -323,6 +433,8 @@ New in 3.0: `coins <n>`, `sick` (fall ill at the next minute), `vet`, `gift`,
 | "aggiungi latte, uova e pane alla lista della spesa", "compra il caffè" | Spesa (one item each) |
 | "devo …", "aggiungi … alle cose da fare" | Da fare |
 | "ricordami alle 18 di …", "tra 20 minuti …", "domani alle 8 e mezza …" | Promemoria |
+| "metti la pioggia", "fammi sentire le onde", "accendi il camino", "suona una ninna nanna", "facciamo un esercizio di respiro", "rumore rosa" | Relax sound |
+| "basta suoni", "spegni la musica" | stop the relax sound |
 
 Everything else goes to Claude (questions, chat). English equivalents ("take a
 note", "remind me at 6 pm to…", "add milk to the shopping list") work as well.
@@ -361,11 +473,19 @@ note", "remind me at 6 pm to…", "add milk to the shopping list") work as well.
   would only work with iPhones and needs pairing; HTTP works with both
   platforms). Voice is push-to-talk, not always-on: the codec is shared with
   the speaker and an always-listening mic would drain the battery. iCal
-  recurrences are simplified (daily/weekly/monthly/yearly, no exceptions);
-  seasons assume the northern hemisphere.
-- 3.1's frame rate with the realistic avatar has not been measured on the
-  watch yet: `status` prints the fps. If it is too slow, the panel setting
-  *Aspetto di Pepita → Pixel art* restores the previous renderer.
+  recurrences are simplified (daily/weekly/monthly/yearly, plus `EXDATE` and
+  `RECURRENCE-ID` exceptions); seasons assume the northern hemisphere.
+- 3.2 has not been measured on the watch yet:
+  - **Frame rate.** `status` prints the fps. The first time a page shows
+    Pepita at a new size, building the resampled copies can make one frame
+    stutter. If the realistic avatar is too slow, the panel setting *Aspetto
+    di Pepita → Pixel art* restores the old renderer.
+  - **Relax sounds.** They were checked only as WAV renders on a PC (levels,
+    no clipping). How loud they are on the little speaker still has to be
+    heard.
+- Relax sounds play even when the chimes are muted (B hold), because you
+  started them on purpose. Muting stops them for a moment, and the next block
+  starts them again.
 - 3.0 adds new NVS keys; a 2.x pet is migrated automatically (bond starts at 40).
 - Cost: a Claude call is about 600 input / 80 output tokens on Haiku 5.5, plus
   ~3 automatic check-ins per hour in daytime: a few cents per month.

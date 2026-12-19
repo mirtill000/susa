@@ -37,7 +37,14 @@ struct Pose {
   bool thermometer = false; // sick
   bool sweat = false;
   bool blush = false;       // pink cheeks (high bond)
+  // Springy ears (realistic avatar): swing in radians (+ = outwards) and length
+  // (1 = at rest, > 1 hanging longer on landing, < 1 bounced up at the top of a jump).
+  float earL = 0, earR = 0, earStretch = 1;
+  uint8_t lids = 0;         // upper eyelids over open eyes: 0 up, 1 = 1/3, 2 = 2/3 (smooth blink)
+  uint8_t eventHat = 0;     // EventHat: worn when there is no hat accessory
 };
+
+enum class EventHat : uint8_t { None = 0, Santa, Witch, Bunny, Party };
 
 // Sitting dog, front view, with expression, accessory (0..8) and crown.
 void drawSitting(lgfx::LGFXBase* g, int x, int y, int scale, Eyes eyes, Mouth mouth,

@@ -17,6 +17,7 @@
 #include "calendar.h"
 #include "companion.h"
 #include "mjpeg_player.h"
+#include "pet_art.h"
 #include "pet_state.h"
 #include "tools.h"
 #include "weather.h"
@@ -24,9 +25,9 @@
 enum class Page : uint8_t { Home = 0, Needs, Agenda, Tools, Timer, Memory, Style, Count };
 
 // Full-screen panels opened from the menu (or by events) on top of the pages.
-enum class Overlay : uint8_t { None = 0, Arcade, Shop, Challenges, Briefing, Answer, NoteView };
+enum class Overlay : uint8_t { None = 0, Arcade, Shop, Challenges, Briefing, Answer, NoteView, Relax };
 
-constexpr int kMenuItems = 10;
+constexpr int kMenuItems = 11;
 constexpr int kAgendaTabs = 5;   // notes, shopping, to-do, reminders, calendar
 constexpr int kAgendaRows = 5;
 
@@ -55,6 +56,9 @@ struct UiModel {
   bool pixelArt = false;          // old pixel-art Pepita instead of the realistic one
   uint8_t month = 0, day = 0, wday = 0;
   uint32_t bounceMs = 0;          // tap on the dog: little hop
+  uint8_t eventHat = 0;           // pa::EventHat of the seasonal event (0 = none)
+  uint8_t eventKind = 0;          // events::Kind
+  bool eventPeak = false;         // the big day itself
   char noteText[assist::kTextBytes] = {0};  // NoteView
   bool voiceRecording = false;
   bool voiceWaiting = false;      // clip sent, waiting for transcript/reply
@@ -105,6 +109,7 @@ class UiRenderer {
   bool usingSprite() const { return sprite_ != nullptr; }
   bool setSpriteMode(bool on);
   void showTestPattern(uint32_t nowMs) { testUntilMs_ = nowMs + 4000; }
+  void blinkAt(uint32_t ms) { a_.blinkStartMs = ms; a_.nextBlinkMs = ms + 4000; }  // previews
   uint32_t frames() const { return frames_; }
   uint32_t lastFrameUs() const { return lastFrameUs_; }
   int width() const { return w_; }
@@ -139,10 +144,14 @@ class UiRenderer {
   void drawNoteView(G* g, const UiModel& m);
   void drawOverlay(G* g, const PetState& s, const UiModel& m, uint32_t now);
   void drawCarouselArrows(G* g);
+  void drawRelax(G* g, const UiModel& m, uint32_t now);
+  void drawRelaxVisual(G* g, int sound, int cx, int cy, int r, bool on, uint32_t now, bool it);
   // Scenery (ui_screens.cpp)
   void drawSky(G* g, const UiModel& m, uint32_t now);
   void drawWeatherFx(G* g, const UiModel& m, uint32_t now);
   void drawDecor(G* g, int cx, int groundY, int size);
+  // Seasonal event: props behind the dog (front = false) and particles in front.
+  void drawEventScene(G* g, const UiModel& m, int cx, int groundY, int size, uint32_t now, bool front);
   void drawWeatherBadge(G* g, int cx, int baseline);
   // Games (ui_games.cpp)
   void drawGameOrbit(G* g, const UiModel& m, uint32_t now);
@@ -173,6 +182,13 @@ class UiRenderer {
 
   int dogScale(const PetState& s) const;
   void updateAnim(const PetState& s, const UiModel& m, uint32_t now);
+  // Smooth blink: 0 open, 1 = lids at 1/3, 2 = at 2/3, 3 = closed.
+  uint8_t blinkStage(uint32_t now) const;
+  // Eyes + lids of the sitting dog for this frame (blink, drowsy half lids).
+  void applyBlink(pa::Eyes& eyes, pa::Pose& pose, bool sleepy, uint32_t now) const;
+  // Springy ears driven by the vertical acceleration of the dog (yTop = top of the
+  // sprite on screen, sub-pixel).
+  void earPhysics(pa::Pose& pose, float yTop, int size, uint32_t now);
 
   struct Anim {
     uint32_t nextBlinkMs = 0;
@@ -190,6 +206,9 @@ class UiRenderer {
     uint32_t quirkStartMs = 0;
     uint32_t nextQuirkMs = 0;
     uint32_t flashMs = 0;          // storm lightning
+    // ear spring: e > 0 ears bounced up, e < 0 hanging longer
+    float earE = 0, earV = 0, earPrevY = 0, earPrevVel = 0, earAcc = 0;
+    uint32_t earMs = 0;
   };
 
   // Data from the other modules, refreshed a few times per second only.
@@ -218,6 +237,7 @@ class UiRenderer {
 
   uint32_t testUntilMs_ = 0;
   uint32_t frames_ = 0;
+  uint8_t eventHat_ = 0;
   uint32_t lastFrameUs_ = 0;
   int w_ = 466, h_ = 466, cx_ = 233, cy_ = 233;
   Anim a_;

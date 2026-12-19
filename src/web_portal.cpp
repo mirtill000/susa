@@ -91,6 +91,8 @@ const char kCommonFields[] PROGMEM = R"HTML(<div class="card">
 <input name="ics" type="password" placeholder="%ICSMASK%"><small>Lascia vuoto per non cambiarlo, scrivi <b>-</b> per toglierlo.</small>
 <label>Schermo a riposo</label><select name="wface"><option value="1" %WF1%>Quadrante orologio</option><option value="0" %WF0%>Solo luminosità ridotta</option></select>
 <label>Aspetto di Pepita</label><select name="pixart"><option value="0" %PX0%>Realistica (luci OLED)</option><option value="1" %PX1%>Pixel art</option></select>
+<div class="row"><div><label>Eventi stagionali</label><select name="events"><option value="1" %EV1%>Sì (Natale, Halloween, compleanni...)</option><option value="0" %EV0%>No</option></select></div>
+<div><label>Il tuo compleanno (gg/mm)</label><input name="obday" value="%OBDAY%" placeholder="12/05" maxlength="5"></div></div>
 </div>)HTML";
 
 const char kPanelBody[] PROGMEM = R"HTML(
@@ -198,6 +200,13 @@ String fill(String page, const Settings& s) {
   page.replace("%WF0%", s.watchFace ? "" : "selected");
   page.replace("%PX0%", s.pixelArt ? "" : "selected");
   page.replace("%PX1%", s.pixelArt ? "selected" : "");
+  page.replace("%EV1%", s.events ? "selected" : "");
+  page.replace("%EV0%", s.events ? "" : "selected");
+  {
+    char b[8] = "";
+    if (s.ownerBDay) snprintf(b, sizeof(b), "%02u/%02u", s.ownerBDay, s.ownerBMonth);
+    page.replace("%OBDAY%", b);
+  }
   page.replace("%HOST%", WEB_HOSTNAME ".local");
   return page;
 }
@@ -263,6 +272,17 @@ void handleSave() {
   }
   if (gServer->hasArg("wface")) s.watchFace = arg("wface") == "1";
   if (gServer->hasArg("pixart")) s.pixelArt = arg("pixart") == "1";
+  if (gServer->hasArg("events")) s.events = arg("events") == "1";
+  if (gServer->hasArg("obday")) {
+    const String v = arg("obday");
+    int d = 0, mo = 0;
+    if (v.length() == 0) {
+      s.ownerBDay = s.ownerBMonth = 0;
+    } else if (sscanf(v.c_str(), "%d/%d", &d, &mo) == 2 && d >= 1 && d <= 31 && mo >= 1 && mo <= 12) {
+      s.ownerBDay = (uint8_t)d;
+      s.ownerBMonth = (uint8_t)mo;
+    }
+  }
   settings::save(s);
   if (weatherChanged) weather::requestRefresh();
   if (calChanged) cal::requestRefresh();

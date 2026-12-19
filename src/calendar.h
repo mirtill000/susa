@@ -23,6 +23,8 @@ struct Event {
 void begin();
 void service(uint32_t nowMs, bool online);   // AI task
 void requestRefresh();
+// Called while downloading: returning true aborts the download (retried 20 s later).
+void setBusyCheck(bool (*busy)());
 // Copies up to `max` upcoming events of today+tomorrow (sorted). Returns count.
 int upcoming(Event* out, int max, bool todayOnly = false);
 // Next timed event starting within `minutes` that was not announced yet.

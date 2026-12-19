@@ -6,6 +6,9 @@
 #include <algorithm>
 #include <climits>
 
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+
 #include "clock_service.h"
 #include "net_http.h"
 #include "settings.h"
@@ -34,6 +37,7 @@ long civilDay(const Ymd& a) { return (long)(clk::utcEpoch(a.y, a.m, a.d, 0, 0, 0
 int weekday(long civil) { return (int)((civil + 4) % 7 + 7) % 7; }  // 0 = Sunday (1970-01-01 = Thu)
 
 struct Parser {
+  bool aborted = false;
   // window [w0, w1) in local time, plus the same days as civil numbers
   time_t w0 = 0, w1 = 0;
   long day0 = 0;
@@ -46,15 +50,31 @@ struct Parser {
   char rrule[160] = {0};
   bool cancelled = false;
   bool recurrenceId = false;
+  uint32_t uid = 0;           // hash of UID
+  time_t recurrenceAt = 0;    // RECURRENCE-ID: which occurrence this VEVENT replaces
+  time_t exdates[12];         // EXDATE: occurrences removed from the series
+  int nex = 0;
+  // Moved / cancelled single occurrences seen so far (uid + original start):
+  // their original occurrence is removed from the output at the end.
+  struct Override { uint32_t uid; time_t at; };
+  Override overrides[24];
+  int nov = 0;
   // output
   Event out[kMaxEvents];
+  uint32_t outUid[kMaxEvents];
+  bool outOverride[kMaxEvents];
   int n = 0;
   // line unfolding
   char pending[512] = {0};
   bool hasPending = false;
 
-  void add(time_t start, bool allDay) {
+  static bool sameTime(time_t a, time_t b) { return (a > b ? a - b : b - a) < 120; }
+
+  void add(time_t start, bool allDay, bool isOverride = false) {
     if (start < w0 || start >= w1) return;
+    if (!isOverride) {
+      for (int i = 0; i < nex; ++i) if (sameTime(exdates[i], start)) return;  // EXDATE
+    }
     if (n >= kMaxEvents) {
       // keep the earliest ones
       int latest = 0;
@@ -62,7 +82,11 @@ struct Parser {
       if (out[latest].start <= start) return;
       n--;
       out[latest] = out[n];
+      outUid[latest] = outUid[n];
+      outOverride[latest] = outOverride[n];
     }
+    outUid[n] = uid;
+    outOverride[n] = isOverride;
     out[n].start = start;
     out[n].allDay = allDay;
     strlcpy(out[n].title, summary[0] ? summary : "(evento)", sizeof(out[n].title));
@@ -79,8 +103,31 @@ struct Parser {
     return buf;
   }
 
+  // DTSTART / EXDATE / RECURRENCE-ID value -> epoch (UTC "Z", date-only or local).
+  static time_t parseStamp(const char* v, bool dateOnly) {
+    int Y, M, D, h = 0, mi = 0, s = 0;
+    if (sscanf(v, "%4d%2d%2d", &Y, &M, &D) != 3) return 0;
+    const bool date = dateOnly || strlen(v) == 8;
+    if (!date) sscanf(v + 8, "T%2d%2d%2d", &h, &mi, &s);
+    const size_t len = strlen(v);
+    if (date) return clk::localEpoch(Y, M, D, 0, 0);
+    return (len && v[len - 1] == 'Z') ? clk::utcEpoch(Y, M, D, h, mi, s) : clk::localEpoch(Y, M, D, h, mi);
+  }
+
   void endEvent() {
-    if (cancelled || recurrenceId || !dtstart[0]) return;
+    if (recurrenceId) {
+      // A single occurrence of a series moved (or cancelled): remember it so
+      // the original time is dropped, and show the new time instead.
+      if (recurrenceAt && nov < (int)(sizeof(overrides) / sizeof(overrides[0]))) {
+        overrides[nov++] = {uid, recurrenceAt};
+      }
+      if (!cancelled && dtstart[0]) {
+        const time_t t = parseStamp(dtstart, startDate);
+        if (t) add(t, startDate, true);
+      }
+      return;
+    }
+    if (cancelled || !dtstart[0]) return;
     int Y, M, D, h = 0, mi = 0, s = 0;
     if (sscanf(dtstart, "%4d%2d%2d", &Y, &M, &D) != 3) return;
     if (!startDate) sscanf(dtstart + 8, "T%2d%2d%2d", &h, &mi, &s);
@@ -158,6 +205,9 @@ struct Parser {
       inEvent = true;
       dtstart[0] = summary[0] = rrule[0] = 0;
       startUtc = startDate = cancelled = recurrenceId = false;
+      uid = 0;
+      recurrenceAt = 0;
+      nex = 0;
       return;
     }
     if (!inEvent) return;
@@ -184,7 +234,20 @@ struct Parser {
     } else if (!strcmp(name, "STATUS") && !strcmp(value, "CANCELLED")) {
       cancelled = true;
     } else if (!strncmp(name, "RECURRENCE-ID", 13)) {
-      recurrenceId = true;  // moved single occurrence: ignored (limitation)
+      recurrenceId = true;
+      recurrenceAt = parseStamp(value, strstr(name, "VALUE=DATE") && !strstr(name, "DATE-TIME"));
+    } else if (!strcmp(name, "UID")) {
+      uint32_t h = 2166136261u;  // FNV-1a
+      for (const char* c = value; *c; ++c) h = (h ^ (uint8_t)*c) * 16777619u;
+      uid = h;
+    } else if (!strncmp(name, "EXDATE", 6)) {
+      const bool dateOnly = strstr(name, "VALUE=DATE") && !strstr(name, "DATE-TIME");
+      char buf[200];
+      strlcpy(buf, value, sizeof(buf));
+      for (char* tok = strtok(buf, ","); tok && nex < 12; tok = strtok(nullptr, ",")) {
+        const time_t t = parseStamp(tok, dateOnly);
+        if (t) exdates[nex++] = t;
+      }
     }
   }
 
@@ -202,20 +265,46 @@ struct Parser {
   void finish() {
     if (hasPending) processLine(pending);
     hasPending = false;
+    // Drop the original occurrences of moved / cancelled instances.
+    for (int i = n - 1; i >= 0; --i) {
+      if (outOverride[i]) continue;
+      for (int k = 0; k < nov; ++k) {
+        if (overrides[k].uid == outUid[i] && sameTime(overrides[k].at, out[i].start)) {
+          --n;
+          out[i] = out[n];
+          outUid[i] = outUid[n];
+          outOverride[i] = outOverride[n];
+          break;
+        }
+      }
+    }
   }
 };
 
-bool onLine(const char* line, void* ctx) { return static_cast<Parser*>(ctx)->feed(line); }
+bool (*gBusy)() = nullptr;
+uint8_t gFails = 0;
 
-void fetch() {
+bool onLine(const char* line, void* ctx) {
+  Parser* p = static_cast<Parser*>(ctx);
+  // Something more urgent for this task (a voice message, Claude): stop now, retry soon.
+  if (gBusy && gBusy()) {
+    p->aborted = true;
+    return false;
+  }
+  return p->feed(line);
+}
+
+enum class Fetch : uint8_t { Ok, Failed, Aborted, Skipped };
+
+Fetch fetch() {
   const Settings st = settings::get();
   if (st.icsUrl.isEmpty()) {
     gLastError = "not configured";
-    return;
+    return Fetch::Skipped;
   }
   if (!clk::valid()) {
     gLastError = "clock not set";
-    return;
+    return Fetch::Skipped;
   }
   Parser* p = new Parser();
   p->w0 = clk::startOfToday();
@@ -230,12 +319,17 @@ void fetch() {
   String url = st.icsUrl;
   if (url.startsWith("webcal://")) url = "https://" + url.substring(9);
   net::HttpResult h = net::getLines(url.c_str(), 30000, onLine, p);
+  if (p->aborted) {
+    Serial.println(F("[cal] download paused (busy), retry shortly"));
+    delete p;
+    return Fetch::Aborted;
+  }
   p->finish();
   if (!h.transportOk || h.status != 200) {
     gLastError = h.transportOk ? String("HTTP ") + h.status : h.error;
     Serial.printf("[cal] fetch failed: %s\n", gLastError.c_str());
     delete p;
-    return;
+    return Fetch::Failed;
   }
   // sort by start
   std::sort(p->out, p->out + p->n, [](const Event& a, const Event& b) { return a.start < b.start; });
@@ -247,6 +341,7 @@ void fetch() {
   gLastError = "";
   Serial.printf("[cal] %d events today/tomorrow (%lu ms)\n", p->n, (unsigned long)h.latencyMs);
   delete p;
+  return Fetch::Ok;
 }
 
 uint32_t keyOf(const Event& e) {
@@ -259,14 +354,28 @@ uint32_t keyOf(const Event& e) {
 
 void begin() { gMutex = xSemaphoreCreateMutex(); }
 void requestRefresh() { gForce = true; }
+void setBusyCheck(bool (*busy)()) { gBusy = busy; }
 
 void service(uint32_t now, bool online) {
   if (!online) return;
-  const uint32_t every = gOk ? kRefreshMs : kRetryMs;
+  static uint32_t every = 0;
   if (!gForce && gLastTryMs && now - gLastTryMs < every) return;
   gForce = false;
   gLastTryMs = now;
-  fetch();
+  switch (fetch()) {
+    case Fetch::Ok:
+    case Fetch::Skipped:
+      gFails = 0;
+      every = kRefreshMs;
+      break;
+    case Fetch::Aborted:
+      every = 20000;  // the task was needed elsewhere: try again in a moment
+      break;
+    case Fetch::Failed:  // 3, 6, 12, 24, 48, 60 min
+      if (gFails < 8) gFails++;
+      every = min<uint32_t>(kRetryMs << (gFails - 1), 60UL * 60000UL);
+      break;
+  }
 }
 
 int upcoming(Event* out, int max, bool todayOnly) {

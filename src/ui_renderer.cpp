@@ -53,6 +53,7 @@ const MenuItem kMenu[kMenuItems] = {
     {pa::Icon::Trophy, kYellow, "Sfide", "Challenges"},
     {pa::Icon::Medic, kRed, "Veterinario", "Vet"},
     {pa::Icon::Sunrise, kOrange, "Buongiorno", "Briefing"},
+    {pa::Icon::Moon, rgb(150, 160, 255), "Relax", "Relax"},
     {pa::Icon::Gear, kDim, "Configura", "Setup"},
 };
 
@@ -86,9 +87,14 @@ bool UiRenderer::begin() {
                 (int)M5.getBoard(), panelHasFb ? "yes" : "no");
   // The realistic avatar blends into a frame buffer we can read: it needs the
   // canvas (sprite) mode even on panels that keep their own framebuffer.
-  const bool avatarOk = av::begin();
-  if (!avatarOk) Serial.println(F("[ui] realistic avatar unavailable -> pixel art"));
-  setSpriteMode(!panelHasFb || avatarOk);
+  // The canvas comes first (it is what the user sees); the avatar layers only
+  // if there is PSRAM left, otherwise the panel goes back to direct drawing.
+  setSpriteMode(true);
+  const bool avatarOk = sprite_ && av::begin();
+  if (!avatarOk) {
+    Serial.println(F("[ui] realistic avatar unavailable -> pixel art"));
+    if (panelHasFb) setSpriteMode(false);
+  }
 
   bool anyClip = false;
   for (int m = 0; m < (int)Mood::Count; ++m) {
@@ -236,6 +242,7 @@ void UiRenderer::render(const PetState& s, const UiModel& m, uint32_t now) {
   av::setTarget(sprite_ ? (uint16_t*)sprite_->getBuffer() : nullptr, w_, h_);
   av::setLight(av::neutralLight());
   pa::setRealistic(!m.pixelArt);
+  eventHat_ = m.eventHat;
 
   if ((int32_t)(testUntilMs_ - now) > 0) {
     drawTestPattern(g);
@@ -370,6 +377,72 @@ void UiRenderer::drawHearts(G* g, const PetState& s, int cy) {
   }
 }
 
+uint8_t UiRenderer::blinkStage(uint32_t now) const {
+  // open -> 1/3 -> 2/3 -> closed (held) -> 2/3 -> 1/3 -> open, ~230 ms
+  static const uint16_t kEnd[] = {35, 70, 130, 170, 230};
+  static const uint8_t kStage[] = {1, 2, 3, 2, 1};
+  const uint32_t t = now - a_.blinkStartMs;
+  for (int i = 0; i < 5; ++i) {
+    if (t < kEnd[i]) return kStage[i];
+  }
+  return 0;
+}
+
+void UiRenderer::applyBlink(pa::Eyes& eyes, pa::Pose& pose, bool sleepy, uint32_t now) const {
+  uint8_t st = blinkStage(now);
+  if (sleepy) {  // drowsy: half-closed lids, slow blinks, now and then nodding off
+    const uint32_t cyc = now % 7000;
+    uint8_t base = 2;
+    if (cyc > 5200 && cyc < 6400) base = 3;
+    else if ((cyc > 4800 && cyc <= 5200) || (cyc >= 6400 && cyc < 6800)) base = 2;
+    else base = (cyc / 1600) & 1 ? 2 : 1;
+    if (st < base) st = base;
+  }
+  if (eyes != pa::Eyes::Open || st == 0) return;
+  if (st >= 3) {
+    eyes = pa::Eyes::Closed;
+  } else {
+    pose.lids = st;
+  }
+}
+
+void UiRenderer::earPhysics(pa::Pose& pose, float yTop, int size, uint32_t now) {
+  float dt = (now - a_.earMs) / 1000.0f;
+  a_.earMs = now;
+  if (dt <= 0.0f || dt > 0.2f || fabsf(yTop - a_.earPrevY) > size * 0.6f) {  // first frame or a jump cut
+    a_.earPrevY = yTop;
+    a_.earPrevVel = 0;
+    a_.earAcc = 0;
+    if (dt > 0.2f) a_.earE = a_.earV = 0;
+    dt = 0.0f;
+  }
+  if (dt > 0.0f) {
+    if (dt > 0.05f) dt = 0.05f;
+    const float vel = (yTop - a_.earPrevY) / dt;
+    float acc = (vel - a_.earPrevVel) / dt;
+    a_.earPrevY = yTop;
+    a_.earPrevVel = vel;
+    acc *= 224.0f / (float)size;  // same feel at every dog size
+    if (acc > 6000) acc = 6000;
+    if (acc < -6000) acc = -6000;
+    a_.earAcc += (acc - a_.earAcc) * 0.5f;  // a little smoothing of the frame jitter
+    // damped spring: e'' = -K e - D e' + G a   (falling / decelerating -> ears fly up)
+    const float K = 190.0f, D = 6.5f, Gk = 0.17f;
+    for (int i = 0; i < 2; ++i) {  // two half steps for stability
+      const float h = dt * 0.5f;
+      a_.earV += (-K * a_.earE - D * a_.earV + Gk * a_.earAcc) * h;
+      a_.earE += a_.earV * h;
+    }
+    if (a_.earE > 1.6f) a_.earE = 1.6f, a_.earV = 0;
+    if (a_.earE < -1.2f) a_.earE = -1.2f, a_.earV = 0;
+  }
+  const float e = a_.earE;
+  float rot = 0.22f * e;
+  if (rot < -0.05f) rot = -0.05f;  // never swing into the face
+  pose.earL = pose.earR = rot;
+  pose.earStretch = 1.0f - 0.10f * e;
+}
+
 // ---- The dog with scenes ------------------------------------------------------------------
 void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx, int cy, int sc,
                               uint32_t now, bool allowScene) {
@@ -383,6 +456,7 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
   if (allowScene && c_.wx.valid && weather::wet(c_.wx) && progress::ownsAccessory(8)) acc = 8;
   const int size = 32 * sc;
   const int ground = cy + size / 2;
+  if (allowScene) drawEventScene(g, m, cx, ground, size, now, false);
   if (allowScene) drawDecor(g, cx, ground, size);
 
   // ---- Sleeping on the cushion (night, or napping) ----
@@ -457,7 +531,7 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
     }
     pa::Pose pose;
     pose.tail = (int8_t)roundf(sinf(now / 80.0f) * 2);
-    int lift = 0;
+    float lift = 0;
     pa::Eyes e = pa::Eyes::Happy;
     pa::Mouth mo = pa::Mouth::Tongue;
     if (tr == Trick::Paw) {
@@ -465,8 +539,8 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
       mo = pa::Mouth::Smile;
     } else if (tr == Trick::Jump) {
       const float p = (since % 800) / 800.0f;
-      lift = (int)(sinf(p * kPi) * 70);
-      g->fillEllipse(cx, ground + 4, size / 3 - lift / 4, 6, kFaint);
+      lift = sinf(p * kPi) * 70;
+      g->fillEllipse(cx, ground + 4, size / 3 - (int)lift / 4, 6, kFaint);
     } else if (tr == Trick::Bark) {
       const bool open = (since / 250) & 1;
       mo = open ? pa::Mouth::Open : pa::Mouth::Smile;
@@ -476,9 +550,12 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
         txt::draw(g, m.italian ? "Bau!" : "Woof!", cx + size / 2 - 6, cy - size / 2 + 20, kYellow);
       }
     } else {  // Sit: proud little bounce
-      lift = (int)(fabsf(sinf(since / 200.0f)) * 6);
+      lift = fabsf(sinf(since / 200.0f)) * 6;
     }
-    pa::drawSitting(g, cx - size / 2, cy - size / 2 - lift + bob, sc, e, mo, acc, crown, pose);
+    const float yTop = cy - size / 2 - lift + sinf(now / 450.0f) * 2;
+    earPhysics(pose, yTop, size, now);
+    pose.eventHat = eventHat_;
+    pa::drawSitting(g, cx - size / 2, (int)lroundf(yTop), sc, e, mo, acc, crown, pose);
     if (since > 900) {  // sparkle: done!
       const float a = since / 200.0f;
       pa::drawIcon(g, pa::Icon::Star, cx - size / 2 - 10, cy - size / 2 + (int)(sinf(a) * 6), 18, kYellow);
@@ -528,10 +605,13 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
     eyes = pa::Eyes::Happy;
     mouth = pa::Mouth::Tongue;
   }
-  if (eyes == pa::Eyes::Open && now - a_.blinkStartMs < kBlinkMs) eyes = pa::Eyes::Closed;
+  const bool sleepy = s.mood == Mood::Sleepy && act == Activity::None && !s.sick;
+  if (sleepy) eyes = pa::Eyes::Open;  // drowsy half lids instead of shut eyes
+  pose.eventHat = eventHat_;
 
   // Quirks (idle only) and the tap hop.
-  int dx = 0, lift = 0;
+  int dx = 0;
+  float lift = 0;
   const uint32_t qt = now - a_.quirkStartMs;
   const Quirk q = act == Activity::None ? a_.quirk : Quirk::None;
   if (q == Quirk::ChaseTail) {
@@ -546,7 +626,7 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
     if (qt < 900) {
       eyes = pa::Eyes::Closed;
       mouth = pa::Mouth::Flat;
-      lift = (int)(qt / 150);
+      lift = qt / 150.0f;
     } else if (qt < 1500) {
       eyes = pa::Eyes::Closed;
       mouth = pa::Mouth::Open;
@@ -567,18 +647,20 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
   }
   if (m.bounceMs && now - m.bounceMs < 600) {
     const float t = (now - m.bounceMs) / 600.0f;
-    lift += (int)(fabsf(sinf(t * kPi * 2)) * 22 * (1 - t));
+    lift += fabsf(sinf(t * kPi * 2)) * 22 * (1 - t);
     eyes = pa::Eyes::Happy;
   }
+  applyBlink(eyes, pose, sleepy && q == Quirk::None, now);
 
-  const int x = cx - size / 2 + dx, y = cy - size / 2 + bob - lift;
   if (act == Activity::Welcome) {  // jumping for joy
     const float p = (since % 700) / 700.0f;
-    const int j = (int)(sinf(p * kPi) * 40);
-    pa::drawSitting(g, x, y - j, sc, eyes, mouth, acc, crown, pose);
-  } else {
-    pa::drawSitting(g, x, y, sc, eyes, mouth, acc, crown, pose);
+    lift += sinf(p * kPi) * 40;
   }
+  const float yTop = cy - size / 2 + sinf(now / 450.0f) * 2 - lift;
+  earPhysics(pose, yTop, size, now);
+  const int x = cx - size / 2 + dx, y = (int)lroundf(yTop);
+  pa::drawSitting(g, x, y, sc, eyes, mouth, acc, crown, pose);
+  if (allowScene) drawEventScene(g, m, cx, ground, size, now, true);
 
   // ---- Scene props in front / around ----
   if (act == Activity::Eat) {

@@ -26,6 +26,11 @@ time_t localEpoch(int y, int mo, int d, int h, int mi) {
   t.tm_year = y - 1900; t.tm_mon = mo - 1; t.tm_mday = d; t.tm_hour = h; t.tm_min = mi; t.tm_isdst = -1;
   return mktime(&t);
 }
+bool localTime(tm& out) {
+  const time_t t = time(nullptr);
+  localtime_r(&t, &out);
+  return true;
+}
 }  // namespace clk
 
 namespace weather {

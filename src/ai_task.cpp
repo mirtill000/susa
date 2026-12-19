@@ -16,6 +16,7 @@
 #include "diary.h"
 #include "intents.h"
 #include "progress.h"
+#include "relax.h"
 #include "settings.h"
 #include "voice.h"
 #include "weather.h"
@@ -356,6 +357,23 @@ void handleEvent(const EventMsg& m) {
         logDiary(ev, ctx.said, false);
         return;
       }
+      case Intent::Relax: {
+        gPet.modify([](PetState& s) { s.thinking = false; });
+        const bool it = italian();
+        char line[96];
+        if (in.value >= relax::kSoundCount) {
+          relax::request(relax::Sound::Count);
+          strlcpy(line, it ? "Ok, spengo i suoni. Sogni d'oro!" : "Okay, sounds off. Sweet dreams!", sizeof(line));
+        } else {
+          const relax::Sound snd = (relax::Sound)in.value;
+          relax::request(snd);
+          snprintf(line, sizeof(line), it ? "Metto: %s. Rilassati con me..." : "Playing: %s. Relax with me...",
+                   relax::name(snd, it));
+        }
+        gPet.applyReaction(0, 2, 0, 0, Mood::Sleepy, line, Activity::Talk, 1);
+        logDiary(ev, ctx.said, false);
+        return;
+      }
       case Intent::DoTrick:
         ev = PetEvent::Trick;
         ctx.event = ev;
@@ -493,6 +511,10 @@ void taskMain(void*) {
 bool begin() {
   gQueue = xQueueCreate(AI_QUEUE_LEN, sizeof(EventMsg));
   if (!gQueue) return false;
+  // A long calendar download steps aside as soon as you talk or something is queued.
+  cal::setBusyCheck([]() -> bool {
+    return uxQueueMessagesWaiting(gQueue) > 0 || voice::recording() || voice::busy();
+  });
   return xTaskCreatePinnedToCore(taskMain, "ai", AI_TASK_STACK, nullptr, AI_TASK_PRIO, &gTask,
                                  AI_TASK_CORE) == pdPASS;
 }

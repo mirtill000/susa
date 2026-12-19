@@ -59,10 +59,11 @@ bool geocode(Settings& st) {
   return true;
 }
 
-void fetch() {
+// true = done (or nothing to do), false = network/parse failure (retry with back-off)
+bool fetch() {
   Settings st = settings::get();
-  if (st.city.isEmpty()) return;
-  if (st.lat == 0 && st.lon == 0 && !geocode(st)) return;
+  if (st.city.isEmpty()) return true;
+  if (st.lat == 0 && st.lon == 0 && !geocode(st)) return false;
   char url[320];
   snprintf(url, sizeof(url),
            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
@@ -73,10 +74,10 @@ void fetch() {
   net::HttpResult h = net::get(url, 15000, 8192);
   if (!h.transportOk || h.status != 200) {
     Serial.printf("[weather] HTTP %d %s\n", h.status, h.error.c_str());
-    return;
+    return false;
   }
   JsonDocument d;
-  if (deserializeJson(d, h.body)) return;
+  if (deserializeJson(d, h.body)) return false;
   Now n;
   n.valid = true;
   n.temp = d["current"]["temperature_2m"] | 0.0f;
@@ -90,6 +91,7 @@ void fetch() {
   xSemaphoreTake(gMutex, portMAX_DELAY);
   gNow = n;
   xSemaphoreGive(gMutex);
+  return true;
   Serial.printf("[weather] %s %.1f C (%s) min %.0f max %.0f rain %u%%\n", n.city, n.temp,
                 skyName(n.sky, false), n.tmin, n.tmax, n.rainProb);
 }
@@ -102,12 +104,14 @@ void requestRefresh() { gForce = true; }
 
 void service(uint32_t now, bool online) {
   if (!online) return;
-  const Now cur = get();
-  const uint32_t every = cur.valid ? kRefreshMs : kRetryMs;
+  static uint8_t fails = 0;
+  // Failures back off: 5, 10, 20, 40, 60 min.
+  const uint32_t every = fails == 0 ? kRefreshMs : min<uint32_t>(kRetryMs << (fails - 1), 60UL * 60000UL);
   if (!gForce && gLastTryMs && now - gLastTryMs < every) return;
   gForce = false;
   gLastTryMs = now;
-  fetch();
+  if (fetch()) fails = 0;
+  else if (fails < 8) fails++;
 }
 
 Now get() {

@@ -95,6 +95,8 @@ struct PetState {
   FallbackReason last_fallback = FallbackReason::None;
   Wish wish = Wish::None;
   Notice notice;
+  Notice pending[4];              // notices waiting for the screen (highest priority first)
+  uint8_t pending_count = 0;
   uint32_t reply_seq = 0;         // increments on every new reply
   uint32_t levelup_seq = 0;       // increments on every level-up
   uint32_t last_interaction_ms = 0;

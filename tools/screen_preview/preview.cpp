@@ -6,11 +6,13 @@
 #include "assistant.h"
 #include "calendar.h"
 #include "clock_service.h"
+#include "events.h"
 #include "games.h"
 #include "intents.h"
 #include "progress.h"
 #include "settings.h"
 #include "tools.h"
+#include "relax.h"
 #include "ui_renderer.h"
 #include "weather.h"
 
@@ -215,5 +217,55 @@ int main() {
   m.setupMode = true; strcpy(m.apSsid, "CavieBuddy-3F2A"); strcpy(m.apPass, "40718263"); shot("60_setup", base(), m);
   m = model(); s = base(); s.xp = 8 * 20 * 20; m.accessory = 4; s.mood = Mood::Happy; shot("61_champion_beanie", s, m);
   m.accessory = 2; s.xp = 0; s.mood = Mood::Idle; shot("62_puppy_bowtie", s, m);
+
+  // v3.2: smooth blink, drowsy lids, springy ears
+  m = model(); s = base();
+  auto film = [&](const char* name, PetState st, UiModel mm, int frames, uint32_t blinkOff = 0) {
+    for (int i = 0; i < frames; ++i) { gFakeMs += 33; ui.render(st, mm, gFakeMs); }
+    if (blinkOff) { ui.blinkAt(gFakeMs + 33 - blinkOff); gFakeMs += 33; ui.render(st, mm, gFakeMs); }
+    save(name);
+  };
+  film("63_blink_third", s, m, 30, 20);
+  film("64_blink_two_thirds", s, m, 30, 55);
+  s.mood = Mood::Sleepy; film("65_sleepy_lids", s, m, 10);
+  s = base();
+  {  // tap bounce: frames until the ears fly up
+    m.bounceMs = gFakeMs + 33;
+    film("66_ears_bounce", s, m, 9);
+    film("67_ears_land", s, m, 6);
+    m.bounceMs = 0;
+  }
+  {
+    PetState j = inScene(Activity::Trick, 0, (uint8_t)Trick::Jump);
+    j.activity_until_ms = gFakeMs + ACTIVITY_SCENE_MS;
+    film("68_ears_jump_top", j, m, 14);
+  }
+
+  // Relax sounds
+  m = model(); m.overlay = Overlay::Relax; m.hour = 23; m.minute = 5; m.night = true;
+  relax::start(relax::Sound::Rain, gFakeMs); relax::cycleTimer(gFakeMs); relax::cycleTimer(gFakeMs);
+  m.overlaySel = 0; shot("69_relax_rain", base(), m);
+  relax::start(relax::Sound::Waves, gFakeMs); m.overlaySel = 1; shot("70_relax_waves", base(), m);
+  relax::start(relax::Sound::Fire, gFakeMs); m.overlaySel = 3; shot("71_relax_fire", base(), m);
+  relax::start(relax::Sound::Lullaby, gFakeMs); m.overlaySel = 4; shot("72_relax_lullaby", base(), m);
+  relax::start(relax::Sound::Breath, gFakeMs + 20000); m.overlaySel = 5; shot("73_relax_breath", base(), m, 2500);
+  relax::stop(gFakeMs, false); m.overlaySel = 2; shot("74_relax_noise_off", base(), m);
+  m = model(); m.menuOpen = true; shot("75_menu_relax", base(), m);
+
+  // Seasonal events
+  auto ev = [&](const char* name, events::Kind k, bool peak, uint8_t acc, Mood mood, int hour) {
+    UiModel e = model();
+    e.eventKind = (uint8_t)k; e.eventPeak = peak; e.eventHat = events::hat(k); e.accessory = acc;
+    e.hour = hour; e.night = hour >= 22 || hour < 7;
+    PetState p = base(); p.mood = mood;
+    film(name, p, e, 20);
+  };
+  ev("76_event_christmas", events::Kind::Christmas, false, 7, Mood::Happy, 18);
+  ev("77_event_newyear", events::Kind::NewYear, true, 0, Mood::Happy, 23);
+  ev("78_event_halloween", events::Kind::Halloween, true, 0, Mood::Curious, 20);
+  ev("79_event_easter", events::Kind::Easter, true, 1, Mood::Happy, 11);
+  ev("80_event_valentine", events::Kind::Valentine, true, 2, Mood::Happy, 12);
+  ev("81_event_birthday", events::Kind::PetBirthday, true, 1, Mood::Happy, 16);
+  { UiModel e = model(); e.watchFace = true; e.eventKind = (uint8_t)events::Kind::Christmas; e.eventPeak = true; e.day = 25; e.wday = 5; shot("82_watch_face_christmas", base(), e); }
   return 0;
 }

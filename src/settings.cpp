@@ -70,6 +70,10 @@ void begin() {
     s.icsUrl = p.getString("ics", s.icsUrl);
     s.watchFace = p.getBool("wface", s.watchFace);
     s.pixelArt = p.getBool("pixart", s.pixelArt);
+    s.events = p.getBool("events", s.events);
+    const uint16_t obd = p.getUShort("obday", 0);  // month * 100 + day
+    s.ownerBMonth = obd / 100;
+    s.ownerBDay = obd % 100;
     p.end();
   }
   if (s.petName.isEmpty()) s.petName = PET_DEFAULT_NAME;
@@ -115,6 +119,8 @@ void save(const Settings& s) {
   p.putString("ics", s.icsUrl);
   p.putBool("wface", s.watchFace);
   p.putBool("pixart", s.pixelArt);
+  p.putBool("events", s.events);
+  p.putUShort("obday", (uint16_t)(s.ownerBMonth * 100 + s.ownerBDay));
   p.end();
 }
 

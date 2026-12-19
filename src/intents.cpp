@@ -328,6 +328,41 @@ Intent parse(const String& said, const String& petName) {
     }
   }
 
+  // ---- Relax sounds: "metti la pioggia", "fammi sentire le onde", "basta suoni" ----
+  {
+    static const char* const kStop[] = {"basta suoni", "basta musica", "spegni i suoni", "spegni la musica",
+                                        "ferma i suoni", "ferma la musica", "stop suoni", "stop the sounds",
+                                        "stop the music", "turn off the sounds"};
+    for (const char* p : kStop) {
+      if (find(w, p) != string::npos) {
+        in.type = Intent::Relax;
+        in.value = 255;
+        return in;
+      }
+    }
+    static const struct {
+      const char* p;
+      uint8_t s;
+    } kSnd[] = {{"pioggia", 0},     {"rain", 0},         {"onde", 1},          {"rumore del mare", 1},
+                {"waves", 1},       {"rumore rosa", 2},  {"rumore bianco", 2}, {"white noise", 2},
+                {"pink noise", 2},  {"camino", 3},       {"scoppiettio", 3},   {"fireplace", 3},
+                {"ninna nanna", 4}, {"carillon", 4},     {"lullaby", 4},       {"respirazione", 5},
+                {"esercizio di respiro", 5},             {"breathing", 5}};
+    static const char* const kVerb[] = {"metti", "mettimi", "suona", "suonami", "fammi sentire", "accendi",
+                                        "riproduci", "fai partire", "facciamo", "fare un esercizio", "play", "put on", "start"};
+    bool verb = w.size() <= 3;
+    for (const char* v : kVerb) verb = verb || find(w, v) != string::npos;
+    if (verb) {
+      for (const auto& k : kSnd) {
+        if (find(w, k.p) != string::npos) {
+          in.type = Intent::Relax;
+          in.value = k.s;
+          return in;
+        }
+      }
+    }
+  }
+
   // ---- Notes ----
   static const char* const kNote[] = {"prendi nota", "prendi un appunto", "segna", "annota",
                                       "scrivi", "nota", "appunto", "take a note", "make a note",

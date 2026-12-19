@@ -16,6 +16,7 @@
 
 #include <new>
 
+#include "events.h"
 #include "clock_service.h"
 #include "config.h"
 #include "net_http.h"
@@ -106,7 +107,9 @@ void ClaudeClient::setPersona(const Persona& p) {
        "\"YYYY-MM-DD HH:MM\" local time for reminders (use date and time from the "
        "snapshot; \"\" otherwise); reply confirms it. Otherwise action.type = none. "
        "If field action_done is present the watch already did it: just confirm it warmly "
-       "and set action.type none. Use weather and the date when relevant.";
+       "and set action.type none. Use weather and the date when relevant. If field event is "
+       "present a festivity is on (Christmas, Halloween, a birthday...): add a festive touch now "
+       "and then, warmer on the big day, without repeating it in every reply.";
   system_ = s;
 }
 
@@ -200,6 +203,11 @@ String ClaudeClient::buildUserTurn(const PetState& s, const AskContext& ctx) con
   if (ctx.event == PetEvent::Trick) doc["trick"] = kTrickNames[ctx.trick < 8 ? ctx.trick : 0];
   if (ctx.actionDone && *ctx.actionDone) doc["action_done"] = ctx.actionDone;
   if (ctx.briefing && *ctx.briefing) doc["briefing"] = ctx.briefing;
+  {
+    char ev[96];
+    events::promptNote(ev, sizeof(ev));
+    if (ev[0]) doc["event"] = ev;
+  }
   doc["daypart"] = ctx.night ? "night" : (ctx.evening ? "bedtime soon" : clk::dayPartName(clk::dayPart()));
   if (s.age_minutes > s.last_walk_age) {
     doc["hours_since_walk"] = (s.age_minutes - s.last_walk_age) / 60;

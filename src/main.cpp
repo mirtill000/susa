@@ -42,6 +42,8 @@
 #include "pet_state.h"
 #include "progress.h"
 #include "settings.h"
+#include "events.h"
+#include "relax.h"
 #include "tools.h"
 #include "ui_renderer.h"
 #include "voice.h"
@@ -145,7 +147,11 @@ void runMenuItem(int i, uint32_t now) {
       openOverlay(Overlay::Briefing, now);
       ai::post(PetEvent::Morning);
       break;
-    case 9: portal::requestSetupMode(); break;
+    case 9:
+      openOverlay(Overlay::Relax, now);
+      gC.m.overlaySel = (int)relax::sound();
+      break;
+    case 10: portal::requestSetupMode(); break;
     default: break;
   }
 }
@@ -192,6 +198,26 @@ void handleOverlay(const m5::touch_detail_t& t, uint32_t now) {
   if (!t.wasClicked()) return;
   const HitResult h = gUi.hitTest(gC.m, t.x, t.y);
   const bool it = gC.m.italian;
+  if (gC.m.overlay == Overlay::Relax) {  // sounds keep playing after closing
+    const int n = relax::kSoundCount;
+    const relax::Sound sel = (relax::Sound)(gC.m.overlaySel % n);
+    if (h.hit == Hit::Back) {
+      gC.m.overlay = Overlay::None;
+    } else if (h.hit == Hit::Prev || h.hit == Hit::Next) {
+      gC.m.overlaySel = (gC.m.overlaySel + (h.hit == Hit::Next ? 1 : n - 1)) % n;
+      if (relax::playing()) relax::start((relax::Sound)gC.m.overlaySel, now);  // switch sound
+      else sfx::play(sfx::Id::Click);
+    } else if (h.hit == Hit::Chip && h.index == 0) {
+      relax::cycleTimer(now);
+      sfx::play(sfx::Id::Click);
+    } else if (h.hit == Hit::Chip) {
+      relax::cycleVolume();
+    } else if (h.hit == Hit::Center) {
+      if (relax::playing() && relax::sound() == sel) relax::stop(now);
+      else relax::start(sel, now);
+    }
+    return;
+  }
   if (gC.m.overlay == Overlay::Arcade || gC.m.overlay == Overlay::Shop) {
     const int n = gC.m.overlay == Overlay::Arcade ? games::kGameCount : progress::shopCount();
     if (h.hit == Hit::Back) {
@@ -550,6 +576,12 @@ void refreshModel(const PetState& s, uint32_t now) {
     gC.m.pixelArt = st.pixelArt;
   }
   gC.m.night = companion::night();
+  {
+    const events::Info ev = events::today();
+    gC.m.eventKind = (uint8_t)ev.kind;
+    gC.m.eventPeak = ev.peak;
+    gC.m.eventHat = events::hat(ev.kind);
+  }
   tm t;
   gC.m.timeValid = clk::localTime(t);
   if (gC.m.timeValid) {
@@ -591,7 +623,9 @@ void refreshModel(const PetState& s, uint32_t now) {
     const bool longLived = s.notice.kind == NoticeKind::Ask || s.notice.kind == NoticeKind::Reminder;
     const uint32_t ttl = longLived ? 10 * 60000UL : 3 * 60000UL;
     if (now - gC.noticeSinceMs > ttl) {
-      if (s.notice.kind == NoticeKind::Reminder) assist::snooze(s.notice.ref, 10);
+      if (s.notice.kind == NoticeKind::Reminder && !assist::snooze(s.notice.ref, 10, true)) {
+        Serial.printf("[assist] reminder %u missed (no answer)\n", s.notice.ref);
+      }
       gPet.clearNotice();
     }
   }
@@ -645,6 +679,7 @@ void uiTaskMain(void*) {
     }
 
     companion::tick(now, ai::postSimple);
+    events::tick(now);
     if (gPet.tick(now, companion::night())) checkLowStats(gPet.snapshot(), now);
     applyBrightness(now);
 
@@ -667,6 +702,7 @@ void uiTaskMain(void*) {
       gC.lastRenderMinute = gC.m.minute;
     }
     sfx::update(millis());
+    relax::update(millis());
 
     if (++frames == 300) {
       const uint32_t t = millis();
@@ -702,6 +738,8 @@ void printHelp() {
       "  note <text> | todo <text> | shop <items, comma separated>\n"
       "  remind <minutes> <text> reminder test     list   notebook dump\n"
       "  notify <text>           phone-notification test\n"
+      "  relax <rain|waves|noise|fire|lullaby|breath|stop>  sleep / relax sounds\n"
+      "  event <xmas|newyear|valentine|easter|halloween|bday|owner|off> [peak]  event test\n"
       "  weather | cal           refresh weather / calendar now\n"
       "  briefing                morning briefing\n"
       "  forget                  erase what the pet remembers about you\n"
@@ -837,6 +875,22 @@ void handleCommand(String line) {
   } else if (cmd == "notify") {
     gPet.notify(NoticeKind::Phone, Wish::None, arg.length() ? arg.c_str() : "Test");
     sfx::play(sfx::Id::Bark);
+  } else if (cmd == "relax") {
+    const relax::Sound snd = relax::parse(arg.c_str());
+    relax::request(snd);
+    Serial.printf("relax: %s\n", snd == relax::Sound::Count ? "stop" : relax::name(snd, false));
+  } else if (cmd == "event") {
+    static const char* const kNames[] = {"off", "xmas", "newyear", "valentine", "easter", "halloween", "bday", "owner"};
+    int k = -1;
+    for (int i = 0; i < 8; ++i) {
+      if (arg.startsWith(kNames[i])) k = i;
+    }
+    if (k < 0) {
+      Serial.println(F("event <xmas|newyear|valentine|easter|halloween|bday|owner|off> [peak]"));
+    } else {
+      events::setOverride(k == 0 ? events::Kind::Count : (events::Kind)k, arg.indexOf("peak") > 0);
+      Serial.printf("event: %s\n", k == 0 ? "calendar" : events::name((events::Kind)k, false));
+    }
   } else if (cmd == "weather") {
     weather::requestRefresh();
   } else if (cmd == "cal") {
@@ -928,10 +982,12 @@ void setup() {
   diary::begin();
   gPet.begin();
   sfx::begin();
+  relax::begin();
   sfx::setMuted(!st.sound);
   voice::begin();
   companion::begin();
   progress::begin();
+  events::begin();
   assist::begin();
   tools::begin();
   weather::begin();

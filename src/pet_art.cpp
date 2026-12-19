@@ -93,7 +93,8 @@ bool gRealistic = true;
 // Layer ids of the realistic avatar, resolved once.
 struct Ids {
   bool ok = false;
-  int tail[3], body, bodyPaw, ears, paw, head, eye[5], mouth[4], neck[9], hat[9], glasses, crown;
+  int tail[3], body, bodyPaw, earL, earR, paw, head, eye[5], lid[2], mouth[4], neck[9], hat[9], glasses, crown;
+  int eventHat[5];
   int run[4], sleep;
 };
 Ids gIds;
@@ -107,7 +108,12 @@ const Ids& ids() {
     }
     gIds.body = av::find("sit_body");
     gIds.bodyPaw = av::find("sit_bodypaw");
-    gIds.ears = av::find("sit_ears");
+    gIds.earL = av::find("sit_earL");
+    gIds.earR = av::find("sit_earR");
+    gIds.lid[0] = av::find("lid1");
+    gIds.lid[1] = av::find("lid2");
+    static const char* const kEv[5] = {"", "hat_santa", "hat_witch", "hat_bunny", "acc5h"};
+    for (int i = 0; i < 5; ++i) gIds.eventHat[i] = i ? av::find(kEv[i]) : -1;
     gIds.paw = av::find("sit_paw");
     gIds.head = av::find("sit_head");
     static const char* const kEyes[5] = {"eye_open", "eye_happy", "eye_closed", "eye_big", "eye_sad"};
@@ -220,10 +226,18 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth,
     const float k = s / 8.0f;
     const int B = av::kSitBox;
     auto L = [&](int id) { av::drawLayer(id, x, y, k, B, B); };
+    auto ear = [&](int id, float pivX, float rot) {
+      av::Place pl;
+      pl.x = x, pl.y = y, pl.k = k, pl.bw = B, pl.bh = B;
+      pl.pivX = pivX, pl.pivY = av::kEarPivotY, pl.rot = rot, pl.sy = pose.earStretch;
+      pl.filter = true;  // always bilinear: no change of look when they start to move
+      av::draw(id, pl);
+    };
     if (pose.tail != 127) L(I.tail[pose.tail < -0.5f ? 0 : pose.tail > 0.5f ? 2 : 1]);
     L(pose.pawUp ? I.bodyPaw : I.body);
     if (acc < 9 && I.neck[acc] >= 0) L(I.neck[acc]);
-    L(I.ears);
+    ear(I.earL, av::kEarPivotLX, pose.earL);
+    ear(I.earR, av::kEarPivotRX, -pose.earR);
     if (pose.pawUp) L(I.paw);
     L(I.head);
     int e = 0;
@@ -235,11 +249,13 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth,
       default: break;
     }
     L(I.eye[e]);
+    if (e == 0 && pose.lids >= 1 && pose.lids <= 2) L(I.lid[pose.lids - 1]);
     L(I.mouth[(int)mouth & 3]);
     if (acc == 4 || eyes == Eyes::Sunglasses) L(I.glasses);
     const bool hat = acc < 9 && I.hat[acc] >= 0;
     if (hat) L(I.hat[acc]);
-    if (crown && !hat) L(I.crown);
+    if (!hat && pose.eventHat && pose.eventHat < 5) L(I.eventHat[pose.eventHat]);
+    if (crown && !hat && !pose.eventHat) L(I.crown);
     drawExtras(g, p, x, y, s, pose, true);
     return;
   }
@@ -267,6 +283,7 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth,
   }
 
   if (acc == 4) eyes = Eyes::Sunglasses;
+  if (eyes == Eyes::Open && pose.lids >= 2) eyes = Eyes::Closed;
   if (eyes != Eyes::Sunglasses) {
     drawRows(g, eyePatch(eyes, false), 4, 4, x + kEyeLX * s, y + kEyeY * s, s, false);
     drawRows(g, eyePatch(eyes, true), 4, 4, x + kEyeRX * s, y + kEyeY * s, s, false);
@@ -345,6 +362,41 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth,
       crown = false;
       break;
     default: break;
+  }
+
+  const bool hatAcc = acc == 4 || acc == 5 || acc == 6 || acc == 8;
+  if (!hatAcc && pose.eventHat) {
+    crown = false;
+    switch ((EventHat)pose.eventHat) {
+      case EventHat::Santa:
+        p.tri(10.5f, 3.4f, 21.5f, 3.4f, 19, -4.5f, kRed);
+        p.tri(19, -4.5f, 21.5f, 3.4f, 23.5f, -1.5f, kRed);
+        p.rect(9.5f, 2.6f, 13, 1.8f, kWhite);
+        p.circle(23.6f, -1.4f, 1.3f, kWhite);
+        break;
+      case EventHat::Witch:
+        p.rect(6.5f, 3.0f, 19, 1.3f, rgb(70, 40, 100));
+        p.tri(11, 3.2f, 21, 3.2f, 18.5f, -7, rgb(85, 50, 120));
+        p.tri(18.5f, -7, 17.6f, -4.5f, 21.5f, -8.2f, rgb(85, 50, 120));
+        p.rect(11.6f, 1.6f, 9, 1.2f, rgb(245, 130, 30));
+        break;
+      case EventHat::Bunny:
+        p.circle(12.5f, -1.5f, 1.6f, kWhite);
+        p.rect(10.9f, -5.5f, 3.2f, 4, kWhite);
+        p.circle(19.5f, -1.5f, 1.6f, kWhite);
+        p.rect(17.9f, -5.5f, 3.2f, 4, kWhite);
+        p.rect(11.9f, -4.8f, 1.2f, 3.6f, rgb(255, 150, 180));
+        p.rect(18.9f, -4.8f, 1.2f, 3.6f, rgb(255, 150, 180));
+        p.rect(9.5f, 2.6f, 13, 0.8f, rgb(255, 150, 180));
+        break;
+      case EventHat::Party:
+        p.tri(11.5f, 3.2f, 20.5f, 3.2f, 16, -7, kPinkHat);
+        p.tri(13.2f, -0.2f, 18.8f, -0.2f, 16, -7, kGold);
+        p.tri(14.6f, -3.6f, 17.4f, -3.6f, 16, -7, kPinkHat);
+        p.circle(16, -7.2f, 1.4f, kWhite);
+        break;
+      default: break;
+    }
   }
 
   if (pose.pawUp) {  // raised right paw at chest height

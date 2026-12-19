@@ -5,13 +5,15 @@ The dog is drawn procedurally (signed distance fields, dome normals, key light,
 fur strand noise) at 2x supersampling, cut into layers that the watch composes
 at run time like a puppet:
 
-  sit  (box 256x256 = the old 32x32 sprite x8): tail0..2, body, bodypaw, ears,
-       head, eye_*, mouth_*, accessories (neck / head / eyes slots), crown
+  sit  (box 256x256 = the old 32x32 sprite x8): tail0..2, body, bodypaw, earL,
+       earR (separate so they can swing), head, eye_*, lid1/lid2 (eyelids at 1/3
+       and 2/3 for a smooth blink), mouth_*, accessories (neck / head / eyes
+       slots), crown, event hats
   run  (box 288x192 = 36x24 x8): run0..run3, side view gallop
   sleep(box 288x144 = 36x18 x8): curled up asleep
 
-Pixel format: RGB565 premultiplied by alpha (little endian) + 1 byte
-(alpha 4 bit << 4 | rim 4 bit). The rim value is how much the surface faces
+Pixel format "AVP3": RGB565 premultiplied by alpha (little endian), alpha 8 bit,
+rim 8 bit. The rim value is how much the surface faces
 away from the viewer: the watch adds a coloured rim light with it (warm in
 daylight, moonlight blue at night) on the black OLED.
 
@@ -169,14 +171,14 @@ class Layer:
         rgb = self.rgb.reshape(H, SS, W, SS, 3).mean(axis=(1, 3))
         a = self.a.reshape(H, SS, W, SS).mean(axis=(1, 3))
         rim = (self.rim * self.a).reshape(H, SS, W, SS).mean(axis=(1, 3)) / np.maximum(a, 1e-3)
-        ys, xs = np.where(a > 1 / 32)
+        ys, xs = np.where(a > 1 / 128)
         if len(xs) == 0:
             return None
         x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
         rgb, a, rim = rgb[y0:y1, x0:x1], a[y0:y1, x0:x1], rim[y0:y1, x0:x1]
-        a4 = np.clip(np.round(a * 15), 0, 15).astype(np.uint16)
+        a8 = np.clip(np.round(a * 255), 0, 255).astype(np.uint16)
         # keep colour premultiplied by the *quantised* alpha
-        aq = a4 / 15.0
+        aq = a8 / 255.0
         pm = rgb / np.maximum(a, 1e-4)[..., None] * aq[..., None]
         pm = np.clip(pm, 0, 255)
         bay = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) + 0.5) / 16
@@ -186,14 +188,15 @@ class Layer:
         g6 = np.clip(np.floor(pm[..., 1] / 255 * 63 + b), 0, 63).astype(np.uint16)
         b5 = np.clip(np.floor(pm[..., 2] / 255 * 31 + b), 0, 31).astype(np.uint16)
         c565 = (r5 << 11) | (g6 << 5) | b5
-        c565[a4 == 0] = 0
-        r4 = np.clip(np.round(rim * 15), 0, 15).astype(np.uint16)
-        ar = ((a4 << 4) | r4).astype(np.uint8)
-        px = np.zeros((h, w, 3), np.uint8)
+        c565[a8 == 0] = 0
+        r8 = np.clip(np.round(rim * 255), 0, 255).astype(np.uint8)
+        px = np.zeros((h, w, 4), np.uint8)
         px[..., 0] = (c565 & 0xFF).astype(np.uint8)
         px[..., 1] = (c565 >> 8).astype(np.uint8)
-        px[..., 2] = ar
-        # Row-span encoding: u32 row offsets, then per row u16 nspans + (u16 x, u16 n, n*3 bytes).
+        px[..., 2] = a8.astype(np.uint8)
+        px[..., 3] = np.where(a8 > 0, r8, 0)
+        a4 = a8  # solid test below
+        # Row-span encoding: u32 row offsets, then per row u16 nspans + (u16 x, u16 n, n*4 bytes).
         rows = []
         for y in range(h):
             solid_ = a4[y] > 0
@@ -315,21 +318,31 @@ def front_paw():
     return L
 
 
-def front_ears(lift=0.0):
+def front_ear(side, lift=0.0):
+    """One ear (side -1 = screen left). Separate layers so the watch can swing
+    and stretch them around EAR_PIVOT (springy ears when Pepita jumps)."""
     L = Layer()
-    for side in (-1, 1):
-        d, ex, ey = ear_sdf(side, lift)
-        shift = (np.sin((G.yy - ey) / (13 * S) + G.wave * 1.5) * 4 * S * SS).astype(np.int32)
-        cols = np.clip(np.arange(G.NW)[None, :] + shift, 0, G.NW - 1)
-        locks = np.take_along_axis(G.locks, cols, axis=1)
-        ear = CHESTNUT * (1 + 0.16 * locks + 0.05 * G.fur_v)[..., None]
-        ear = ear + np.clip(locks - 0.8, 0, 2)[..., None] * (CHESTNUT_LT - CHESTNUT) * 0.9
-        L.over(shade(ear, d, 46, spec=0.05), cov(d, 0.8))
+    d, ex, ey = ear_sdf(side, lift)
+    shift = (np.sin((G.yy - ey) / (13 * S) + G.wave * 1.5) * 4 * S * SS).astype(np.int32)
+    cols = np.clip(np.arange(G.NW)[None, :] + shift, 0, G.NW - 1)
+    locks = np.take_along_axis(G.locks, cols, axis=1)
+    ear = CHESTNUT * (1 + 0.16 * locks + 0.05 * G.fur_v)[..., None]
+    ear = ear + np.clip(locks - 0.8, 0, 2)[..., None] * (CHESTNUT_LT - CHESTNUT) * 0.9
+    L.over(shade(ear, d, 46, spec=0.05), cov(d, 0.8))
     cast(L, head_sdf(), 10, 8, 0.45)
     return L
 
 
-def front_head():
+def ear_pivot(side):
+    """Where the ear hangs from (hidden under the head), in box coordinates."""
+    return P(side * 66, -18)
+
+
+SOCKET = 0.40  # how dark the eye sockets are (the eyelids use the same colour)
+
+
+def front_head(socket=None, muzzle=0.75):
+    socket = SOCKET if socket is None else socket
     L = Layer()
     d_head = head_sdf()
     d_blaze = smin(rrect(*P(0, -34), 16 * S, 90 * S, 8 * S), ell(*P(0, 38), 46 * S, 34 * S), 22 * S)
@@ -343,11 +356,11 @@ def front_head():
     head = head * (1 - spot) + CHESTNUT * spot
     L.over(shade(head, d_head, 60, spec=0.04), cov(d_head, 0.8))
     d_muz = ell(*P(0, 40), 40 * S, 28 * S)
-    L.over(shade(solid(WHITE), d_muz, 34), cov(d_muz, 5 * S) * 0.75)
+    L.over(shade(solid(WHITE), d_muz, 34), cov(d_muz, 5 * S) * muzzle)
     L.over(C(70, 50, 40), cov(ell(*P(0, 66), 30 * S, 8 * S), 7 * S) * 0.35)
     # eye sockets: soft dark rim so the eye layers sit inside the face
     for side in (-1, 1):
-        L.over(C(40, 18, 10), cov(ell(*P(side * 38, -2), 22 * S, 21 * S), 4 * S) * 0.55)
+        L.over(C(40, 18, 10), cov(ell(*P(side * 38, -2), 22 * S, 21 * S), 4 * S) * socket)
     # nose
     nx, ny = P(0, 22)
     d_nose = smin(ell(nx, ny, 15 * S, 10 * S), ell(nx, ny + 6 * S, 7 * S, 5 * S), 6 * S)
@@ -358,19 +371,69 @@ def front_head():
     return L
 
 
-def front_eyes(kind):
+_HEAD_CACHE = {}
+
+
+def head_colour(socket):
+    """Un-premultiplied colour of the head layer: the eyelids are cut out of it,
+    so they match the fur around the eyes exactly."""
+    key = (id(G), S, OX, OY, socket)
+    if key not in _HEAD_CACHE:
+        h = front_head(socket)
+        _HEAD_CACHE[key] = h.rgb / np.maximum(h.a, 1e-4)[..., None]
+    return _HEAD_CACHE[key]
+
+
+def lid_edge(ecx, ecy, r, level):
+    """Lower edge of the upper eyelid: closes from the top, slightly arched."""
+    top = ecy - r * 1.15
+    span = r * 2.15 * level
+    u = np.clip((G.xx - ecx) / r, -1.2, 1.2)
+    return top + span * (1 - 0.22 * u * u)
+
+
+def eyelid(L, side, level, socket=None, lash="down"):
+    """Upper eyelid closed by `level` (0..1) over an open eye, with lashes."""
+    ecx, ecy = P(side * 38, -2)
+    r = 19 * S
+    col = head_colour(SOCKET if socket is None else socket)
+    reach = r + (5.0 if level >= 1 else 2.6) * S  # closed: covers the whole socket
+    region = cov(np.hypot(G.xx - ecx, G.yy - ecy) - reach, 1.6 * S)
+    edge = lid_edge(ecx, ecy, r, level)
+    inside = cov(G.yy - edge, 1.0) * region
+    # the lid bulges over the eyeball: a soft highlight on top, darker near the edge
+    t = np.clip((G.yy - (ecy - r)) / np.maximum(edge - (ecy - r), 1), 0, 1)
+    lidcol = col * (1.10 - 0.22 * t)[..., None]
+    L.over(lidcol, inside)
+    if level < 1:  # soft shadow of the lid on the eyeball
+        L.over(C(10, 4, 2), cov(G.yy - edge - 3.5 * S, 2.5 * S) * (1 - cov(G.yy - edge, 1.0)) * region * 0.45)
+        line = np.abs(G.yy - edge) - 1.3 * S
+        L.over(C(22, 9, 5), cov(line, 0.9) * cov(np.abs(G.xx - ecx) - r * 1.02, 1.0))
+        return
+    if lash == "down":  # closed: lashes curving down
+        ring = np.abs(np.hypot(G.xx - ecx, G.yy - (ecy - r * 0.55)) - r * 0.95) - 1.6 * S
+        mask = (G.yy > ecy - r * 0.1) * cov(np.abs(G.xx - ecx) - r * 0.95, 1.5)
+    else:  # happy: smiling eyes ^ ^
+        ring = np.abs(np.hypot(G.xx - ecx, G.yy - (ecy + r * 0.75)) - r * 0.95) - 1.8 * S
+        mask = (G.yy < ecy + r * 0.35) * cov(np.abs(G.xx - ecx) - r * 0.95, 1.5)
+        # cheek pushed up under the smiling eye
+        L.over(col * 1.12, cov(ell(ecx, ecy + r * 0.9, r * 0.9, r * 0.35), 2 * S) * region * 0.5)
+    L.over(C(20, 8, 4), cov(ring, 0.9) * mask)
+
+
+def front_lids(level):
+    L = Layer()
+    for side in (-1, 1):
+        eyelid(L, side, level)
+    return L
+
+
+def front_eyes(kind, socket=None):
     L = Layer()
     for side in (-1, 1):
         ecx, ecy = P(side * 38, -2)
         if kind in ("closed", "happy"):
-            rr = 15 * S
-            if kind == "closed":  # lashes curving down
-                ring = np.abs(np.hypot(G.xx - ecx, G.yy - (ecy - rr * 0.6)) - rr) - 1.8 * S
-                mask = (G.yy > ecy - rr * 0.2) & (np.abs(G.xx - ecx) < rr * 0.95)
-            else:  # smiling eyes ^ ^
-                ring = np.abs(np.hypot(G.xx - ecx, G.yy - (ecy + rr * 0.7)) - rr) - 2.0 * S
-                mask = (G.yy < ecy + rr * 0.3) & (np.abs(G.xx - ecx) < rr * 0.95)
-            L.over(C(20, 8, 4), cov(ring, 0.9) * mask)
+            eyelid(L, side, 1.0, socket, "down" if kind == "closed" else "up")
             continue
         r = (22 if kind == "big" else 18 if kind == "sad" else 19) * S
         d_eye = ell(ecx, ecy, r, r * 0.96)
@@ -562,6 +625,51 @@ def acc_crown():
     return L
 
 
+def event_hat(kind):
+    """Hats of the seasonal events (Christmas, Halloween, Easter)."""
+    L = Layer()
+    if kind == "santa":
+        red, dark = C(205, 30, 40), C(130, 15, 25)
+        pts = [P(-66, -48), P(-46, -100), P(-6, -132), P(40, -134), P(78, -114), P(100, -84), P(102, -66),
+               P(88, -70), P(70, -96), P(40, -104), P(64, -50)]
+        d = poly(pts)
+        t = np.clip((G.xx - OX) / (100 * S), -1, 1)
+        fold = 0.5 + 0.5 * np.sin((G.xx - OX) / (14 * S) + (G.yy - OY) / (30 * S))
+        col = solid(red) * (1 - 0.25 * np.clip(t, 0, 1) - 0.12 * fold)[..., None]
+        col = col * (1 + 0.04 * G.fine)[..., None]
+        col = col * (1 - np.clip(-(G.yy - P(0, -60)[1]) / (70 * S), 0, 1) * 0.0)[..., None]
+        L.over((col + dark * 0, np.clip(np.abs(t), 0, 1) ** 2 * 0.6), cov(d, 0.6))
+        d = fur_edge(rrect(*P(0, -46), 150 * S, 26 * S, 13 * S), 2.5)
+        L.over(shade(WHITE * (1 + 0.06 * G.fur_v + 0.04 * G.fine)[..., None], d, 20), cov(d, 0.8))
+        d = fur_edge(ell(*P(100, -64), 15 * S, 15 * S), 2.0)
+        L.over(shade(WHITE * (1 + 0.06 * G.fine)[..., None], d, 14), cov(d, 0.8))
+    elif kind == "witch":
+        cloth, band = C(60, 36, 90), C(245, 130, 30)
+        d = ell(*P(0, -36), 112 * S, 18 * S)
+        L.over(shade(solid(cloth * 0.8), d, 14), cov(d, 0.8))
+        pts = [P(-46, -42), P(-30, -88), P(-10, -128), P(14, -152), P(44, -160), P(30, -142),
+               P(22, -120), P(30, -84), P(46, -42)]
+        d = poly(pts)
+        t = np.clip((G.xx - OX) / (46 * S), -1, 1)
+        col = solid(cloth) * (1.1 - 0.35 * np.clip(t, 0, 1))[..., None] * (1 + 0.05 * G.fine)[..., None]
+        L.over((col, np.abs(t) ** 2 * 0.7), cov(d, 0.6))
+        dband = np.maximum(rrect(*P(0, -52), 100 * S, 13 * S, 2 * S), d)
+        L.over(shade(solid(band), dband, 6), cov(dband, 0.8))
+        buckle = np.abs(rrect(*P(0, -52), 14 * S, 12 * S, 2 * S)) - 1.4 * S
+        L.over(C(250, 215, 80), cov(buckle, 0.8))
+    elif kind == "bunny":
+        pink, white = C(255, 150, 180), C(250, 246, 240)
+        ring = np.abs(ell(*P(0, 4), 82 * S, 70 * S)) - 3.2 * S
+        L.over(shade(solid(pink), ring, 6), cov(ring, 0.8) * (G.yy < P(0, -30)[1]))
+        for side in (-1, 1):
+            ex, ey = P(side * 34, -118)
+            d = fur_edge(ell(ex, ey, 17 * S, 50 * S, side * 0.22), 0.8)
+            L.over(shade(solid(white) * (1 + 0.03 * G.fur_v)[..., None], d, 20), cov(d, 0.8))
+            d = ell(ex + side * 1 * S, ey + 4 * S, 8 * S, 36 * S, side * 0.22)
+            L.over(pink * 0.95, cov(d, 3 * S) * 0.85)
+    return L
+
+
 # ----------------------------------------------------------------------------- side view (run)
 RUN_POSES = [  # (body bob, front upper/lower deg, back upper/lower deg, ear swing, tail)
     (-6, (40, 65), (-50, -70), 0.55, -0.2),
@@ -636,7 +744,7 @@ def run_frame(f):
 
 
 def sleep_pose():
-    global S, OX, OY
+    global S, OX, OY, AMB
     L = Layer()
     L.over(C(0, 0, 0), cov(ell(150, 138, 110, 5), 4) * 0.5)
     # tail curled in front
@@ -661,12 +769,16 @@ def sleep_pose():
         d = d + 0 * ex
         ear = CHESTNUT * (1 + 0.16 * G.locks + 0.05 * G.fur_v)[..., None]
         L.over(shade(ear, np.maximum(d, G.yy - 138), 30), cov(np.maximum(d, G.yy - 138), 0.8))
-    h = front_head()
-    L.over((h.rgb / np.maximum(h.a, 1e-4)[..., None], h.rim), h.a)
-    e = front_eyes("closed")
+    amb_save, AMB = AMB, 0.70  # softer shadows: the face must read well at night
+    h = front_head(socket=0.12, muzzle=1.0)
+    L.over((h.rgb / np.maximum(h.a, 1e-4)[..., None], h.rim * 0.5), h.a)
+    # a touch of warm light on the muzzle and the blaze
+    L.over(C(255, 246, 232), cov(ell(*P(0, 40), 34 * S, 22 * S), 8 * S) * 0.35)
+    e = front_eyes("closed", socket=0.12)
     L.over((e.rgb / np.maximum(e.a, 1e-4)[..., None], e.rim), e.a)
     mo = front_mouth("flat")
     L.over((mo.rgb / np.maximum(mo.a, 1e-4)[..., None], mo.rim), mo.a)
+    AMB = amb_save
     S, OX, OY = S_save, OX_save, OY_save
     return L
 
@@ -692,11 +804,14 @@ def main():
         add(f"sit_tail{t + 1}", front_tail(t))
     add("sit_body", front_body(False))
     add("sit_bodypaw", front_body(True))
-    add("sit_ears", front_ears())
+    add("sit_earL", front_ear(-1))
+    add("sit_earR", front_ear(1))
     add("sit_paw", front_paw())
     add("sit_head", front_head())
     for k in ("open", "happy", "closed", "big", "sad"):
         add("eye_" + k, front_eyes(k))
+    add("lid1", front_lids(0.36))
+    add("lid2", front_lids(0.70))
     for k in ("smile", "tongue", "open", "flat"):
         add("mouth_" + k, front_mouth(k))
     for i in (1, 2, 3, 7, 8):
@@ -705,6 +820,10 @@ def main():
         add(f"acc{i}h", acc_head(i))
     add("acc4e", acc_glasses())
     add("crown", acc_crown())
+    for k in ("santa", "witch", "bunny"):
+        add("hat_" + k, event_hat(k))
+    for side in (-1, 1):
+        print("  ear pivot", side, tuple(round(v, 1) for v in ear_pivot(side)))
 
     print("run frames")
     G = Grid(288, 192, seed=21)
@@ -717,7 +836,7 @@ def main():
 
     # ---- pack
     os.makedirs(os.path.dirname(OUT_PACK), exist_ok=True)
-    head = struct.pack("<4sHH", b"AVP2", len(entries), 0)
+    head = struct.pack("<4sHH", b"AVP3", len(entries), 0)
     table_size = len(entries) * 32
     off = len(head) + table_size
     table = b""

@@ -33,6 +33,8 @@ struct Settings {
   String icsUrl;       // private iCal link of your calendar ("" = off)
   bool watchFace = true;   // clock face when the screen dims
   bool pixelArt = false;   // false = realistic avatar, true = the old pixel-art Pepita
+  bool events = true;      // seasonal events (Christmas, Halloween, birthdays...)
+  uint8_t ownerBDay = 0, ownerBMonth = 0;  // owner's birthday (0 = not set)
 };
 
 namespace settings {

@@ -252,21 +252,76 @@ PetState PetStore::snapshot() {
   return copy;
 }
 
+// ---- Notice queue ----------------------------------------------------------------------
+// One notice is on screen; the others wait in `pending`, by priority. A more
+// important notice (timer, reminder) pushes the current one back in the queue
+// instead of replacing it, so nothing is lost.
+static int noticePriority(NoticeKind k) {
+  switch (k) {
+    case NoticeKind::Alarm: return 5;
+    case NoticeKind::Reminder: return 4;
+    case NoticeKind::Event: return 3;
+    case NoticeKind::Phone: return 2;
+    case NoticeKind::None: return 0;
+    default: return 1;  // questions, info, bells
+  }
+}
+
+static void queueNotice(PetState& s, const Notice& n) {
+  // Same question already waiting: nothing to add.
+  for (int i = 0; i < s.pending_count; ++i) {
+    const Notice& q = s.pending[i];
+    if (q.kind == n.kind && q.wish == n.wish && q.ref == n.ref && !strcmp(q.text, n.text)) return;
+  }
+  const int cap = (int)(sizeof(s.pending) / sizeof(s.pending[0]));
+  if (s.pending_count >= cap) {  // full: drop the least important (maybe the new one)
+    if (noticePriority(s.pending[s.pending_count - 1].kind) > noticePriority(n.kind)) return;
+    s.pending_count--;
+  }
+  int at = s.pending_count;  // after every notice of the same or higher priority
+  while (at > 0 && noticePriority(s.pending[at - 1].kind) < noticePriority(n.kind)) {
+    s.pending[at] = s.pending[at - 1];
+    --at;
+  }
+  s.pending[at] = n;
+  s.pending_count++;
+}
+
+static void showNotice(PetState& s, const Notice& n) {
+  const uint32_t seq = s.notice.seq + 1;
+  s.notice = n;
+  s.notice.seq = seq;
+}
+
+static void postNotice(PetState& s, NoticeKind kind, Wish wish, const char* text, uint16_t ref) {
+  Notice n;
+  n.kind = kind;
+  n.wish = wish;
+  n.ref = ref;
+  sanitizeText(text, n.text, sizeof(n.text), 80);
+  if (s.notice.kind == NoticeKind::None) {
+    showNotice(s, n);
+  } else if (noticePriority(kind) > noticePriority(s.notice.kind)) {
+    queueNotice(s, s.notice);  // back in line, shown again afterwards
+    showNotice(s, n);
+  } else {
+    queueNotice(s, n);
+  }
+}
+
 void PetStore::addXpLocked(PetState& s, uint32_t xp) {
   const uint8_t before = levelForXp(s.xp);
   s.xp += xp;
   const uint8_t after = levelForXp(s.xp);
   if (after > before) {
     s.levelup_seq++;
-    s.notice.kind = NoticeKind::Info;
-    s.notice.wish = Wish::None;
+    char t[PET_NOTICE_BYTES];
     if (stageForLevel(after) != stageForLevel(before)) {
-      snprintf(s.notice.text, sizeof(s.notice.text), "Livello %u! Ora: %s", after,
-               stageName(stageForLevel(after)));
+      snprintf(t, sizeof(t), "Livello %u! Ora: %s", after, stageName(stageForLevel(after)));
     } else {
-      snprintf(s.notice.text, sizeof(s.notice.text), "Livello %u! Evviva!", after);
+      snprintf(t, sizeof(t), "Livello %u! Evviva!", after);
     }
-    s.notice.seq++;
+    postNotice(s, NoticeKind::Info, Wish::None, t, 0);
   }
 }
 
@@ -426,18 +481,12 @@ void PetStore::forgetFacts() {
 }
 
 void PetStore::notify(NoticeKind kind, Wish wish, const char* text, uint16_t ref) {
-  modify([&](PetState& s) {
-    s.notice.kind = kind;
-    s.notice.wish = wish;
-    s.notice.ref = ref;
-    sanitizeText(text, s.notice.text, sizeof(s.notice.text), 80);
-    s.notice.seq++;
-  });
+  modify([&](PetState& s) { postNotice(s, kind, wish, text, ref); });
 }
 
 void PetStore::setAnswer(const char* text) {
   modify([&](PetState& s) {
-    sanitizeText(text, s.answer, sizeof(s.answer), 220);
+    sanitizeText(text, s.answer, sizeof(s.answer), sizeof(s.answer) - 4);
     s.answer_seq++;
   });
 }
@@ -466,7 +515,16 @@ void PetStore::cure() {
 }
 
 void PetStore::clearNotice() {
-  modify([](PetState& s) { s.notice.kind = NoticeKind::None; });
+  modify([](PetState& s) {
+    if (s.pending_count > 0) {  // next one in line
+      const Notice next = s.pending[0];
+      for (int i = 1; i < s.pending_count; ++i) s.pending[i - 1] = s.pending[i];
+      s.pending_count--;
+      showNotice(s, next);
+    } else {
+      s.notice.kind = NoticeKind::None;
+    }
+  });
 }
 
 void PetStore::setWish(Wish w) {
@@ -483,6 +541,8 @@ Mood PetStore::deriveMood(const PetState& s) {
 }
 
 bool PetStore::tick(uint32_t nowMs, bool night) {
+  // Read settings before taking our mutex (never hold two locks at once).
+  const bool english = settings::get().language == "en";
   // Activity scenes expire independently of the minute clock.
   xSemaphoreTake(mutex_, portMAX_DELAY);
   if (state_.activity != Activity::None && (int32_t)(nowMs - state_.activity_until_ms) >= 0) {
@@ -516,13 +576,8 @@ bool PetStore::tick(uint32_t nowMs, bool night) {
     }
     if (!s.sick && s.sick_minutes >= 120) {
       s.sick = true;
-      s.notice.kind = NoticeKind::Ask;
-      s.notice.wish = Wish::Vet;
-      strlcpy(s.notice.text,
-              settings::get().language == "en" ? "I don't feel well... vet?"
-                                                : "Non mi sento bene... veterinario?",
-              sizeof(s.notice.text));
-      s.notice.seq++;
+      postNotice(s, NoticeKind::Ask, Wish::Vet,
+                 english ? "I don't feel well... vet?" : "Non mi sento bene... veterinario?", 0);
     }
     if (s.sick && s.energy > 60) s.energy = 60;
     // Bond fades slowly when you are away for hours (8 points a day).

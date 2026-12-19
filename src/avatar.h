@@ -4,9 +4,16 @@
 //  time like a puppet, with lighting that follows the time of day, plus
 //  additive glow effects for the AMOLED (pure black stays black, lights bloom).
 //
-//  Layers are decoded once into PSRAM (full and half size); drawing blends them
-//  straight into the frame buffer of the UI canvas, so it only works in sprite
-//  render mode (pet_art falls back to the pixel art otherwise).
+//  Layers are decoded once into PSRAM (premultiplied RGBA8888 + rim, full and
+//  half size). Drawing blends them straight into the frame buffer of the UI
+//  canvas, so it only works in sprite render mode (pet_art falls back to the
+//  pixel art otherwise). Quality:
+//   - plain placements use a copy of the layer resampled with an area filter at
+//     the exact scale (cached, LRU): no shimmering fur when Pepita moves;
+//   - rotated / stretched layers (the springy ears) and enlargements are drawn
+//     with bilinear filtering at sub-pixel positions;
+//   - every write goes through a 4x4 ordered dither into RGB565 (no banding in
+//     the glows and in the soft shading of the fur).
 // -----------------------------------------------------------------------------
 #pragma once
 
@@ -20,7 +27,11 @@ constexpr int kSitBox = 256;               // 32 x 32 art px
 constexpr int kRunW = 288, kRunH = 192;    // 36 x 24
 constexpr int kSleepW = 288, kSleepH = 144;  // 36 x 18
 
+// Where the ears hang from in the sit box (printed by build_assets.py).
+constexpr float kEarPivotLX = 79.2f, kEarPivotRX = 176.8f, kEarPivotY = 63.7f;
+
 bool begin();   // parse the embedded pack and decode it into PSRAM
+void end();     // free the decoded layers and the caches
 bool ready();   // pack decoded and a frame buffer is set
 size_t memoryUsed();
 
@@ -35,6 +46,7 @@ struct Light {
   uint8_t rr = 0, rg = 0, rb = 0;        // rim light colour (0..255)
 };
 void setLight(const Light& l);
+Light light();
 // Picks the light for a time of day (hours 0..24, night flag, grey sky).
 Light lightFor(float hour, bool night, bool grey);
 // Neutral light used on pages without scenery.
@@ -42,9 +54,22 @@ Light neutralLight();
 
 int find(const char* name);  // layer index or -1
 
-// Draws layer `id` belonging to a box of master size (bw, bh), placed with its
-// top-left at (x, y) and scaled by k (screen px per master px).
-void drawLayer(int id, int x, int y, float k, int bw, int bh, bool flipX = false, bool flipY = false,
+// Placement of a layer that belongs to a box of master size (bw, bh).
+struct Place {
+  float x = 0, y = 0;  // top-left of the box on screen (sub-pixel)
+  float k = 1;         // screen px per master px
+  int bw = kSitBox, bh = kSitBox;
+  bool flipX = false, flipY = false;
+  uint8_t opacity = 255;
+  // Optional local transform around a pivot (master px): stretch along the
+  // layer's own axes, then rotation (radians, clockwise on screen).
+  float pivX = 0, pivY = 0, rot = 0, sx = 1, sy = 1;
+  bool filter = false;  // force bilinear sampling (layers that animate continuously)
+};
+void draw(int id, const Place& p);
+
+// Shortcut: layer `id` with its box top-left at (x, y), scaled by k.
+void drawLayer(int id, float x, float y, float k, int bw, int bh, bool flipX = false, bool flipY = false,
                uint8_t opacity = 255);
 
 // Additive glow (bloom) centred at (cx, cy): radius r, colour, strength 0..255.
