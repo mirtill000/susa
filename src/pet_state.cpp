@@ -13,13 +13,14 @@ PetStore gPet;
 namespace {
 
 constexpr const char* kNvsNamespace = "pet";
-constexpr uint8_t kSchemaVersion = 2;
+constexpr uint8_t kSchemaVersion = 3;
 constexpr uint32_t kMoodHoldMs = 180000UL;  // AI mood kept 3 min after a reply
 
 const char* const kMoodNames[] = {"idle", "happy", "curious", "hungry", "sleepy", "alert"};
 const char* const kEventNames[] = {"FEED", "PLAY", "PET", "CHECK_IN", "BUTTON_PRESS", "WALK",
-                                   "BATH", "VOICE", "GAME", "POMODORO", "MORNING"};
-const char* const kWishNames[] = {"none", "play", "walk", "food", "bath", "sleep"};
+                                   "BATH", "VOICE", "GAME", "POMODORO", "MORNING", "TRICK",
+                                   "VET", "WELCOME", "GIFT"};
+const char* const kWishNames[] = {"none", "play", "walk", "food", "bath", "sleep", "vet"};
 
 uint8_t clampStat(int v) { return (uint8_t)constrain(v, 0, 100); }
 
@@ -57,6 +58,17 @@ const Line kGameBad[] = {{"Riproviamo? La prossima vinco!", "Rematch? I'll win n
 const Line kPomo[] = {{"Ottimo lavoro! Ora una pausa insieme?", "Great focus! Break time together?"}};
 const Line kMorning[] = {{"Buongiorno! Ho dormito benissimo!", "Good morning! I slept so well!"}};
 const Line kNight[] = {{"Zzz... è notte, dormiamo...", "Zzz... it's night, let's sleep..."}};
+const Line kTrick[] = {{"Ta-daa! Sono bravissima, vero?", "Ta-daa! Am I good or what?"},
+                       {"Fatto! Mi merito un biscotto?", "Done! Do I get a treat?"},
+                       {"Visto? Ho imparato!", "See? I learned it!"}};
+const Line kTrickTired[] = {{"Uff, sono stanca... dopo, ok?", "Too sleepy for tricks..."}};
+const Line kVet[] = {{"Il dottore è gentile! Mi sento meglio.", "The vet was nice! I feel better."},
+                     {"Medicina presa! Che coraggio, eh?", "Medicine taken! Brave pup!"}};
+const Line kVetOk[] = {{"Il dottore dice che sto benissimo!", "The vet says I'm perfectly fine!"}};
+const Line kWelcome[] = {{"Sei tornato! Ti aspettavo alla porta!", "You're back! I waited at the door!"},
+                         {"Finalmente! Mi sei mancato tanto!", "Finally! I missed you so much!"}};
+const Line kGift[] = {{"Ho un regalo per te! L'ho trovato io!", "I have a gift for you! I found it!"}};
+const Line kSick[] = {{"Non mi sento tanto bene...", "I don't feel very well..."}};
 
 template <size_t N>
 const char* pick(const Line (&bank)[N], uint32_t salt) {
@@ -99,13 +111,16 @@ const char* stageName(Stage s, bool it) {
 }
 
 uint8_t accessoryUnlockLevel(uint8_t a) {
-  static constexpr uint8_t kLevels[kAccessoryCount] = {1, 1, 5, 8, 12};
+  // Shop accessories (5..8) are available once bought (progress::ownsAccessory).
+  static constexpr uint8_t kLevels[kAccessoryCount] = {1, 1, 5, 8, 12, 1, 1, 1, 1};
   return a < kAccessoryCount ? kLevels[a] : 255;
 }
 
 const char* accessoryName(uint8_t a) {
-  static const char* const kNames[kAccessoryCount] = {"Nessuno", "Collare rosso", "Papillon blu",
-                                                      "Bandana verde", "Berretto e occhiali"};
+  static const char* const kNames[kAccessoryCount] = {
+      "Nessuno",           "Collare rosso",      "Papillon blu",
+      "Bandana verde",     "Berretto e occhiali", "Cappellino da festa",
+      "Coroncina di fiori", "Sciarpa rossa",      "Impermeabile giallo"};
   return a < kAccessoryCount ? kNames[a] : "?";
 }
 
@@ -274,7 +289,10 @@ void PetStore::applyReaction(int dHunger, int dHappiness, int dEnergy, int dHygi
     }
     s.reply_seq++;
     s.last_interaction_ms = millis();
-    if (xpGain) addXpLocked(s, xpGain);
+    if (xpGain) {
+      addXpLocked(s, xpGain);
+      if (s.bond < 100) s.bond++;  // every care action brings you closer
+    }
   });
 }
 
@@ -287,7 +305,7 @@ void PetStore::applyOfflineReaction(PetEvent ev, FallbackReason why, int value) 
   Activity scene = Activity::None;
   const char* reply = nullptr;
 
-  if (why == FallbackReason::Night && ev != PetEvent::Voice) {
+  if (why == FallbackReason::Night && ev != PetEvent::Voice && ev != PetEvent::Vet) {
     applyReaction(0, 0, 0, 0, Mood::Sleepy, pick(kNight, salt), Activity::None, 0);
     return;
   }
@@ -337,8 +355,28 @@ void PetStore::applyOfflineReaction(PetEvent ev, FallbackReason why, int value) 
     case PetEvent::Morning:
       mood = Mood::Happy; reply = pick(kMorning, salt);
       break;
+    case PetEvent::Trick:
+      if (s.energy < 10) {
+        mood = Mood::Sleepy; reply = pick(kTrickTired, salt);
+      } else {
+        dha = +6; de = -3; mood = Mood::Happy; reply = pick(kTrick, salt);
+        scene = Activity::Trick; xp = 4;
+      }
+      break;
+    case PetEvent::Vet:
+      mood = Mood::Happy; scene = Activity::Vet; xp = 5;
+      reply = s.sick ? pick(kVet, salt) : pick(kVetOk, salt);
+      dha = +5;
+      break;
+    case PetEvent::Welcome:
+      dha = +12; mood = Mood::Happy; reply = pick(kWelcome, salt); scene = Activity::Welcome;
+      break;
+    case PetEvent::Gift:
+      dha = +5; mood = Mood::Happy; reply = pick(kGift, salt); scene = Activity::Gift;
+      break;
     case PetEvent::CheckIn:
       mood = deriveMood(s);
+      if (s.sick) { reply = pick(kSick, salt); break; }
       if (mood == Mood::Hungry) reply = pick(kHungryCheck, salt);
       else if (mood == Mood::Sleepy) reply = pick(kSleepyCheck, salt);
       else if (s.hygiene < 30) reply = pick(kDirtyCheck, salt);
@@ -354,6 +392,14 @@ void PetStore::applyOfflineReaction(PetEvent ev, FallbackReason why, int value) 
   modify([&](PetState& st) {
     st.last_fallback = why;
     if (ev == PetEvent::Walk && scene == Activity::Walk) st.last_walk_age = st.age_minutes;
+    if (ev == PetEvent::Vet) {
+      st.sick = false;
+      st.sick_minutes = 0;
+    }
+    if (ev == PetEvent::Trick && scene == Activity::Trick) {
+      st.trick = (uint8_t)value;
+      st.tricks_done++;
+    }
   });
   log_i("offline reaction %s (%s): %s", eventToString(ev), fallbackToString(why), reply);
 }
@@ -379,12 +425,43 @@ void PetStore::forgetFacts() {
   });
 }
 
-void PetStore::notify(NoticeKind kind, Wish wish, const char* text) {
+void PetStore::notify(NoticeKind kind, Wish wish, const char* text, uint16_t ref) {
   modify([&](PetState& s) {
     s.notice.kind = kind;
     s.notice.wish = wish;
-    sanitizeText(text, s.notice.text, sizeof(s.notice.text), 48);
+    s.notice.ref = ref;
+    sanitizeText(text, s.notice.text, sizeof(s.notice.text), 80);
     s.notice.seq++;
+  });
+}
+
+void PetStore::setAnswer(const char* text) {
+  modify([&](PetState& s) {
+    sanitizeText(text, s.answer, sizeof(s.answer), 220);
+    s.answer_seq++;
+  });
+}
+
+void PetStore::addBond(int delta) {
+  modify([&](PetState& s) { s.bond = clampStat((int)s.bond + delta); });
+}
+
+void PetStore::markSeen(uint32_t epoch) {
+  xSemaphoreTake(mutex_, portMAX_DELAY);
+  // Only mark dirty when it moves by > 10 min: avoids NVS writes on every tap.
+  if (epoch > state_.last_seen + 600) {
+    state_.last_seen = epoch;
+    dirty_ = true;
+  } else if (epoch > state_.last_seen) {
+    state_.last_seen = epoch;
+  }
+  xSemaphoreGive(mutex_);
+}
+
+void PetStore::cure() {
+  modify([](PetState& s) {
+    s.sick = false;
+    s.sick_minutes = 0;
   });
 }
 
@@ -397,6 +474,7 @@ void PetStore::setWish(Wish w) {
 }
 
 Mood PetStore::deriveMood(const PetState& s) {
+  if (s.sick) return Mood::Alert;
   if (s.energy < LOW_STAT_THRESHOLD) return Mood::Sleepy;
   if (s.hunger > 100 - LOW_STAT_THRESHOLD - 10) return Mood::Hungry;
   if (s.happiness < LOW_STAT_THRESHOLD + 5 || s.hygiene < LOW_STAT_THRESHOLD) return Mood::Alert;
@@ -428,7 +506,30 @@ bool PetStore::tick(uint32_t nowMs, bool night) {
     }
     s.asleep = false;
     s.hunger = clampStat((int)s.hunger + 2);
-    s.happiness = clampStat((int)s.happiness - 1);
+    s.happiness = clampStat((int)s.happiness - (s.sick ? 2 : 1));
+    // Health: two hours in bad shape make Pepita sick (vet cures it).
+    const bool bad = s.hunger >= 90 || s.hygiene <= 10 || s.energy <= 5;
+    if (bad) {
+      if (s.sick_minutes < 1000) s.sick_minutes++;
+    } else if (s.sick_minutes > 0 && odd) {
+      s.sick_minutes--;
+    }
+    if (!s.sick && s.sick_minutes >= 120) {
+      s.sick = true;
+      s.notice.kind = NoticeKind::Ask;
+      s.notice.wish = Wish::Vet;
+      strlcpy(s.notice.text,
+              settings::get().language == "en" ? "I don't feel well... vet?"
+                                                : "Non mi sento bene... veterinario?",
+              sizeof(s.notice.text));
+      s.notice.seq++;
+    }
+    if (s.sick && s.energy > 60) s.energy = 60;
+    // Bond fades slowly when you are away for hours (8 points a day).
+    if (idleLong && nowMs - s.last_interaction_ms > 6UL * 3600000UL && s.age_minutes % 180 == 0 &&
+        s.bond > 0) {
+      s.bond--;
+    }
     if (odd) s.hygiene = clampStat((int)s.hygiene - 1);
     if (s.mood == Mood::Sleepy && idleLong) {
       s.energy = clampStat((int)s.energy + 3);  // daytime nap
@@ -467,6 +568,12 @@ bool PetStore::saveIfDue(uint32_t nowMs, bool force) {
   prefs.putUShort("bcatch", s.best_catch);
   prefs.putUShort("breflex", s.best_reflex_ms);
   prefs.putString("rep", s.last_reply);
+  prefs.putUChar("bond", s.bond);
+  prefs.putULong("seen", s.last_seen);
+  prefs.putBool("sick", s.sick);
+  prefs.putUShort("sickm", s.sick_minutes);
+  prefs.putULong("gift", s.last_gift_day);
+  prefs.putUShort("tricks", s.tricks_done);
   String facts;
   for (uint8_t i = 0; i < s.fact_count; ++i) {
     if (i) facts += '\n';
@@ -483,7 +590,7 @@ void PetStore::loadFromNvs() {
   Preferences prefs;
   if (!prefs.begin(kNvsNamespace, true)) return;  // first boot
   const uint8_t ver = prefs.getUChar("ver", 0);
-  if (ver == 1 || ver == kSchemaVersion) {         // v1 = firmware 1.x
+  if (ver >= 1 && ver <= kSchemaVersion) {       // v1 = firmware 1.x
     state_.hunger = clampStat(prefs.getUChar("hun", state_.hunger));
     state_.happiness = clampStat(prefs.getUChar("hap", state_.happiness));
     state_.energy = clampStat(prefs.getUChar("ene", state_.energy));
@@ -494,6 +601,14 @@ void PetStore::loadFromNvs() {
     sanitizeText(rep.c_str(), state_.last_reply, sizeof(state_.last_reply), PET_REPLY_MAX);
   }
   if (ver == kSchemaVersion) {
+    state_.bond = clampStat(prefs.getUChar("bond", state_.bond));
+    state_.last_seen = prefs.getULong("seen", 0);
+    state_.sick = prefs.getBool("sick", false);
+    state_.sick_minutes = prefs.getUShort("sickm", 0);
+    state_.last_gift_day = prefs.getULong("gift", 0);
+    state_.tricks_done = prefs.getUShort("tricks", 0);
+  }
+  if (ver == 2 || ver == kSchemaVersion) {
     state_.hygiene = clampStat(prefs.getUChar("hyg", state_.hygiene));
     state_.xp = prefs.getULong("xp", 0);
     state_.last_walk_age = prefs.getULong("walk", 0);

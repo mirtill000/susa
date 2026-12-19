@@ -17,6 +17,41 @@ volatile bool gRtcWritten = false;
 
 }  // namespace
 
+time_t utcEpoch(int y, int mo, int d, int h, int mi, int sec) {
+  // days-from-civil (no timegm() in newlib for every config)
+  y -= mo <= 2;
+  const int era = (y >= 0 ? y : y - 399) / 400;
+  const int yoe = y - era * 400;
+  const int mp = (mo + 9) % 12;
+  const int doy = (153 * mp + 2) / 5 + d - 1;
+  const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  const int64_t days = (int64_t)era * 146097 + doe - 719468;
+  return (time_t)(days * 86400 + h * 3600 + mi * 60 + sec);
+}
+
+time_t localEpoch(int y, int mo, int d, int h, int mi) {
+  tm t = {};
+  t.tm_year = y - 1900;
+  t.tm_mon = mo - 1;
+  t.tm_mday = d;
+  t.tm_hour = h;
+  t.tm_min = mi;
+  t.tm_isdst = -1;
+  return mktime(&t);
+}
+
+time_t startOfToday() {
+  tm t;
+  if (!localTime(t)) return 0;
+  return localEpoch(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, 0, 0);
+}
+
+int dayNumber() {
+  tm t;
+  if (!localTime(t)) return -1;
+  return (t.tm_year + 1900) * 400 + t.tm_yday;
+}
+
 void begin(const char* tz) {
   setenv("TZ", tz, 1);
   tzset();
@@ -30,22 +65,9 @@ void begin(const char* tz) {
     return;
   }
   // RTC holds UTC: build a UTC epoch without touching the TZ setting.
-  tm t = {};
-  t.tm_year = dt.date.year - 1900;
-  t.tm_mon = dt.date.month - 1;
-  t.tm_mday = dt.date.date;
-  t.tm_hour = dt.time.hours;
-  t.tm_min = dt.time.minutes;
-  t.tm_sec = dt.time.seconds;
-  // days-from-civil (no timegm() in newlib for every config)
-  const int y = t.tm_year + 1900 - (t.tm_mon < 2);
-  const int era = y / 400;
-  const int yoe = y - era * 400;
-  const int mp = (t.tm_mon + 9) % 12;
-  const int doy = (153 * mp + 2) / 5 + t.tm_mday - 1;
-  const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  const int64_t days = (int64_t)era * 146097 + doe - 719468;
-  timeval tv = {(time_t)(days * 86400 + t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec), 0};
+  const time_t e = utcEpoch(dt.date.year, dt.date.month, dt.date.date, dt.time.hours,
+                            dt.time.minutes, dt.time.seconds);
+  timeval tv = {e, 0};
   settimeofday(&tv, nullptr);
   tm lt;
   localTime(lt);

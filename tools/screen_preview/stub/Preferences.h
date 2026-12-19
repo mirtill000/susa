@@ -15,5 +15,12 @@ struct Preferences {
   size_t putUShort(const char*, uint16_t) { return 0; }
   size_t putUInt(const char*, uint32_t) { return 0; }
   size_t putBool(const char*, bool) { return 0; }
+  float getFloat(const char*, float d) { return d; }
+  size_t putFloat(const char*, float) { return 0; }
+  int32_t getInt(const char*, int32_t d) { return d; }
+  size_t putInt(const char*, int32_t) { return 0; }
+  size_t getBytesLength(const char*) { return 0; }
+  size_t getBytes(const char*, void*, size_t) { return 0; }
+  size_t putBytes(const char*, const void*, size_t) { return 0; }
   bool clear() { return true; }
 };

@@ -15,25 +15,50 @@ enum class Mouth : uint8_t { Smile = 0, Tongue, Open, Flat };
 
 enum class Icon : uint8_t {
   Bowl = 0, Ball, Tree, Tub, Heart, Trophy, Bolt, Gear, Mic, Bell, Timer, Check, Cross,
-  Moon, Sun, Lock, Star, Count
+  Moon, Sun, Lock, Star, Bag, Calendar, Note, Paw, Coin, Medic, Drop, Dice, Gift, Cloud,
+  Phone, Gamepad, List, Sunrise, Count
 };
 
 void begin();                          // builds the palette lookup table
 uint16_t color(char key);
 
 // Sprite with its top-left at (x, y), `scale` screen px per art px.
-void drawSprite(lgfx::LGFXBase* g, const art::Sprite& sp, int x, int y, int scale, bool flipX = false);
+void drawSprite(lgfx::LGFXBase* g, const art::Sprite& sp, int x, int y, int scale, bool flipX = false,
+                bool flipY = false);
 
-// Sitting dog, front view, with expression and accessory (0..4) and crown.
+// Extra pose details for the sitting dog.
+struct Pose {
+  int8_t tail = 0;          // tail wag offset (art px, -2..2); 127 = no tail
+  bool pawUp = false;       // right front paw raised ("dammi la zampa")
+  bool thermometer = false; // sick
+  bool sweat = false;
+  bool blush = false;       // pink cheeks (high bond)
+};
+
+// Sitting dog, front view, with expression, accessory (0..8) and crown.
 void drawSitting(lgfx::LGFXBase* g, int x, int y, int scale, Eyes eyes, Mouth mouth,
                  uint8_t accessory, bool crown);
+void drawSitting(lgfx::LGFXBase* g, int x, int y, int scale, Eyes eyes, Mouth mouth,
+                 uint8_t accessory, bool crown, const Pose& pose);
+
+// Side view gallop, 4 frames (0..3) mixed from the two run sprites. 36x24 art px.
+void drawRun(lgfx::LGFXBase* g, int x, int y, int scale, int frame, bool flipX = false,
+             bool upsideDown = false);
 
 void drawIcon(lgfx::LGFXBase* g, Icon icon, int cx, int cy, int size, uint16_t color);
 void drawHeart(lgfx::LGFXBase* g, int cx, int cy, int size, uint16_t color);
 void drawHeartOutline(lgfx::LGFXBase* g, int cx, int cy, int size, uint16_t color);
 void drawTennisBall(lgfx::LGFXBase* g, int cx, int cy, int r);
-void drawCushion(lgfx::LGFXBase* g, int cx, int cy, int w, int h);
+void drawCushion(lgfx::LGFXBase* g, int cx, int cy, int w, int h, uint8_t style = 0);
 void drawTree(lgfx::LGFXBase* g, int x, int groundY, int h);
+// Home decor and props.
+void drawRug(lgfx::LGFXBase* g, int cx, int cy, int w, int h);
+void drawBone(lgfx::LGFXBase* g, int cx, int cy, int len, uint16_t color);
+void drawKennel(lgfx::LGFXBase* g, int cx, int groundY, int size);
+void drawGift(lgfx::LGFXBase* g, int cx, int cy, int size);
+void drawCloud(lgfx::LGFXBase* g, int cx, int cy, int size, uint16_t color);
+void drawFlower(lgfx::LGFXBase* g, int cx, int cy, int r, uint16_t petal);
+void drawLeaf(lgfx::LGFXBase* g, int cx, int cy, int size, float angle, uint16_t color);
 
 constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) {
   return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));

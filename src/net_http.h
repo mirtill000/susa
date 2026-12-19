@@ -28,4 +28,12 @@ HttpResult post(const char* url, const Header* headers, size_t headerCount, cons
                 size_t bodyLen, uint32_t timeoutMs, size_t maxResponse = 16 * 1024,
                 const char* pinnedCaPem = nullptr);
 
+// GET; the whole body (capped) in HttpResult::body.
+HttpResult get(const char* url, uint32_t timeoutMs, size_t maxResponse = 16 * 1024);
+
+// GET streamed line by line (for large files such as iCal calendars):
+// `onLine` gets every line without CR/LF; return false to stop early.
+HttpResult getLines(const char* url, uint32_t timeoutMs, bool (*onLine)(const char* line, void* ctx),
+                    void* ctx, size_t maxLine = 512);
+
 }  // namespace net

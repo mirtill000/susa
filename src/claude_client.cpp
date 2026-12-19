@@ -6,7 +6,7 @@
 //
 //  The model answers with exactly one JSON object (structured output):
 //    {"reply","mood","delta_hunger","delta_happiness","delta_energy",
-//     "delta_hygiene","remember","wish"}
+//     "delta_hygiene","remember","wish","answer","action":{type,text,when}}
 // -----------------------------------------------------------------------------
 #include "claude_client.h"
 
@@ -19,6 +19,7 @@
 #include "clock_service.h"
 #include "config.h"
 #include "net_http.h"
+#include "weather.h"
 
 namespace {
 
@@ -41,6 +42,11 @@ constexpr int kDeltaLimit = 25;
 
 const char* const kMoodEnum[] = {"happy", "curious", "sleepy", "hungry", "alert"};
 const char* const kWishEnum[] = {"none", "play", "walk", "food", "bath", "sleep"};
+const char* const kActionEnum[] = {"none", "note", "todo", "shopping", "reminder"};
+const char* const kWeekdays[] = {"Sunday", "Monday", "Tuesday", "Wednesday",
+                                 "Thursday", "Friday", "Saturday"};
+const char* const kTrickNames[] = {"none", "sit", "paw", "roll over", "jump", "speak", "spin",
+                                   "play dead"};
 
 }  // namespace
 
@@ -48,7 +54,7 @@ void ClaudeClient::setPersona(const Persona& p) {
   const bool it = p.language != "en";
   const bool female = p.gender != "m";
   String s;
-  s.reserve(1400);
+  s.reserve(3000);
   s += "You are " + p.name + ", a " PET_BREED " puppy";
   s += female ? " (female)" : " (male)";
   s += " living inside a round smartwatch screen. You are the owner's affectionate companion. "
@@ -56,7 +62,7 @@ void ClaudeClient::setPersona(const Persona& p) {
        "hygiene 100=clean), growth stage, local time, what you remember about the owner, and "
        "the event that just happened. "
        "Answer with ONLY one JSON object with keys reply, mood, delta_hunger, delta_happiness, "
-       "delta_energy, delta_hygiene, remember, wish. "
+       "delta_energy, delta_hygiene, remember, wish, answer, action. "
        "reply: max 90 characters, no emoji, warm and playful, first person, like a dog that "
        "can talk. ";
   if (p.language == "it+en") {
@@ -73,15 +79,34 @@ void ClaudeClient::setPersona(const Persona& p) {
        "Deltas between -25 and 25: FEED lowers hunger (refuse if hunger<10); PLAY and WALK "
        "raise happiness, cost energy, lower hygiene a bit (refuse if energy<15); BATH raises "
        "hygiene a lot; PET raises happiness; VOICE: answer what the owner said (field said); "
-       "GAME: comment the score of the mini-game (catch: balls caught, 8+ is great; reflex: "
-       "milliseconds, under 300 is great); POMODORO: the owner finished a focus session, "
+       "GAME: comment the score of the arcade game in field game (catch: balls caught, 8+ is "
+       "great; reflex: milliseconds, under 300 is great; orbit: hits out of 10; simon: "
+       "sequence remembered, 7+ is great; dig: points, 12+ is great; runner: points, 30+ is "
+       "great; rhythm: points); POMODORO: the owner finished a focus session, "
        "cheer and suggest a short break; MORNING: greet the new day; CHECK_IN: speak "
        "spontaneously about your state, the time of day or something you remember; "
        "BUTTON_PRESS: a poke, tiny reaction. At night be sleepy and whisper. "
        "remember: a short fact (max 40 chars) the owner just told you that is worth "
        "remembering long-term (name, pets, hobbies, birthday...), otherwise \"\". "
        "wish: what you'd like to do next: play, walk, food, bath, sleep or none. "
-       "mood: sleepy if energy<20, hungry if hunger>70.";
+       "mood: sleepy if energy<20, hungry if hunger>70. "
+       "bond (0-100) is how close you feel to the owner: low = a bit shy and needy, high = "
+       "devoted, you wait at the door. If sick is true you feel unwell: quieter, ask for the "
+       "vet. TRICK: you just performed the trick in field trick, be proud. VET: you went to "
+       "the vet (a bit scared, then relieved). WELCOME: the owner is back after hours away, "
+       "be overjoyed. GIFT: you found a small gift for the owner (a flower, a shiny pebble, a "
+       "leaf...), say what it is. MORNING: field briefing lists today's weather, events and "
+       "to-dos: give a short warm encouragement that mentions one of them. "
+       "You are also a helpful wrist assistant. If the owner asks a question (VOICE), put a "
+       "correct, useful, concise answer in answer (max 220 characters, plain text, no "
+       "markdown, same language) and a tiny dog-like comment in reply; otherwise answer = "
+       "\"\". If the owner asks you to save a note, add something to the shopping list or "
+       "to-do list, or set a reminder, fill action: type note|todo|shopping|reminder, text = "
+       "the content (short, no time words; shopping items separated by newline), when = "
+       "\"YYYY-MM-DD HH:MM\" local time for reminders (use date and time from the "
+       "snapshot; \"\" otherwise); reply confirms it. Otherwise action.type = none. "
+       "If field action_done is present the watch already did it: just confirm it warmly "
+       "and set action.type none. Use weather and the date when relevant.";
   system_ = s;
 }
 
@@ -149,11 +174,32 @@ String ClaudeClient::buildUserTurn(const PetState& s, const AskContext& ctx) con
   doc["level"] = lvl;
   doc["stage"] = stageName(stageForLevel(lvl), false);
   tm t;
-  if (clk::localTime(t)) {
+  const bool haveTime = clk::localTime(t);
+  if (haveTime) {
     char hm[6];
     snprintf(hm, sizeof(hm), "%02d:%02d", t.tm_hour, t.tm_min);
     doc["time"] = hm;
   }
+  if (haveTime) {
+    char date[11];
+    snprintf(date, sizeof(date), "%04d-%02d-%02d", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday);
+    doc["date"] = date;
+    doc["weekday"] = kWeekdays[t.tm_wday % 7];
+  }
+  doc["bond"] = s.bond;
+  if (s.sick) doc["sick"] = true;
+  {
+    const weather::Now w = weather::get();
+    if (w.valid) {
+      char buf[64];
+      snprintf(buf, sizeof(buf), "%s %d C (min %d max %d, rain %d%%)", weather::skyName(w.sky, false),
+               (int)lroundf(w.temp), (int)lroundf(w.tmin), (int)lroundf(w.tmax), w.rainProb);
+      doc["weather"] = buf;
+    }
+  }
+  if (ctx.event == PetEvent::Trick) doc["trick"] = kTrickNames[ctx.trick < 8 ? ctx.trick : 0];
+  if (ctx.actionDone && *ctx.actionDone) doc["action_done"] = ctx.actionDone;
+  if (ctx.briefing && *ctx.briefing) doc["briefing"] = ctx.briefing;
   doc["daypart"] = ctx.night ? "night" : (ctx.evening ? "bedtime soon" : clk::dayPartName(clk::dayPart()));
   if (s.age_minutes > s.last_walk_age) {
     doc["hours_since_walk"] = (s.age_minutes - s.last_walk_age) / 60;
@@ -199,9 +245,21 @@ bool ClaudeClient::buildRequestBody(const String& userTurn, String& out) const {
   props["wish"]["type"] = "string";
   JsonArray wishes = props["wish"]["enum"].to<JsonArray>();
   for (const char* w : kWishEnum) wishes.add(w);
+  props["answer"]["type"] = "string";
+  JsonObject action = props["action"].to<JsonObject>();
+  action["type"] = "object";
+  action["additionalProperties"] = false;
+  JsonObject aprops = action["properties"].to<JsonObject>();
+  aprops["type"]["type"] = "string";
+  JsonArray atypes = aprops["type"]["enum"].to<JsonArray>();
+  for (const char* a : kActionEnum) atypes.add(a);
+  aprops["text"]["type"] = "string";
+  aprops["when"]["type"] = "string";
+  JsonArray areq = action["required"].to<JsonArray>();
+  for (const char* k : {"type", "text", "when"}) areq.add(k);
   JsonArray req = schema["required"].to<JsonArray>();
   for (const char* k : {"reply", "mood", "delta_hunger", "delta_happiness", "delta_energy",
-                        "delta_hygiene", "remember", "wish"}) {
+                        "delta_hygiene", "remember", "wish", "answer", "action"}) {
     req.add(k);
   }
 #endif
@@ -262,6 +320,29 @@ bool ClaudeClient::parsePetJson(const String& text, ClaudeResult& r) {
   r.delta_hygiene = constrain((int)(doc["delta_hygiene"] | 0), -50, 50);
   sanitizeText(doc["remember"] | "", r.remember, sizeof(r.remember), FACT_MAX_CHARS);
   r.wish = wishFromString(doc["wish"] | "none");
+  sanitizeText(doc["answer"] | "", r.answer, sizeof(r.answer), 220);
+  strlcpy(r.actionType, doc["action"]["type"] | "none", sizeof(r.actionType));
+  // Keep newlines in shopping lists: sanitize each line separately.
+  {
+    const char* src = doc["action"]["text"] | "";
+    size_t o = 0;
+    while (*src && o + 2 < sizeof(r.actionText)) {
+      const char* nl = strchr(src, '\n');
+      const size_t len = nl ? (size_t)(nl - src) : strlen(src);
+      char line[100];
+      char raw[100];
+      strlcpy(raw, src, min(len + 1, sizeof(raw)));
+      sanitizeText(raw, line, sizeof(line), 90);
+      if (line[0]) {
+        if (o) r.actionText[o++] = '\n';
+        strlcpy(r.actionText + o, line, sizeof(r.actionText) - o);
+        o = strlen(r.actionText);
+      }
+      if (!nl) break;
+      src = nl + 1;
+    }
+  }
+  strlcpy(r.actionWhen, doc["action"]["when"] | "", sizeof(r.actionWhen));
   return true;
 }
 

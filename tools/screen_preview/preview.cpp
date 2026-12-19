@@ -1,8 +1,24 @@
+// Renders every CavieBuddy screen to shots/*.ppm with the real UI code (see build.sh).
 #include <M5Unified.h>
-#include "ui_renderer.h"
+
+#include <vector>
+
+#include "assistant.h"
+#include "calendar.h"
+#include "clock_service.h"
 #include "games.h"
+#include "intents.h"
+#include "progress.h"
 #include "settings.h"
+#include "tools.h"
+#include "ui_renderer.h"
+#include "weather.h"
+
 extern uint32_t gFakeMs;
+namespace preview {
+extern weather::Now wx;
+extern std::vector<cal::Event> events;
+}
 static UiRenderer ui;
 
 static void save(const char* name) {
@@ -23,12 +39,13 @@ static void save(const char* name) {
 
 static PetState base() {
   PetState s; s.hunger = 30; s.happiness = 80; s.energy = 70; s.hygiene = 75; s.xp = 8 * 16 + 5; // Lv.5
-  s.mood = Mood::Idle; s.net = NetStatus::Online; s.reply_seq = 0;
+  s.mood = Mood::Idle; s.net = NetStatus::Online; s.reply_seq = 0; s.bond = 72;
   strcpy(s.last_reply, "Ciao! Oggi è proprio una bella giornata, andiamo al parco? Così corro un po'!");
   return s;
 }
 static UiModel model() {
   UiModel m; m.timeValid = true; m.hour = 10; m.minute = 42; m.battery = 76; m.wifiOn = true; m.accessory = 1;
+  m.month = 12; m.day = 19; m.wday = 6;
   return m;
 }
 static void shot(const char* name, PetState s, UiModel m, uint32_t advance = 400) {
@@ -38,44 +55,165 @@ static void shot(const char* name, PetState s, UiModel m, uint32_t advance = 400
   ui.render(s, m, gFakeMs);
   save(name);
 }
+static PetState inScene(Activity a, uint32_t since, uint8_t trick = 0) {
+  PetState t = base();
+  t.activity = a;
+  t.trick = trick;
+  t.activity_until_ms = gFakeMs + 20000 + 400 + ACTIVITY_SCENE_MS - since;
+  return t;
+}
+static void playGame(const char* name, games::Kind k, int frames, games::Input in, int tapEvery = 0) {
+  games::quit();
+  games::start(k, gFakeMs, 466, 466);
+  games::Input none;
+  for (int i = 0; i < 80; ++i) { gFakeMs += 33; games::update(gFakeMs, none); }  // intro
+  for (int i = 0; i < frames; ++i) {
+    gFakeMs += 33;
+    games::Input x = in;
+    x.tapped = tapEvery && i % tapEvery == 0;
+    games::update(gFakeMs, x);
+  }
+  ui.render(base(), model(), gFakeMs);
+  save(name);
+}
 
 int main() {
   M5.Display.setColorDepth(16);
   M5.Display.createSprite(466, 466);
+  setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
+  tzset();
   settings::begin();
   gPet.begin();
+  progress::begin();
+  tools::begin();
   ui.begin();
+
+  // Fake world: weather, calendar, notebook, coins and decor.
+  preview::wx.valid = true; preview::wx.sky = weather::Sky::Clear; preview::wx.temp = 14; preview::wx.tmin = 6;
+  preview::wx.tmax = 15; preview::wx.rainProb = 10; strcpy(preview::wx.city, "Milano");
+  const time_t now = time(nullptr);
+  tm lt; localtime_r(&now, &lt);
+  auto at = [&](int dayOff, int h, int mi) { return clk::localEpoch(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday + dayOff, h, mi); };
+  cal::Event e;
+  e.start = at(0, 23, 30); strcpy(e.title, "Call con il team di Tokyo"); preview::events.push_back(e);
+  e.start = at(1, 9, 30); strcpy(e.title, "Dentista"); preview::events.push_back(e);
+  e.start = at(1, 0, 0); e.allDay = true; strcpy(e.title, "Compleanno di Giulia"); preview::events.push_back(e);
+  assist::add(assist::List::Shopping, "Latte");
+  assist::add(assist::List::Shopping, "Uova");
+  int pane = assist::add(assist::List::Shopping, "Pane integrale");
+  assist::add(assist::List::Shopping, "Crocchette per Pepita");
+  assist::toggle(pane);
+  assist::add(assist::List::Todo, "Chiamare il medico");
+  assist::add(assist::List::Todo, "Pagare la bolletta della luce");
+  assist::add(assist::List::Notes, "Il codice del cancello è 4521");
+  assist::add(assist::List::Notes, "Idea regalo per Giulia: un libro di cucina giapponese");
+  assist::add(assist::List::Reminders, "Chiamare Marco", at(0, 18, 0));
+  assist::add(assist::List::Reminders, "Portare fuori la spazzatura", at(1, 8, 15));
+  progress::addCoins(400);
+  progress::buyOrToggle(6);  // rug
+  progress::buyOrToggle(7);  // toy bone
+  progress::buyOrToggle(0);  // party hat (owned)
+  progress::buyOrToggle(3);  // raincoat
+  settings::setAccessory(1);
+  progress::track(progress::Metric::Games, 1);
+  progress::newDayIfNeeded();
+
   PetState s = base(); UiModel m = model();
   shot("01_home", s, m);
-  s.mood = Mood::Happy; s.happiness = 95; shot("02_happy", s, m);
-  s = base(); s.mood = Mood::Hungry; s.hunger = 85; shot("03_hungry", s, m);
-  s = base(); s.asleep = true; s.mood = Mood::Sleepy; m.night = true; m.hour = 23; m.minute = 15; shot("04_sleep_night", s, m);
+  s.mood = Mood::Happy; s.happiness = 95; shot("02_happy_tail", s, m, 130);
+  s = base(); s.mood = Mood::Hungry; s.hunger = 85; m.hour = 18; m.minute = 5; shot("03_hungry_sunset", s, m);
+  m = model(); s = base(); s.asleep = true; s.mood = Mood::Sleepy; m.night = true; m.hour = 23; m.minute = 15; shot("04_sleep_night", s, m);
   m = model();
-  auto scene = [&](const char* n, Activity a) { PetState t = base(); t.activity = a; t.activity_until_ms = gFakeMs + 20000 + 8000; t.reply_seq = 0; shot(n, t, m); };
+  auto scene = [&](const char* n, Activity a) { shot(n, inScene(a, 1500), m); };
   scene("05_play", Activity::Play); scene("06_walk", Activity::Walk); scene("07_bath", Activity::Bath); scene("08_eat", Activity::Eat);
   s = base(); s.reply_seq = 7; strcpy(s.last_said, "Oggi ho portato a spasso il mio gatto Leo"); shot("09_conversation", s, m, 4000);
-  s = base(); s.reply_seq = 0; s.thinking = true; shot("09b_thinking", s, m);
-  s = base(); m.page = Page::Needs; s.energy = 15; shot("10_needs", s, m);
-  s = base(); m.page = Page::Memory; strcpy(s.facts[0], "Il tuo gatto si chiama Leo"); strcpy(s.facts[1], "Ti piace la pizza"); strcpy(s.facts[2], "Compleanno: 12 maggio"); s.fact_count = 3; s.best_catch = 14; s.best_reflex_ms = 245; shot("11_memory", s, m);
-  s = base(); m.page = Page::Timer; m.pomo = companion::Pomo::Work; m.pomoRemainS = 17 * 60 + 23; m.pomoTotalS = 25 * 60; m.pomoDone = 2; shot("12_timer", s, m);
-  s = base(); m.page = Page::Style; m.styleSel = 2; shot("13_style", s, m);
-  m.styleSel = 4; shot("13b_style_locked", s, m);
-  m = model(); m.menuOpen = true; shot("14_menu", s, m);
-  m = model(); s = base(); s.notice.kind = NoticeKind::Ask; s.notice.wish = Wish::Walk; strcpy(s.notice.text, "Passeggiata?"); s.notice.seq = 3; shot("15_notice_ask", s, m, 2000);
-  s.notice.kind = NoticeKind::Bell; s.notice.wish = Wish::None; strcpy(s.notice.text, "Pepita vuole giocare!"); s.notice.seq = 4; shot("16_notice_bell", s, m, 2000);
-  s = base(); m.voiceRecording = true; m.voiceLevel = 0.6f; m.voiceProgress = 0.4f;
+
+  // Tricks, health, welcome, gift
+  shot("10_trick_paw", inScene(Activity::Trick, 1200, (uint8_t)Trick::Paw), m);
+  shot("11_trick_roll", inScene(Activity::Trick, 300, (uint8_t)Trick::Roll), m);
+  shot("12_trick_jump", inScene(Activity::Trick, 400, (uint8_t)Trick::Jump), m);
+  shot("13_trick_bark", inScene(Activity::Trick, 300, (uint8_t)Trick::Bark), m);
+  shot("14_trick_dead", inScene(Activity::Trick, 1500, (uint8_t)Trick::PlayDead), m);
+  s = base(); s.sick = true; s.mood = Mood::Alert; shot("15_sick", s, m);
+  shot("16_vet", inScene(Activity::Vet, 3500), m);
+  shot("17_welcome", inScene(Activity::Welcome, 350), m);
+  shot("18_gift", inScene(Activity::Gift, 1500), m);
+
+  // Weather and seasons
+  preview::wx.sky = weather::Sky::Rain; preview::wx.temp = 9; shot("19_rain_raincoat", base(), m);
+  preview::wx.sky = weather::Sky::Snow; preview::wx.temp = -1; m.accessory = 7; shot("20_snow_scarf", base(), m);
+  preview::wx.sky = weather::Sky::Cloudy; preview::wx.temp = 12; m.month = 10; m.day = 20; m.accessory = 5; shot("21_autumn_hat", base(), m);
+  preview::wx.sky = weather::Sky::Clear; preview::wx.temp = 21; m.month = 4; m.day = 25; m.hour = 7; m.minute = 10; m.accessory = 6; shot("22_spring_dawn_crown", base(), m);
+  preview::wx.temp = 14; m = model();
+
+  // Pages
+  s = base(); m.page = Page::Needs; s.energy = 15; shot("23_needs", s, m);
+  m.page = Page::Agenda; m.agendaTab = 1; shot("24_agenda_shopping", base(), m);
+  m.agendaTab = 3; shot("25_agenda_reminders", base(), m);
+  m.agendaTab = 4; shot("26_agenda_calendar", base(), m);
+  m.agendaTab = 0; shot("27_agenda_notes", base(), m);
+  m.page = Page::Tools; m.tool = tools::Tool::None; tools::swToggle(gFakeMs); shot("28_tools", base(), m);
+  gFakeMs += 83400; tools::swLap(gFakeMs); gFakeMs += 12000; tools::swLap(gFakeMs);
+  m.tool = tools::Tool::Stopwatch; shot("29_stopwatch", base(), m);
+  tools::timerStart(600, gFakeMs); tools::timerStart(180, gFakeMs + 60000);
+  m.tool = tools::Tool::Timers; shot("30_kitchen_timers", base(), m);
+  tools::waterAdd(5); m.tool = tools::Tool::Water; shot("31_water", base(), m);
+  tools::roll(gFakeMs - 5000, false); m.tool = tools::Tool::Dice; shot("32_dice", base(), m);
+  m = model(); m.page = Page::Timer; m.pomo = companion::Pomo::Work; m.pomoRemainS = 17 * 60 + 23; m.pomoTotalS = 25 * 60; m.pomoDone = 2; shot("33_pomodoro", base(), m);
+  s = base(); m = model(); m.page = Page::Memory; strcpy(s.facts[0], "Il tuo gatto si chiama Leo"); strcpy(s.facts[1], "Ti piace la pizza"); strcpy(s.facts[2], "Compleanno: 12 maggio"); s.fact_count = 3; s.tricks_done = 12; shot("34_memory", s, m);
+  m.page = Page::Style; m.styleSel = 8; shot("35_style_raincoat", base(), m);
+  m.styleSel = 6; shot("36_style_shop_locked", base(), m);
+  m = model(); m.menuOpen = true; shot("37_menu", base(), m);
+
+  // Notices
+  m = model(); s = base(); s.notice.kind = NoticeKind::Ask; s.notice.wish = Wish::Walk; strcpy(s.notice.text, "Passeggiata?"); s.notice.seq = 3; shot("38_notice_ask", s, m, 2000);
+  s.notice.kind = NoticeKind::Reminder; strcpy(s.notice.text, "Chiamare Marco"); s.notice.seq = 4; shot("39_notice_reminder", s, m, 2000);
+  s.notice.kind = NoticeKind::Phone; strcpy(s.notice.text, "WhatsApp: Giulia - Stasera pizza alle 20? Porto io il dolce!"); s.notice.seq = 5; shot("40_notice_phone", s, m, 2000);
+  s.notice.kind = NoticeKind::Alarm; strcpy(s.notice.text, "Timer di 10 min finito!"); s.notice.seq = 6; shot("41_notice_timer", s, m, 2000);
+  s.notice.kind = NoticeKind::Event; strcpy(s.notice.text, "09:30 Dentista"); s.notice.seq = 7; shot("42_notice_event", s, m, 2000);
+  s.notice.kind = NoticeKind::Ask; s.notice.wish = Wish::Vet; strcpy(s.notice.text, "Non mi sento bene... veterinario?"); s.notice.seq = 8; shot("43_notice_vet", s, m, 2000);
+
+  // Panels
+  m = model(); m.overlay = Overlay::Arcade; m.overlaySel = 3; shot("44_arcade", base(), m);
+  m.overlaySel = 6; shot("45_arcade_locked", base(), m);
+  m.overlay = Overlay::Shop; m.overlaySel = 1; shot("46_shop_crown", base(), m);
+  m.overlaySel = 8; shot("47_shop_kennel", base(), m);
+  m.overlay = Overlay::Challenges; shot("48_challenges", base(), m);
+  s = base(); strcpy(s.last_reply, "Che bella giornata! Dopo il dentista ci facciamo una passeggiata?");
+  m.overlay = Overlay::Briefing; shot("49_briefing", s, m);
+  s = base(); strcpy(s.last_said, "Quanto dista la Luna dalla Terra?");
+  strcpy(s.answer, "In media circa 384.400 km. Varia tra 363.000 km al perigeo e 405.000 km all'apogeo, perché l'orbita è un po' ellittica. La luce impiega circa 1,3 secondi ad arrivare!");
+  m.overlay = Overlay::Answer; m.overlaySinceMs = gFakeMs; shot("50_answer", s, m, 9000);
+  m = model(); m.watchFace = true; shot("51_watch_face", base(), m);
+
+  // Voice
+  s = base(); m = model(); m.voiceRecording = true; m.voiceLevel = 0.6f; m.voiceProgress = 0.4f;
   for (int i = 0; i < 20; ++i) { gFakeMs += 70; ui.render(s, m, gFakeMs); }
-  save("17_voice");
+  save("52_voice");
+
+  // Games
   m = model();
-  games::start(games::Kind::Catch, gFakeMs, 466, 466); games::Input in; in.touching = true; in.x = 260;
-  for (int i = 0; i < 160; ++i) { gFakeMs += 33; games::update(gFakeMs, in); }
-  ui.render(s, m, gFakeMs); save("18_catch");
-  games::quit(); games::start(games::Kind::Reflex, gFakeMs, 466, 466); games::Input none;
-  for (int i = 0; i < 400 && !games::view().ballShown; ++i) { gFakeMs += 33; games::update(gFakeMs, none); }
-  ui.render(s, m, gFakeMs); save("19_reflex"); games::quit();
-  m.setupMode = true; strcpy(m.apSsid, "CavieBuddy-3F2A"); strcpy(m.apPass, "40718263"); shot("20_setup", s, m);
-  m = model(); s = base(); s.xp = 8 * 20 * 20; m.accessory = 4; s.mood = Mood::Happy; shot("21_champion_beanie", s, m);
-  m.accessory = 3; s.xp = 8 * 10 * 10; s.mood = Mood::Idle; shot("22_adult_bandana", s, m);
-  m.accessory = 2; s.xp = 0; shot("23_puppy_bowtie", s, m);
+  games::Input drag; drag.touching = true; drag.x = 260;
+  playGame("53_catch", games::Kind::Catch, 160, drag);
+  games::Input none;
+  playGame("54_orbit", games::Kind::Orbit, 50, none, 45);
+  playGame("55_simon", games::Kind::Simon, 30, none);
+  {  // dig: a few holes
+    games::quit(); games::start(games::Kind::Dig, gFakeMs, 466, 466);
+    for (int i = 0; i < 80; ++i) { gFakeMs += 33; games::update(gFakeMs, none); }
+    const int pts[][2] = {{1, 1}, {3, 2}, {2, 4}};
+    for (auto& p : pts) {
+      games::Input t; t.tapped = true; t.x = 233 - 140 + p[0] * 56 + 28; t.y = 233 - 140 + 10 + p[1] * 56 + 28;
+      gFakeMs += 200; games::update(gFakeMs, t);
+    }
+    ui.render(base(), m, gFakeMs); save("56_dig");
+  }
+  playGame("57_runner", games::Kind::Runner, 140, none, 37);
+  playGame("58_rhythm", games::Kind::Rhythm, 120, none);
+  games::quit(); games::start(games::Kind::Runner, gFakeMs, 466, 466); ui.render(base(), m, gFakeMs + 500); save("59_game_intro");
+  games::quit();
+  m.setupMode = true; strcpy(m.apSsid, "CavieBuddy-3F2A"); strcpy(m.apPass, "40718263"); shot("60_setup", base(), m);
+  m = model(); s = base(); s.xp = 8 * 20 * 20; m.accessory = 4; s.mood = Mood::Happy; shot("61_champion_beanie", s, m);
+  m.accessory = 2; s.xp = 0; s.mood = Mood::Idle; shot("62_puppy_bowtie", s, m);
   return 0;
 }

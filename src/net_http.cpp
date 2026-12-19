@@ -104,4 +104,103 @@ HttpResult post(const char* url, const Header* headers, size_t headerCount, cons
   return r;
 }
 
+namespace {
+
+esp_http_client_handle_t openGet(const char* url, uint32_t timeoutMs, HttpResult& r) {
+  esp_http_client_config_t cfg = {};
+  cfg.url = url;
+  cfg.method = HTTP_METHOD_GET;
+  cfg.timeout_ms = (int)timeoutMs;
+  cfg.buffer_size = 2048;
+  cfg.buffer_size_tx = 1024;
+  cfg.keep_alive_enable = false;
+  cfg.max_redirection_count = 4;
+  cfg.crt_bundle_attach = esp_crt_bundle_attach;
+  esp_http_client_handle_t c = esp_http_client_init(&cfg);
+  if (!c) {
+    r.error = "esp_http_client_init failed";
+    return nullptr;
+  }
+  esp_http_client_set_header(c, "User-Agent", "CavieBuddy/3");
+  // Follow redirects (calendar links usually redirect once).
+  for (int hop = 0; hop < 4; ++hop) {
+    esp_err_t err = esp_http_client_open(c, 0);
+    if (err != ESP_OK) {
+      r.error = String("transport (connect/TLS): ") + esp_err_to_name(err);
+      esp_http_client_cleanup(c);
+      return nullptr;
+    }
+    if (esp_http_client_fetch_headers(c) < 0) {
+      r.error = "transport (headers)";
+      esp_http_client_cleanup(c);
+      return nullptr;
+    }
+    r.status = esp_http_client_get_status_code(c);
+    if (r.status >= 301 && r.status <= 308 && r.status != 304) {
+      esp_http_client_set_redirection(c);
+      esp_http_client_close(c);
+      continue;
+    }
+    break;
+  }
+  r.transportOk = true;
+  return c;
+}
+
+}  // namespace
+
+HttpResult get(const char* url, uint32_t timeoutMs, size_t maxResponse) {
+  HttpResult r;
+  const uint32_t t0 = millis();
+  esp_http_client_handle_t c = openGet(url, timeoutMs, r);
+  if (!c) return r;
+  char chunk[512];
+  for (;;) {
+    const int n = esp_http_client_read(c, chunk, sizeof(chunk));
+    if (n <= 0) break;
+    if (r.body.length() + (size_t)n > maxResponse) break;
+    r.body.concat(chunk, n);
+  }
+  r.latencyMs = millis() - t0;
+  esp_http_client_close(c);
+  esp_http_client_cleanup(c);
+  return r;
+}
+
+HttpResult getLines(const char* url, uint32_t timeoutMs, bool (*onLine)(const char*, void*),
+                    void* ctx, size_t maxLine) {
+  HttpResult r;
+  const uint32_t t0 = millis();
+  esp_http_client_handle_t c = openGet(url, timeoutMs, r);
+  if (!c) return r;
+  char* line = (char*)malloc(maxLine + 1);
+  size_t n = 0;
+  bool go = line != nullptr && r.status == 200;
+  char chunk[512];
+  while (go) {
+    const int got = esp_http_client_read(c, chunk, sizeof(chunk));
+    if (got <= 0) break;
+    for (int i = 0; i < got && go; ++i) {
+      const char ch = chunk[i];
+      if (ch == '\r') continue;
+      if (ch == '\n') {
+        line[n] = 0;
+        go = onLine(line, ctx);
+        n = 0;
+      } else if (n < maxLine) {
+        line[n++] = ch;
+      }
+    }
+  }
+  if (go && line && n) {
+    line[n] = 0;
+    onLine(line, ctx);
+  }
+  free(line);
+  r.latencyMs = millis() - t0;
+  esp_http_client_close(c);
+  esp_http_client_cleanup(c);
+  return r;
+}
+
 }  // namespace net

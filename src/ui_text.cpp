@@ -8,7 +8,7 @@
 namespace txt {
 namespace {
 
-constexpr size_t kMax = 200;
+constexpr size_t kMax = 320;
 
 // Glyph box from the font's own metrics: accents are centred on the ink (not
 // on the advance width) and sit above the x-height for lowercase letters
@@ -39,8 +39,15 @@ void drawAccents(lgfx::LGFXBase* g, const char* ascii, const char* acc, size_t n
     if (!acc[i]) continue;
     memcpy(prefix, ascii, i);
     prefix[i] = 0;
-    const Box b = glyphBox(g, ascii[i]);
     const int x0 = x + g->textWidth(prefix);
+    if (acc[i] == 'o') {  // degree sign, drawn over a space
+      const int r = max(2, (int)(g->fontHeight() / 9));
+      const int top = baseline - (int)(g->fontHeight() * 0.62f);
+      g->drawCircle(x0 + r + 1, top + r, r, color);
+      if (r > 2) g->drawCircle(x0 + r + 1, top + r, r - 1, color);
+      continue;
+    }
+    const Box b = glyphBox(g, ascii[i]);
     const int top = baseline + b.top;
     const int s = max(3, (int)(g->fontHeight() / 8));   // accent size
     const int mx = x0 + b.xOff + b.w / 2;
@@ -62,6 +69,10 @@ size_t toAscii(const char* s, char* out, size_t outSize, char* acc) {
     char c = 0, a = 0;
     if (*p < 0x80) {
       c = (char)*p++;
+    } else if (*p == 0xC2 && p[1] == 0xB0) {  // degree sign
+      c = ' ';
+      a = 'o';
+      p += 2;
     } else if (*p == 0xC3 && p[1]) {
       switch (p[1]) {
         case 0xA0: c = 'a'; a = '`'; break;

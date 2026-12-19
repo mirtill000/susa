@@ -27,6 +27,11 @@ struct Settings {
   uint8_t pomoWorkMin = 25;
   uint8_t pomoBreakMin = 5;
   bool sound = true;
+  // Assistant
+  String city;         // weather location (geocoded once)
+  float lat = 0, lon = 0;  // 0,0 = unknown
+  String icsUrl;       // private iCal link of your calendar ("" = off)
+  bool watchFace = true;   // clock face when the screen dims
 };
 
 namespace settings {

@@ -32,9 +32,17 @@ const Note kGameMiss[] = {{330, 90}, {247, 140}, {0, 0}};
 const Note kMicOn[] = {{988, 60}, {1480, 80}, {0, 0}};
 const Note kMicOff[] = {{1480, 60}, {988, 80}, {0, 0}};
 
-const Note* const kTracks[] = {kClick,   kFeed,    kPlay,    kPet,     kReply,
-                               kLowStat, kBoot,    kLevelUp, kNotify,  kGameHit,
-                               kGameWin, kGameMiss, kMicOn,  kMicOff};
+const Note kCoin[] = {{1976, 45}, {2637, 110}, {0, 0}};
+const Note kAlarm[] = {{1760, 120}, {0, 80}, {1760, 120}, {0, 80}, {1760, 120}, {0, 250},
+                       {1760, 120}, {0, 80}, {1760, 120}, {0, 80}, {1760, 120}, {0, 0}};
+const Note kBark[] = {{620, 45}, {880, 70}, {0, 70}, {620, 45}, {880, 80}, {0, 0}};
+const Note kTrick[] = {{784, 60}, {1047, 60}, {1319, 120}, {0, 0}};
+const Note kGift[] = {{1319, 80}, {1568, 80}, {2093, 80}, {2637, 200}, {0, 0}};
+
+const Note* const kTracks[] = {kClick,   kFeed,     kPlay,   kPet,    kReply,  kLowStat,
+                               kBoot,    kLevelUp,  kNotify, kGameHit, kGameWin, kGameMiss,
+                               kMicOn,   kMicOff,   kCoin,   kAlarm,  kBark,   kTrick,
+                               kGift};
 
 QueueHandle_t gQueue = nullptr;
 const Note* gCur = nullptr;
@@ -76,6 +84,13 @@ void update(uint32_t now) {
     M5.Speaker.tone(gCur->freq, gCur->ms, 0, true);
   }
   gNoteEndMs = now + gCur->ms;
+}
+
+void tone(uint16_t freq, uint16_t ms) {
+  if (gMuted || gSuspended || !M5.Speaker.isEnabled()) return;
+  gCur = nullptr;
+  if (gQueue) xQueueReset(gQueue);
+  M5.Speaker.tone(freq, ms, 0, true);
 }
 
 void setMuted(bool m) {

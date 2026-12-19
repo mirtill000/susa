@@ -6,14 +6,19 @@
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 
+#include "assistant.h"
 #include "audio_sfx.h"
+#include "calendar.h"
 #include "claude_client.h"
 #include "clock_service.h"
 #include "companion.h"
 #include "config.h"
 #include "diary.h"
+#include "intents.h"
+#include "progress.h"
 #include "settings.h"
 #include "voice.h"
+#include "weather.h"
 #include "web_portal.h"
 
 namespace ai {
@@ -102,7 +107,128 @@ void serviceWifi(uint32_t now) {
 // Events the pet refuses at night without bothering Claude.
 bool nightRefuses(PetEvent ev) {
   return ev == PetEvent::Play || ev == PetEvent::Walk || ev == PetEvent::ButtonPress ||
-         ev == PetEvent::CheckIn;
+         ev == PetEvent::CheckIn || ev == PetEvent::Trick || ev == PetEvent::Gift ||
+         ev == PetEvent::Welcome;
+}
+
+bool italian() { return gCfg.language != "en"; }
+
+// ---- Assistant actions -------------------------------------------------------------------
+// Adds what the owner asked for; returns a short description for Claude
+// ("note saved: ...") and a local confirmation line for the offline brain.
+bool doAction(Intent::Type type, const char* text, time_t at, String& done, String& local) {
+  if (!text || !*text) return false;
+  const bool it = italian();
+  char hm[8] = "";
+  if (type == Intent::Reminder) {
+    if (!at || at < time(nullptr) - 60) return false;
+    tm lt;
+    localtime_r(&at, &lt);
+    snprintf(hm, sizeof(hm), "%02d:%02d", lt.tm_hour, lt.tm_min);
+  }
+  switch (type) {
+    case Intent::Note:
+      if (assist::add(assist::List::Notes, text) < 0) return false;
+      done = String("note saved: ") + text;
+      local = String(it ? "Fatto! Ho preso nota: " : "Done! Noted: ") + text;
+      break;
+    case Intent::Todo:
+      if (assist::add(assist::List::Todo, text) < 0) return false;
+      done = String("added to to-do list: ") + text;
+      local = String(it ? "Segnato tra le cose da fare: " : "Added to your to-dos: ") + text;
+      break;
+    case Intent::Shopping: {
+      // One item per line.
+      String all = text, list;
+      int start = 0, n = 0;
+      while (start <= (int)all.length()) {
+        int nl = all.indexOf('\n', start);
+        if (nl < 0) nl = all.length();
+        String item = all.substring(start, nl);
+        item.trim();
+        if (item.length() && assist::add(assist::List::Shopping, item.c_str()) >= 0) {
+          if (n++) list += ", ";
+          list += item;
+        }
+        start = nl + 1;
+      }
+      if (!n) return false;
+      done = "added to shopping list: " + list;
+      local = String(it ? "In lista della spesa: " : "On the shopping list: ") + list;
+      break;
+    }
+    case Intent::Reminder: {
+      if (assist::add(assist::List::Reminders, text, at) < 0) return false;
+      tm lt;
+      localtime_r(&at, &lt);
+      tm nowTm;
+      const time_t now = time(nullptr);
+      localtime_r(&now, &nowTm);
+      const bool tomorrow = lt.tm_yday != nowTm.tm_yday;
+      done = String("reminder set ") + (tomorrow ? "tomorrow " : "today ") + hm + ": " + text;
+      local = String(it ? "Ti avviso " : "I'll remind you ") +
+              (tomorrow ? (it ? "domani " : "tomorrow ") : "") + (it ? "alle " : "at ") + hm +
+              ": " + text;
+      break;
+    }
+    default:
+      return false;
+  }
+  progress::track(progress::Metric::Note);
+  Serial.printf("[assist] %s\n", done.c_str());
+  return true;
+}
+
+Intent::Type actionFromString(const char* t) {
+  if (!strcmp(t, "note")) return Intent::Note;
+  if (!strcmp(t, "todo")) return Intent::Todo;
+  if (!strcmp(t, "shopping")) return Intent::Shopping;
+  if (!strcmp(t, "reminder")) return Intent::Reminder;
+  return Intent::None;
+}
+
+// Facts for the morning briefing (sent to Claude, the UI draws its own card).
+String briefingFacts() {
+  String b;
+  const weather::Now w = weather::get();
+  if (w.valid) {
+    char buf[64];
+    snprintf(buf, sizeof(buf), "weather %s %d-%d C rain %d%%; ", weather::skyName(w.sky, false),
+             (int)lroundf(w.tmin), (int)lroundf(w.tmax), w.rainProb);
+    b += buf;
+  }
+  cal::Event ev[4];
+  const int n = cal::upcoming(ev, 4, true);
+  if (n) {
+    b += "events: ";
+    for (int i = 0; i < n; ++i) {
+      tm lt;
+      localtime_r(&ev[i].start, &lt);
+      char buf[64];
+      if (ev[i].allDay) snprintf(buf, sizeof(buf), "%s (all day); ", ev[i].title);
+      else snprintf(buf, sizeof(buf), "%02d:%02d %s; ", lt.tm_hour, lt.tm_min, ev[i].title);
+      b += buf;
+    }
+  } else {
+    b += "no events today; ";
+  }
+  b += String("open to-dos: ") + assist::count(assist::List::Todo) + "; ";
+  b += String("shopping items: ") + assist::count(assist::List::Shopping);
+  return b;
+}
+
+void careReward(PetEvent ev, bool helped) {
+  if (!helped) return;
+  using progress::Metric;
+  switch (ev) {
+    case PetEvent::Feed: progress::track(Metric::Feed); break;
+    case PetEvent::Walk: progress::track(Metric::Walk); break;
+    case PetEvent::Bath: progress::track(Metric::Bath); break;
+    case PetEvent::Pet: progress::track(Metric::Pet); break;
+    case PetEvent::Trick: progress::track(Metric::Trick); break;
+    default: return;
+  }
+  progress::addCoins(1);  // a golden kibble for every bit of care
 }
 
 uint32_t xpFor(PetEvent ev) {
@@ -113,6 +239,8 @@ uint32_t xpFor(PetEvent ev) {
     case PetEvent::Walk: return 12;
     case PetEvent::Bath: return 6;
     case PetEvent::Voice: return 4;
+    case PetEvent::Trick: return 4;
+    case PetEvent::Vet: return 5;
     default: return 0;
   }
 }
@@ -125,6 +253,10 @@ Activity sceneFor(PetEvent ev, const ClaudeResult& r) {
     case PetEvent::Walk: return r.delta_happiness > 0 ? Activity::Walk : Activity::None;
     case PetEvent::Bath: return r.delta_hygiene > 0 ? Activity::Bath : Activity::None;
     case PetEvent::Voice: return Activity::Talk;
+    case PetEvent::Trick: return r.delta_happiness >= 0 ? Activity::Trick : Activity::None;
+    case PetEvent::Vet: return Activity::Vet;
+    case PetEvent::Welcome: return Activity::Welcome;
+    case PetEvent::Gift: return Activity::Gift;
     default: return Activity::None;
   }
 }
@@ -134,11 +266,28 @@ void logDiary(PetEvent ev, const char* said, bool fromClaude) {
   diary::logReply(eventToString(ev), said, s.last_reply, s, fromClaude);
 }
 
-void offline(PetEvent ev, FallbackReason why, int value, const char* said) {
+void offline(PetEvent ev, FallbackReason why, int value, const char* said,
+             const char* localLine = nullptr) {
   gFallbacks++;
-  gPet.applyOfflineReaction(ev, why, value);
+  if (localLine && *localLine) {
+    // An assistant action already happened: confirm it instead of a generic line.
+    gPet.applyReaction(0, 2, 0, 0, Mood::Happy, localLine, Activity::Talk, 4);
+    gPet.modify([why](PetState& s) { s.last_fallback = why; });
+  } else {
+    gPet.applyOfflineReaction(ev, why, value);
+  }
   logDiary(ev, said, false);
-  sfx::play(sfx::Id::Reply);
+  sfx::play(ev == PetEvent::Trick ? sfx::Id::Trick : sfx::Id::Reply);
+}
+
+// Rewards and follow-ups common to Claude and offline replies.
+void afterEvent(PetEvent ev, uint32_t sceneBefore) {
+  const PetState s = gPet.snapshot();
+  const bool helped = ev == PetEvent::Pet || s.activity_until_ms != sceneBefore;
+  careReward(ev, helped);
+  if (ev == PetEvent::Vet) progress::spend(10);  // the vet is cheap, and gives credit
+  if (ev == PetEvent::Gift) progress::addCoins(5);
+  if (ev == PetEvent::Morning) gPet.modify([](PetState& st) { st.briefing_seq++; });
 }
 
 void handleEvent(const EventMsg& m) {
@@ -150,6 +299,13 @@ void handleEvent(const EventMsg& m) {
   ctx.game = m.game[0] ? m.game : nullptr;
   ctx.night = companion::night();
   ctx.evening = companion::evening();
+  if (ev == PetEvent::Trick) ctx.trick = (uint8_t)m.value;
+  String actionDone, localLine, briefing;
+  const uint32_t sceneBefore = gPet.snapshot().activity_until_ms;
+  if (ev == PetEvent::Morning) {
+    briefing = briefingFacts();
+    ctx.briefing = briefing.c_str();
+  }
 
   // ---- Voice: speech-to-text first ------------------------------------------------
   String said;
@@ -183,6 +339,41 @@ void handleEvent(const EventMsg& m) {
     ctx.said = said.c_str();
   }
 
+  // ---- Local understanding: name, tricks, notes, lists, reminders -------------------
+  if (ev == PetEvent::Voice && said.length()) {
+    const Intent in = intents::parse(said, gCfg.petName);
+    switch (in.type) {
+      case Intent::NameCall: {
+        gPet.modify([](PetState& s) { s.thinking = false; });
+        const bool it = italian();
+        static const char* const kIt[] = {"Bau! Eccomi!", "Mi hai chiamata? Sono qui!",
+                                          "Presente! Scodinzolo!"};
+        static const char* const kEn[] = {"Woof! Here I am!", "You called? I'm here!",
+                                          "Present! Tail wagging!"};
+        const int i = millis() % 3;
+        gPet.applyReaction(0, 4, 0, 0, Mood::Happy, it ? kIt[i] : kEn[i], Activity::Talk, 1);
+        sfx::play(sfx::Id::Bark);
+        logDiary(ev, ctx.said, false);
+        return;
+      }
+      case Intent::DoTrick:
+        ev = PetEvent::Trick;
+        ctx.event = ev;
+        ctx.trick = (uint8_t)in.trick;
+        break;
+      case Intent::Note:
+      case Intent::Shopping:
+      case Intent::Todo:
+      case Intent::Reminder:
+        doAction(in.type, in.text.c_str(), in.at, actionDone, localLine);
+        if (actionDone.length()) ctx.actionDone = actionDone.c_str();
+        break;
+      default:
+        break;
+    }
+  }
+  const int offValue = ev == PetEvent::Trick ? ctx.trick : m.value;
+
   FallbackReason why = FallbackReason::None;
   if (ctx.night && nightRefuses(ev)) why = FallbackReason::Night;
   else if (!gClaude->hasApiKey()) why = FallbackReason::NoApiKey;
@@ -191,7 +382,8 @@ void handleEvent(const EventMsg& m) {
   else if (gLastCallMs && now - gLastCallMs < CLAUDE_MIN_INTERVAL_MS) why = FallbackReason::RateLimited;
   if (why != FallbackReason::None) {
     gPet.modify([](PetState& s) { s.thinking = false; });
-    offline(ev, why, m.value, ctx.said);
+    offline(ev, why, offValue, ctx.said, localLine.c_str());
+    afterEvent(ev, sceneBefore);
     return;
   }
 
@@ -207,8 +399,20 @@ void handleEvent(const EventMsg& m) {
                   eventToString(ev), (unsigned long)r.latency_ms, (unsigned long)r.input_tokens,
                   (unsigned long)r.output_tokens, moodToString(r.mood), r.delta_hunger,
                   r.delta_happiness, r.delta_energy, r.delta_hygiene, wishToString(r.wish), r.reply);
+    const Activity scene = sceneFor(ev, r);
     gPet.applyReaction(r.delta_hunger, r.delta_happiness, r.delta_energy, r.delta_hygiene, r.mood,
-                       r.reply, sceneFor(ev, r), xpFor(ev));
+                       r.reply, scene, xpFor(ev));
+    if (r.answer[0]) gPet.setAnswer(r.answer);
+    // Claude understood an assistant request the local parser missed.
+    const Intent::Type act = actionFromString(r.actionType);
+    if (act != Intent::None && !ctx.actionDone && r.actionText[0]) {
+      String d, l;
+      const time_t at = act == Intent::Reminder ? intents::parseWhen(r.actionWhen) : 0;
+      if (!doAction(act, r.actionText, at, d, l)) {
+        Serial.printf("[assist] could not apply Claude action %s '%s' when='%s'\n", r.actionType,
+                      r.actionText, r.actionWhen);
+      }
+    }
     if (r.remember[0]) {
       Serial.printf("[claude] remembering: %s\n", r.remember);
       gPet.remember(r.remember);
@@ -218,9 +422,18 @@ void handleEvent(const EventMsg& m) {
       s.last_fallback = FallbackReason::None;
       s.wish = r.wish;
       if (ev == PetEvent::Walk && r.delta_happiness > 0) s.last_walk_age = s.age_minutes;
+      if (ev == PetEvent::Trick && scene == Activity::Trick) {
+        s.trick = ctx.trick;
+        s.tricks_done++;
+      }
+      if (ev == PetEvent::Vet) {
+        s.sick = false;
+        s.sick_minutes = 0;
+      }
     });
     logDiary(ev, ctx.said, true);
-    sfx::play(sfx::Id::Reply);
+    sfx::play(ev == PetEvent::Trick ? sfx::Id::Trick : sfx::Id::Reply);
+    afterEvent(ev, sceneBefore);
     return;
   }
 
@@ -232,7 +445,8 @@ void handleEvent(const EventMsg& m) {
     setNet(NetStatus::Backoff);
   }
   gPet.modify([](PetState& s) { s.thinking = false; });
-  offline(ev, r.fail, m.value, ctx.said);
+  offline(ev, r.fail, offValue, ctx.said, localLine.c_str());
+  afterEvent(ev, sceneBefore);
 }
 
 void taskMain(void*) {
@@ -253,6 +467,10 @@ void taskMain(void*) {
     serviceWifi(now);
     clk::service();
     if (got) handleEvent(msg);
+    const bool online = WiFi.status() == WL_CONNECTED && !portal::apMode();
+    weather::service(now, online && clk::valid());
+    cal::service(now, online && clk::valid());
+    assist::saveIfDirty();
 
     // Spontaneous check-ins: daytime only, never while the user is busy.
     if (WiFi.status() == WL_CONNECTED && !companion::night() &&
@@ -336,6 +554,21 @@ void printStatus() {
                 c.petName.c_str(), lvl, stageName(stageForLevel(lvl)), (unsigned long)s.xp,
                 s.hunger, s.happiness, s.energy, s.hygiene, moodToString(s.mood),
                 s.asleep ? " (asleep)" : "");
+  Serial.printf("Bond       : %u/100%s, tricks %u\n", s.bond, s.sick ? "  SICK" : "",
+                s.tricks_done);
+  const progress::State pg = progress::get();
+  Serial.printf("Coins      : %lu (streak %u days)\n", (unsigned long)pg.coins, pg.streak);
+  const weather::Now w = weather::get();
+  if (w.valid) {
+    Serial.printf("Weather    : %s %s %.1f C (%.0f..%.0f, rain %u%%)\n", w.city,
+                  weather::skyName(w.sky, true), w.temp, w.tmin, w.tmax, w.rainProb);
+  } else {
+    Serial.printf("Weather    : %s\n", c.city.length() ? "not loaded yet" : "set a city in the web panel");
+  }
+  Serial.printf("Calendar   : %s\n", cal::status().c_str());
+  Serial.printf("Notebook   : %d notes, %d shopping, %d to-dos, %d reminders\n",
+                assist::count(assist::List::Notes), assist::count(assist::List::Shopping),
+                assist::count(assist::List::Todo), assist::count(assist::List::Reminders));
   for (uint8_t i = 0; i < s.fact_count; ++i) Serial.printf("Memory %u   : %s\n", i + 1, s.facts[i]);
   Serial.printf("Last reply : \"%s\" (fallback: %s)\n", s.last_reply,
                 fallbackToString(s.last_fallback));

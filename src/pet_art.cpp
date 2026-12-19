@@ -21,6 +21,13 @@ constexpr uint16_t kBeanie = rgb(150, 90, 230);
 constexpr uint16_t kBeanieDark = rgb(100, 55, 170);
 constexpr uint16_t kGlass = rgb(15, 15, 20);
 constexpr uint16_t kWhite = 0xFFFF;
+constexpr uint16_t kPinkHat = rgb(255, 92, 154);
+constexpr uint16_t kYellowCoat = rgb(255, 205, 40);
+constexpr uint16_t kYellowCoatDark = rgb(205, 150, 20);
+constexpr uint16_t kScarf = rgb(215, 40, 50);
+constexpr uint16_t kScarfDark = rgb(150, 25, 35);
+constexpr uint16_t kBrown = rgb(140, 90, 50);
+constexpr uint16_t kBrownDark = rgb(95, 58, 30);
 
 const char* const* eyePatch(Eyes e, bool right) {
   using namespace art;
@@ -45,9 +52,9 @@ const char* const* mouthPatch(Mouth m) {
 
 // Runs of equal colour per row -> one fillRect each.
 void drawRows(lgfx::LGFXBase* g, const char* const* rows, int w, int h, int x, int y, int s,
-              bool flip) {
+              bool flip, bool flipY = false) {
   for (int r = 0; r < h; ++r) {
-    const char* row = rows[r];
+    const char* row = rows[flipY ? h - 1 - r : r];
     int c = 0;
     while (c < w) {
       const char k = row[c];
@@ -90,15 +97,61 @@ void begin() {
 
 uint16_t color(char key) { return (uint8_t)key < 128 ? gPal[(uint8_t)key] : 0; }
 
-void drawSprite(lgfx::LGFXBase* g, const art::Sprite& sp, int x, int y, int s, bool flip) {
-  drawRows(g, sp.rows, sp.w, sp.h, x, y, s, flip);
+void drawSprite(lgfx::LGFXBase* g, const art::Sprite& sp, int x, int y, int s, bool flip,
+                bool flipY) {
+  drawRows(g, sp.rows, sp.w, sp.h, x, y, s, flip, flipY);
+}
+
+void drawRun(lgfx::LGFXBase* g, int x, int y, int s, int frame, bool flip, bool upsideDown) {
+  // Frames 1 and 3 mix the body/tail of one sprite with the legs of the other:
+  // four distinct steps out of two drawings.
+  const char* rows[24];
+  frame &= 3;
+  for (int r = 0; r < 24; ++r) {
+    const bool legs = r >= 15;
+    bool second;
+    switch (frame) {
+      case 0: second = false; break;
+      case 1: second = legs; break;
+      case 2: second = true; break;
+      default: second = !legs; break;
+    }
+    rows[r] = second ? art::kRun2.rows[r] : art::kRun.rows[r];
+  }
+  drawRows(g, rows, 36, 24, x, y, s, flip, upsideDown);
 }
 
 void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth, uint8_t acc,
                  bool crown) {
+  drawSitting(g, x, y, s, eyes, mouth, acc, crown, Pose());
+}
+
+void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth, uint8_t acc,
+                 bool crown, const Pose& pose) {
   using namespace art;
-  drawRows(g, kSit.rows, kSit.w, kSit.h, x, y, s, false);
   const Px p{g, x, y, s};
+  // Fluffy tail peeking out on the right, behind the body.
+  if (pose.tail != 127) {
+    const float t = pose.tail;
+    p.circle(27.5f + t * 0.4f, 24.5f, 2.6f, color('K'));
+    p.circle(28.5f + t * 0.8f, 22.0f, 2.4f, color('K'));
+    p.circle(27.5f + t * 0.4f, 24.5f, 1.9f, color('R'));
+    p.circle(28.5f + t * 0.8f, 22.0f, 1.7f, color('O'));
+  }
+  if (pose.pawUp) {
+    // Copy of the sprite without the right front foot, then the raised paw.
+    static char buf[4][40];
+    const char* rows[32];
+    for (int r = 0; r < 32; ++r) rows[r] = kSit.rows[r];
+    for (int r = 28; r < 32; ++r) {
+      strlcpy(buf[r - 28], kSit.rows[r], sizeof(buf[0]));
+      for (int c = 17; c < 24; ++c) buf[r - 28][c] = '.';
+      rows[r] = buf[r - 28];
+    }
+    drawRows(g, rows, kSit.w, kSit.h, x, y, s, false);
+  } else {
+    drawRows(g, kSit.rows, kSit.w, kSit.h, x, y, s, false);
+  }
 
   if (acc == 4) eyes = Eyes::Sunglasses;
   if (eyes != Eyes::Sunglasses) {
@@ -137,7 +190,68 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth,
       crown = false;
       break;
     }
+    case 5:  // party hat, pink and yellow stripes
+      p.tri(11.5f, 3.2f, 20.5f, 3.2f, 16, -7, kPinkHat);
+      p.tri(13.2f, -0.2f, 18.8f, -0.2f, 16, -7, kGold);
+      p.tri(14.6f, -3.6f, 17.4f, -3.6f, 16, -7, kPinkHat);
+      p.circle(16, -7.2f, 1.4f, kWhite);
+      p.rect(11, 2.6f, 10, 0.9f, kGold);
+      crown = false;
+      break;
+    case 6: {  // flower crown
+      static const uint16_t petals[] = {rgb(255, 120, 170), rgb(255, 220, 80), rgb(170, 130, 255),
+                                        rgb(255, 255, 255)};
+      for (int i = 0; i < 6; ++i) {
+        const float fx = 9.5f + i * 2.6f;
+        const float fy = 2.8f - (i == 0 || i == 5 ? -1.0f : (i == 1 || i == 4 ? 0.2f : 0.6f));
+        p.circle(fx + 1.2f, fy + 0.6f, 0.7f, kGreen);
+        p.circle(fx, fy, 1.25f, petals[i % 4]);
+        p.circle(fx, fy, 0.45f, kGold);
+      }
+      crown = false;
+      break;
+    }
+    case 7:  // red scarf with a hanging end
+      p.rect(kCollarX0 - 1, kCollarY - 0.5f, kCollarX1 - kCollarX0 + 3, 2.2f, kScarf);
+      p.rect(kCollarX0 - 1, kCollarY + 1.2f, kCollarX1 - kCollarX0 + 3, 0.5f, kScarfDark);
+      p.rect(18.5f, kCollarY + 1, 2.6f, 6, kScarf);
+      p.rect(18.5f, kCollarY + 6.4f, 2.6f, 0.8f, kScarfDark);
+      for (int i = 0; i < 3; ++i) p.rect(18.7f + i * 0.9f, kCollarY + 7.2f, 0.4f, 1.0f, kScarf);
+      break;
+    case 8:  // yellow raincoat + sou'wester hat
+      p.rect(9.5f, kCollarY + 0.5f, 13, 9, kYellowCoat);
+      p.tri(9.5f, kCollarY + 0.5f, 6.5f, kCollarY + 9.5f, 9.5f, kCollarY + 9.5f, kYellowCoat);
+      p.tri(22.5f, kCollarY + 0.5f, 25.5f, kCollarY + 9.5f, 22.5f, kCollarY + 9.5f, kYellowCoat);
+      p.rect(15.6f, kCollarY + 0.5f, 0.8f, 9, kYellowCoatDark);
+      p.circle(14.6f, kCollarY + 3, 0.5f, kYellowCoatDark);
+      p.circle(14.6f, kCollarY + 6, 0.5f, kYellowCoatDark);
+      p.rect(9.5f, kCollarY + 0.2f, 13, 0.9f, kYellowCoatDark);
+      p.rect(5.5f, 2.6f, 21, 1.6f, kYellowCoat);
+      p.rect(5.5f, 3.8f, 21, 0.5f, kYellowCoatDark);
+      g->fillEllipse(x + 16 * s, y + (int)(2.0f * s), (int)(5.5f * s), (int)(3.4f * s), kYellowCoat);
+      crown = false;
+      break;
     default: break;
+  }
+
+  if (pose.pawUp) {  // raised right paw at chest height
+    p.circle(21.5f, 21.5f, 2.9f, color('K'));
+    p.circle(21.5f, 21.5f, 2.2f, color('W'));
+    p.rect(20.3f, 22.2f, 0.4f, 1.3f, color('w'));
+    p.rect(22.1f, 22.2f, 0.4f, 1.3f, color('w'));
+  }
+  if (pose.blush) {
+    p.rect(8.5f, 12.2f, 2, 1, rgb(255, 130, 150));
+    p.rect(21.5f, 12.2f, 2, 1, rgb(255, 130, 150));
+  }
+  if (pose.thermometer) {  // from the left corner of the mouth
+    g->drawLine(x + 14 * s, y + 15 * s, x + 7 * s, y + 18 * s, kWhite);
+    g->drawLine(x + 14 * s, y + 15 * s + 1, x + 7 * s, y + 18 * s + 1, kWhite);
+    p.circle(7, 18, 0.9f, kRed);
+  }
+  if (pose.sweat) {
+    p.circle(24.5f, 6.5f, 0.9f, rgb(150, 210, 255));
+    p.tri(23.7f, 6.2f, 25.3f, 6.2f, 24.5f, 4.4f, rgb(150, 210, 255));
   }
 
   if (crown) {
@@ -172,10 +286,75 @@ void drawTennisBall(lgfx::LGFXBase* g, int cx, int cy, int r) {
   g->drawCircle(cx, cy, r, color('y'));
 }
 
-void drawCushion(lgfx::LGFXBase* g, int cx, int cy, int w, int h) {
-  g->fillEllipse(cx, cy, w / 2, h / 2, color('G'));
-  g->fillEllipse(cx, cy + h / 5, w / 2 - 4, h / 3, color('g'));
-  g->fillEllipse(cx, cy - h / 8, w / 2 - 10, h / 3, color('G'));
+void drawCushion(lgfx::LGFXBase* g, int cx, int cy, int w, int h, uint8_t style) {
+  uint16_t c = color('G'), d = color('g');
+  if (style == 1) { c = rgb(80, 130, 230); d = rgb(45, 80, 170); }
+  else if (style == 2) { c = rgb(240, 130, 175); d = rgb(190, 80, 125); }
+  g->fillEllipse(cx, cy, w / 2, h / 2, c);
+  g->fillEllipse(cx, cy + h / 5, w / 2 - 4, h / 3, d);
+  g->fillEllipse(cx, cy - h / 8, w / 2 - 10, h / 3, c);
+}
+
+void drawRug(lgfx::LGFXBase* g, int cx, int cy, int w, int h) {
+  g->fillEllipse(cx, cy, w / 2, h / 2, rgb(150, 60, 70));
+  g->fillEllipse(cx, cy, w / 2 - 8, h / 2 - 5, rgb(205, 95, 90));
+  g->fillEllipse(cx, cy, w / 2 - 20, h / 2 - 11, rgb(240, 180, 110));
+  g->fillEllipse(cx, cy, w / 2 - 32, max(2, h / 2 - 17), rgb(205, 95, 90));
+}
+
+void drawBone(lgfx::LGFXBase* g, int cx, int cy, int len, uint16_t c) {
+  const int r = max(3, len / 6);
+  g->fillRect(cx - len / 2, cy - r / 2, len, r, c);
+  g->fillCircle(cx - len / 2, cy - r / 2, r * 2 / 3 + 1, c);
+  g->fillCircle(cx - len / 2, cy + r / 2, r * 2 / 3 + 1, c);
+  g->fillCircle(cx + len / 2, cy - r / 2, r * 2 / 3 + 1, c);
+  g->fillCircle(cx + len / 2, cy + r / 2, r * 2 / 3 + 1, c);
+}
+
+void drawKennel(lgfx::LGFXBase* g, int cx, int ground, int sz) {
+  const int w = sz, h = sz * 3 / 4;
+  g->fillRect(cx - w / 2, ground - h, w, h, kBrown);
+  for (int i = 1; i < 4; ++i) g->drawFastHLine(cx - w / 2, ground - h + i * h / 4, w, kBrownDark);
+  g->fillTriangle(cx - w / 2 - 8, ground - h, cx + w / 2 + 8, ground - h, cx, ground - h - sz / 2,
+                  kScarf);
+  g->fillTriangle(cx - w / 2 + 2, ground - h - 2, cx + w / 2 - 2, ground - h - 2, cx,
+                  ground - h - sz / 2 + 8, kScarfDark);
+  g->fillRoundRect(cx - w / 4, ground - h * 2 / 3, w / 2, h * 2 / 3, w / 4, 0x0000);
+  g->fillRoundRect(cx - w / 6, ground - h - sz / 5 - 4, w / 3, sz / 7, 2, kGold);
+}
+
+void drawGift(lgfx::LGFXBase* g, int cx, int cy, int sz) {
+  const int h = sz / 2;
+  g->fillRect(cx - h, cy - h / 3, 2 * h, h * 4 / 3, rgb(90, 160, 255));
+  g->fillRect(cx - h - 3, cy - h * 2 / 3, 2 * h + 6, h / 3 + 2, rgb(120, 185, 255));
+  g->fillRect(cx - h / 6, cy - h * 2 / 3, h / 3, h * 5 / 3, kPinkHat);
+  g->fillEllipse(cx - h / 3, cy - h * 5 / 6, h / 3, h / 5, kPinkHat);
+  g->fillEllipse(cx + h / 3, cy - h * 5 / 6, h / 3, h / 5, kPinkHat);
+  g->fillCircle(cx, cy - h * 3 / 4, h / 7 + 1, rgb(200, 50, 110));
+}
+
+void drawCloud(lgfx::LGFXBase* g, int cx, int cy, int sz, uint16_t c) {
+  const int r = sz / 4;
+  g->fillCircle(cx - r, cy, r, c);
+  g->fillCircle(cx + r, cy, r * 5 / 6, c);
+  g->fillCircle(cx, cy - r / 2, r * 6 / 5, c);
+  g->fillRoundRect(cx - 2 * r, cy, 4 * r, r, r / 2, c);
+}
+
+void drawFlower(lgfx::LGFXBase* g, int cx, int cy, int r, uint16_t petal) {
+  for (int i = 0; i < 5; ++i) {
+    const float a = i * 1.2566f;
+    g->fillCircle(cx + (int)(cosf(a) * r), cy + (int)(sinf(a) * r), r * 2 / 3 + 1, petal);
+  }
+  g->fillCircle(cx, cy, r * 2 / 3, kGold);
+}
+
+void drawLeaf(lgfx::LGFXBase* g, int cx, int cy, int sz, float ang, uint16_t c) {
+  const float ca = cosf(ang), sa = sinf(ang);
+  const int lx = (int)(ca * sz), ly = (int)(sa * sz);
+  const int wx = (int)(-sa * sz / 3), wy = (int)(ca * sz / 3);
+  g->fillTriangle(cx - lx, cy - ly, cx + lx, cy + ly, cx + wx, cy + wy, c);
+  g->fillTriangle(cx - lx, cy - ly, cx + lx, cy + ly, cx - wx, cy - wy, c);
 }
 
 void drawTree(lgfx::LGFXBase* g, int x, int ground, int h) {
@@ -289,6 +468,91 @@ void drawIcon(lgfx::LGFXBase* g, Icon icon, int cx, int cy, int sz, uint16_t c) 
     case Icon::Star:
       g->fillTriangle(cx, cy - h, cx - h * 3 / 5, cy + h * 4 / 5, cx + h * 3 / 5, cy + h * 4 / 5, c);
       g->fillTriangle(cx - h, cy - h / 4, cx + h, cy - h / 4, cx, cy + h / 3, c);
+      break;
+    case Icon::Bag:
+      g->fillRoundRect(cx - h * 3 / 4, cy - h / 3, h * 3 / 2, h * 4 / 3, h / 5, c);
+      g->drawArc(cx, cy - h / 3, h * 2 / 5, h * 2 / 5 - max(2, sz / 14), 180, 360, c);
+      g->fillCircle(cx, cy + h / 4, h / 5, 0x0000);
+      break;
+    case Icon::Calendar:
+      g->fillRoundRect(cx - h * 4 / 5, cy - h * 3 / 5, h * 8 / 5, h * 3 / 2, h / 6, c);
+      g->fillRect(cx - h * 3 / 5, cy - h / 5, h * 6 / 5, h, 0x0000);
+      for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 2; ++j)
+          g->fillRect(cx - h / 2 + i * h * 2 / 5, cy + j * h * 2 / 5, h / 4, h / 4, c);
+      g->fillRect(cx - h / 2, cy - h * 4 / 5, h / 6, h / 3, c);
+      g->fillRect(cx + h / 3, cy - h * 4 / 5, h / 6, h / 3, c);
+      break;
+    case Icon::Note:
+      g->fillRoundRect(cx - h * 2 / 3, cy - h, h * 4 / 3, h * 2, h / 6, c);
+      for (int i = 0; i < 4; ++i)
+        g->fillRect(cx - h / 2, cy - h * 3 / 5 + i * h * 2 / 5, i == 3 ? h * 3 / 5 : h, max(2, sz / 16), 0x0000);
+      break;
+    case Icon::Paw:
+      g->fillEllipse(cx, cy + h / 4, h / 2, h * 2 / 5, c);
+      g->fillCircle(cx - h * 3 / 5, cy - h / 5, h / 5, c);
+      g->fillCircle(cx - h / 5, cy - h / 2, h / 5, c);
+      g->fillCircle(cx + h / 5, cy - h / 2, h / 5, c);
+      g->fillCircle(cx + h * 3 / 5, cy - h / 5, h / 5, c);
+      break;
+    case Icon::Coin:
+      g->fillCircle(cx, cy, h, kGold);
+      g->fillCircle(cx, cy, h * 3 / 4, rgb(255, 225, 90));
+      g->fillEllipse(cx, cy, h / 4, h / 2, kGold);
+      g->fillCircle(cx - h / 3, cy - h / 3, max(1, h / 7), kWhite);
+      break;
+    case Icon::Medic:
+      g->fillRoundRect(cx - h, cy - h, 2 * h, 2 * h, h / 3, kWhite);
+      g->fillRect(cx - h / 5, cy - h * 2 / 3, h * 2 / 5, h * 4 / 3, c);
+      g->fillRect(cx - h * 2 / 3, cy - h / 5, h * 4 / 3, h * 2 / 5, c);
+      break;
+    case Icon::Drop:
+      g->fillCircle(cx, cy + h / 4, h * 3 / 5, c);
+      g->fillTriangle(cx - h * 3 / 5 + 1, cy + h / 6, cx + h * 3 / 5 - 1, cy + h / 6, cx, cy - h, c);
+      g->fillCircle(cx - h / 4, cy + h / 4, max(1, h / 7), kWhite);
+      break;
+    case Icon::Dice: {
+      g->fillRoundRect(cx - h * 4 / 5, cy - h * 4 / 5, h * 8 / 5, h * 8 / 5, h / 4, c);
+      const int d = h / 2, r = max(2, h / 6);
+      g->fillCircle(cx - d, cy - d, r, 0x0000);
+      g->fillCircle(cx, cy, r, 0x0000);
+      g->fillCircle(cx + d, cy + d, r, 0x0000);
+      break;
+    }
+    case Icon::Gift:
+      drawGift(g, cx, cy + h / 6, sz);
+      break;
+    case Icon::Cloud:
+      drawCloud(g, cx, cy + h / 5, sz, c);
+      break;
+    case Icon::Phone:
+      g->fillRoundRect(cx - h / 2, cy - h, h, 2 * h, h / 5, c);
+      g->fillRect(cx - h * 2 / 5, cy - h * 4 / 5, h * 4 / 5, h * 3 / 2, 0x0000);
+      g->fillCircle(cx, cy + h * 5 / 6, max(1, h / 10), 0x0000);
+      break;
+    case Icon::Gamepad:
+      g->fillRoundRect(cx - h, cy - h / 2, 2 * h, h, h / 2, c);
+      g->fillRect(cx - h * 3 / 5, cy - h / 12 - 1, h / 2, max(2, h / 6), 0x0000);
+      g->fillRect(cx - h * 2 / 5 - 1, cy - h / 4, max(2, h / 6), h / 2, 0x0000);
+      g->fillCircle(cx + h / 3, cy - h / 8, max(2, h / 8), 0x0000);
+      g->fillCircle(cx + h * 3 / 5, cy + h / 8, max(2, h / 8), 0x0000);
+      break;
+    case Icon::List:
+      for (int i = 0; i < 3; ++i) {
+        const int yy = cy - h * 2 / 3 + i * h * 2 / 3;
+        g->fillRoundRect(cx - h, yy - h / 5, h * 2 / 5, h * 2 / 5, 2, c);
+        g->fillRect(cx - h / 3, yy - max(1, sz / 20), h * 4 / 3, max(2, sz / 10), c);
+      }
+      break;
+    case Icon::Sunrise:
+      g->fillCircle(cx, cy + h / 4, h * 2 / 3, c);
+      g->fillRect(cx - h, cy + h / 4, 2 * h, h, 0x0000);
+      g->fillRect(cx - h, cy + h / 4, 2 * h, max(2, sz / 14), c);
+      for (int i = 0; i < 5; ++i) {
+        const float a = 3.14159f + i * 3.14159f / 4;
+        g->drawLine(cx + (int)(cosf(a) * h * 0.8f), cy + h / 4 + (int)(sinf(a) * h * 0.8f),
+                    cx + (int)(cosf(a) * h), cy + h / 4 + (int)(sinf(a) * h), c);
+      }
       break;
     default: break;
   }

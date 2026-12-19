@@ -25,8 +25,9 @@ find "$m5gfx/src" \( -name '*.cpp' -o -name '*.c' \) \
     done
 src="$root/src"
 g++ -O1 -std=gnu++17 -w -I"$here/stub" -I"$src" -I"$root/include" -I"$m5gfx/src" $sdl_cflags \
-  "$here/preview.cpp" "$here/stubs.cpp" "$src/ui_renderer.cpp" "$src/ui_text.cpp" \
-  "$src/pet_art.cpp" "$src/pet_state.cpp" "$src/games.cpp" "$src/settings.cpp" \
+  "$here/preview.cpp" "$here/stubs.cpp" "$here/stubs_v3.cpp" "$src/ui_renderer.cpp" \
+  "$src/ui_screens.cpp" "$src/ui_games.cpp" "$src/ui_text.cpp" "$src/pet_art.cpp" \
+  "$src/pet_state.cpp" "$src/games.cpp" "$src/settings.cpp" "$src/progress.cpp" "$src/tools.cpp" \
   "$here"/obj/*.o $sdl_libs -lpthread -o "$here/preview"
 cd "$here" && rm -f shots/*.ppm && ./preview > /dev/null
 python3 - "$here/shots" "$root/docs/screens.png" <<'PY'
@@ -34,7 +35,7 @@ import glob, os, sys
 from PIL import Image
 shots, sheet_path = sys.argv[1], sys.argv[2]
 files = sorted(glob.glob(os.path.join(shots, '*.ppm')))
-cols, size = 6, 300
+cols, size = 8, 240
 rows = (len(files) + cols - 1) // cols
 sheet = Image.new('RGB', (cols * size, rows * size), (24, 24, 28))
 for i, f in enumerate(files):

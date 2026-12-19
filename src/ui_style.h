@@ -1,0 +1,47 @@
+// -----------------------------------------------------------------------------
+//  ui_style.h - colours, fonts and timings shared by the UI drawing files.
+// -----------------------------------------------------------------------------
+#pragma once
+
+#include <M5Unified.h>
+
+#include "pet_art.h"
+
+namespace uistyle {
+
+using pa::rgb;
+
+constexpr uint16_t kBlack = 0x0000;
+constexpr uint16_t kWhite = 0xFFFF;
+constexpr uint16_t kDim = rgb(120, 112, 140);
+constexpr uint16_t kFaint = rgb(45, 40, 58);
+constexpr uint16_t kPink = rgb(255, 92, 154);
+constexpr uint16_t kYellow = rgb(255, 210, 60);
+constexpr uint16_t kGreen = rgb(69, 210, 107);
+constexpr uint16_t kBlue = rgb(74, 168, 255);
+constexpr uint16_t kPurple = rgb(155, 107, 255);
+constexpr uint16_t kPurpleDark = rgb(52, 38, 86);
+constexpr uint16_t kCard = rgb(38, 30, 58);
+constexpr uint16_t kBubble = rgb(246, 240, 255);
+constexpr uint16_t kBubbleText = rgb(40, 28, 64);
+constexpr uint16_t kRed = rgb(240, 70, 70);
+constexpr uint16_t kTomato = rgb(255, 99, 71);
+constexpr uint16_t kOrange = rgb(255, 160, 40);
+
+inline const lgfx::IFont* const kFontSmall = &fonts::FreeSans9pt7b;
+inline const lgfx::IFont* const kFontSmallBold = &fonts::FreeSansBold9pt7b;
+inline const lgfx::IFont* const kFontMed = &fonts::FreeSansBold12pt7b;
+inline const lgfx::IFont* const kFontBig = &fonts::FreeSansBold18pt7b;
+inline const lgfx::IFont* const kFontHuge = &fonts::FreeSansBold24pt7b;
+
+constexpr float kPi = 3.14159265f;
+constexpr uint32_t kBlinkMs = 150;
+constexpr uint32_t kReplyFreshMs = 11000;
+constexpr uint32_t kTypeCharsPerSec = 40;
+constexpr uint32_t kConfettiMs = 3500;
+
+constexpr int kDogCY = 238;
+
+inline float frand() { return (float)esp_random() / (float)UINT32_MAX; }
+
+}  // namespace uistyle

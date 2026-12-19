@@ -5,10 +5,14 @@
 
 #include <M5Unified.h>
 
+#include "assistant.h"
 #include "audio_sfx.h"
+#include "calendar.h"
 #include "clock_service.h"
 #include "config.h"
+#include "progress.h"
 #include "settings.h"
+#include "tools.h"
 
 namespace companion {
 namespace {
@@ -27,6 +31,8 @@ uint8_t gReminderIdx = 0;
 uint32_t gLastAskMs = 0;
 uint32_t gLastNeedMs[(int)Wish::Count] = {0};
 int gLastYday = -1;
+uint32_t gLastActiveMs = 0;
+constexpr uint32_t kWelcomeAfterMs = 4UL * 3600UL * 1000UL;
 
 Pomo gPomo = Pomo::Off;
 uint32_t gPomoEndMs = 0;
@@ -38,7 +44,7 @@ struct Line {
   const char* en;
 };
 const Line kReminders[] = {
-    {"%s ti ricorda: bevi un sorso d'acqua!", "%s says: have a sip of water!"},
+    {"%s ti ricorda: bevi un bicchiere d'acqua!", "%s says: have a glass of water!"},
     {"%s dice: alzati e sgranchisciti!", "%s says: stand up and stretch!"},
     {"%s: respira, rilassa le spalle :)", "%s: breathe, relax your shoulders :)"},
     {"%s ti ricorda: riposa gli occhi!", "%s says: rest your eyes a bit!"},
@@ -68,6 +74,9 @@ void ask(uint32_t now, Wish w, const Settings& st) {
     case Wish::Food: say(NoticeKind::Ask, w, st, "Pappa? Ho fame!", "Food? I'm hungry!"); break;
     case Wish::Bath: say(NoticeKind::Ask, w, st, "Bagnetto?", "Bath time?"); break;
     case Wish::Sleep: say(NoticeKind::Ask, w, st, "Nanna?", "Nap time?"); break;
+    case Wish::Vet:
+      say(NoticeKind::Ask, w, st, "Non mi sento bene... veterinario?", "I feel unwell... vet?");
+      break;
     default: break;
   }
 }
@@ -90,7 +99,60 @@ void pomoTick(uint32_t now, bool (*post)(PetEvent, int), const Settings& st) {
   }
 }
 
+// Reminders, timers, calendar: they ring even at night or during Pomodoro.
+void serviceAlerts(uint32_t now, const Settings& st) {
+  const PetState s = gPet.snapshot();
+  if (important(s.notice.kind)) return;  // one at a time: the others wait
+  const bool it = italian(st);
+  char buf[PET_NOTICE_BYTES];
+
+  uint32_t totalS = 0;
+  const int slot = tools::takeFinished(now, totalS);
+  if (slot >= 0) {
+    if (totalS >= 60) snprintf(buf, sizeof(buf), it ? "Timer di %lu min finito!" : "%lu min timer done!",
+                               (unsigned long)(totalS / 60));
+    else snprintf(buf, sizeof(buf), it ? "Timer di %lu s finito!" : "%lu s timer done!",
+                  (unsigned long)totalS);
+    gPet.notify(NoticeKind::Alarm, Wish::None, buf, slot);
+    sfx::play(sfx::Id::Alarm);
+    return;
+  }
+
+  assist::Item r;
+  if (assist::takeDueReminder(r)) {
+    gPet.notify(NoticeKind::Reminder, Wish::None, r.text, r.id);
+    sfx::play(sfx::Id::Alarm);
+    return;
+  }
+
+  cal::Event e;
+  if (cal::takeAlert(e, 10)) {
+    tm lt;
+    localtime_r(&e.start, &lt);
+    snprintf(buf, sizeof(buf), "%02d:%02d %s", lt.tm_hour, lt.tm_min, e.title);
+    gPet.notify(NoticeKind::Event, Wish::None, buf);
+    sfx::play(sfx::Id::Notify);
+  }
+}
+
 }  // namespace
+
+bool important(NoticeKind k) {
+  return k == NoticeKind::Reminder || k == NoticeKind::Alarm || k == NoticeKind::Event ||
+         k == NoticeKind::Phone;
+}
+
+void userActive(uint32_t now, bool (*post)(PetEvent, int)) {
+  const bool first = gLastActiveMs == 0;
+  const bool longGap = !first && now - gLastActiveMs > kWelcomeAfterMs;
+  gLastActiveMs = now;
+  if (!clk::valid()) return;
+  const time_t epoch = time(nullptr);
+  const PetState s = gPet.snapshot();
+  const bool bootGap = first && s.last_seen && epoch - (time_t)s.last_seen > 4 * 3600;
+  gPet.markSeen((uint32_t)epoch);
+  if ((longGap || bootGap) && !gNight) post(PetEvent::Welcome, 0);
+}
 
 void begin() { gLastReminderMs = millis(); }
 
@@ -122,23 +184,45 @@ void tick(uint32_t now, bool (*post)(PetEvent, int)) {
   gNightKnown = clk::valid();
 
   pomoTick(now, post, st);
+  progress::newDayIfNeeded();
+  serviceAlerts(now, st);
   if (gNight) return;  // no nagging at night
   if (gPomo == Pomo::Work) return;  // don't disturb a focus session
 
   const PetState s = gPet.snapshot();
   if (s.notice.kind != NoticeKind::None) return;
 
+  // ---- Daily gift when Pepita loves you (bond >= 60) --------------------------------
+  const int day = clk::dayNumber();
+  if (day >= 0 && s.bond >= 60 && (uint32_t)day != s.last_gift_day && clk::localTime(t) &&
+      t.tm_hour >= 11 && !s.sick && now - s.last_interaction_ms < 30UL * 60000UL) {
+    gPet.modify([day](PetState& ps) { ps.last_gift_day = (uint32_t)day; });
+    sfx::play(sfx::Id::Gift);
+    post(PetEvent::Gift, 0);
+    return;
+  }
+
   // ---- Affectionate reminders ----------------------------------------------------
   if (st.reminderMin && now - gLastReminderMs > st.reminderMin * 60000UL) {
     gLastReminderMs = now;
-    const Line& l = kReminders[gReminderIdx++ % (sizeof(kReminders) / sizeof(kReminders[0]))];
+    Line l = kReminders[gReminderIdx++ % (sizeof(kReminders) / sizeof(kReminders[0]))];
+    char water[PET_NOTICE_BYTES];
+    if (gReminderIdx % 4 == 1) {
+      // Water reminders know how much you drank today.
+      if (tools::water() >= tools::kWaterGoal) return;
+      snprintf(water, sizeof(water),
+               italian(st) ? "%%s: bevi un bicchiere d'acqua! (%u/%u)" : "%%s: have a glass of water! (%u/%u)",
+               tools::water(), tools::kWaterGoal);
+      l = {water, water};
+    }
     say(NoticeKind::Bell, Wish::None, st, l.it, l.en);
     return;
   }
 
   // ---- Needs -> questions ------------------------------------------------------------
   Wish need = Wish::None;
-  if (s.hunger > 75) need = Wish::Food;
+  if (s.sick) need = Wish::Vet;
+  else if (s.hunger > 75) need = Wish::Food;
   else if (s.hygiene < 25) need = Wish::Bath;
   else if (s.energy > 35 && s.age_minutes - s.last_walk_age > kWalkEveryMin) need = Wish::Walk;
   else if (s.happiness < 40 && s.energy > 25) need = Wish::Play;
@@ -182,6 +266,7 @@ PetEvent answer(Wish wish, bool yes) {
     case Wish::Play: return PetEvent::Play;
     case Wish::Food: return PetEvent::Feed;
     case Wish::Bath: return PetEvent::Bath;
+    case Wish::Vet: return PetEvent::Vet;
     case Wish::Sleep:
       gPet.modify([](PetState& s) {
         s.mood = Mood::Sleepy;

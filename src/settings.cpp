@@ -64,6 +64,11 @@ void begin() {
     s.pomoWorkMin = p.getUChar("pwork", s.pomoWorkMin);
     s.pomoBreakMin = p.getUChar("pbreak", s.pomoBreakMin);
     s.sound = p.getBool("sound", s.sound);
+    s.city = p.getString("city", s.city);
+    s.lat = p.getFloat("lat", s.lat);
+    s.lon = p.getFloat("lon", s.lon);
+    s.icsUrl = p.getString("ics", s.icsUrl);
+    s.watchFace = p.getBool("wface", s.watchFace);
     p.end();
   }
   if (s.petName.isEmpty()) s.petName = PET_DEFAULT_NAME;
@@ -83,7 +88,7 @@ Settings get() {
 void save(const Settings& s) {
   lock();
   gS = s;
-  gRev++;
+  gRev = gRev + 1;
   unlock();
   Preferences p;
   if (!p.begin(kNs, false)) return;
@@ -103,6 +108,11 @@ void save(const Settings& s) {
   p.putUChar("pwork", s.pomoWorkMin);
   p.putUChar("pbreak", s.pomoBreakMin);
   p.putBool("sound", s.sound);
+  p.putString("city", s.city);
+  p.putFloat("lat", s.lat);
+  p.putFloat("lon", s.lon);
+  p.putString("ics", s.icsUrl);
+  p.putBool("wface", s.watchFace);
   p.end();
 }
 

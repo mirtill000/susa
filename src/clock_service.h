@@ -27,4 +27,9 @@ bool inWindow(int minute, uint16_t start, uint16_t end);
 bool isNight(uint16_t nightStart, uint16_t nightEnd);
 bool isEvening(uint16_t nightStart);   // within EVENING_YAWN_MIN of bedtime
 
+time_t utcEpoch(int y, int mo, int d, int h, int mi, int s);   // calendar date in UTC
+time_t localEpoch(int y, int mo, int d, int h, int mi);         // in the device time zone
+time_t startOfToday();                                           // local midnight, 0 if unknown
+int dayNumber();                                                 // changes every local day, -1 unknown
+
 }  // namespace clk

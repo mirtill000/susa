@@ -29,7 +29,7 @@
 #define PET_BREED "Cavalier King Charles"
 // Language hint given to Claude: "it", "en" or "it+en".
 #define PET_DEFAULT_LANGUAGE "it"
-#define FW_VERSION "2.0.0"
+#define FW_VERSION "3.0.0"
 
 // ---- Time ------------------------------------------------------------------------
 // POSIX TZ string (Europe/Rome). Editable from the web portal.
@@ -52,7 +52,7 @@
 #define CLAUDE_MODEL "claude-haiku-5-5"
 #define CLAUDE_API_URL "https://api.anthropic.com/v1/messages"
 #define CLAUDE_API_VERSION "2023-06-01"
-#define CLAUDE_MAX_TOKENS 260
+#define CLAUDE_MAX_TOKENS 480
 #define CLAUDE_DISABLE_THINKING 1
 #define CLAUDE_EFFORT "low"           // "" = don't send output_config.effort
 #define CLAUDE_STRUCTURED_OUTPUT 1    // json_schema structured outputs

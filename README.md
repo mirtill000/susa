@@ -7,6 +7,12 @@ you look after her, sleeps at night, remembers what you tell her and reminds
 you to take care of yourself. When Wi-Fi or Claude are unavailable, a
 deterministic offline brain answers instead.
 
+Version 3.0 turns her into a real pet **and** a small wrist assistant: an arcade
+with 7 games, kibble coins, daily challenges, a shop with decor and clothes,
+live weather and seasons, a bond that depends on you, a vet, tricks on voice
+command, notes, shopping list, to-dos, voice reminders, quick questions,
+morning briefing, wrist tools, iCal calendar and phone notifications.
+
 ![All screens, rendered by tools/screen_preview](docs/screens.png)
 
 ## Features
@@ -24,6 +30,27 @@ deterministic offline brain answers instead.
 | **7 · Reminders + Pomodoro** | Affectionate reminders (water, stretch, eyes, breathe) every N min during the day. Needs become questions with ✓/✗ ("Passeggiata?", "Pappa?", "Bagnetto?", "Pepita vuole giocare!"). Pomodoro timer page (25/5 min) with a celebration at the end |
 | **9 · Phone setup** | First boot (or *Configura* in the menu): Wi-Fi access point with QR code + password on the screen, a captive page for Wi-Fi, keys, name, language, gender, night window, reminders |
 | **10 · OTA + diary** | `http://caviebuddy.local` (user `admin`): stats, chart of the last days, diary of every reply, memories, settings, firmware upload. `pio run -e ota -t upload` works too |
+
+### New in 3.0
+
+| | |
+|---|---|
+| **Arcade room** (B → *Sala giochi*) | 7 games, unlocked by level: *Acchiappa la pallina*, *Riflessi* (Lv.1), *Lancio rotante* (Lv.2: the aim spins around Pepita, tap when it points at the bone), *Zampe in memoria* (Simon, Lv.3), *Scava l'osso* (dig a 5×5 garden, numbers tell how far the bone is, Lv.4), *Corsa nel parco* (runner, tap to jump, Lv.6), *Ritmo a quattro zampe* (tap on the beat, Lv.8). Records in NVS, Claude comments every score |
+| **Kibble coins** | Earned in games (max 12 per round), from care actions, daily challenges and gifts. Spent in the shop and at the vet (10) |
+| **Daily challenges + streak** | 3 new challenges every day (water, meals, walks, notes, game scores…). +10 coins each, a bonus when all 3 are done, a streak counter for consecutive days |
+| **Livelier animations** | Tail wagging, blinking, head tilt, sniffing, scratching, stretching, yawning, a bounce when you tap her, 7 tricks (*seduta*, *zampa*, *rotola*, *salta*, *abbaia*, *gira*, *fai il morto*) |
+| **Environments** | The sky follows the time of day (dawn, day, sunset, evening, night) with the sun moving along an arc. Real weather from Open-Meteo for your city: clouds, rain, snow, fog, storm flashes, and she wears the raincoat when it rains. Seasons: falling leaves, spring flowers, summer butterflies and fireflies |
+| **Shop + decor** (B → *Negozio*) | Party hat, flower crown, scarf, raincoat; blue/pink cushion, rug, toy bone, kennel. Clothes are worn from the *Crescita e stile* page |
+| **Watch face** | Big clock, date, weather, next calendar event and a little Pepita. Choose it in the panel (*Schermo a riposo → Quadrante orologio*, the default): it appears when the screen dims |
+| **Bond** | A fifth bar on *Stato e bisogni*. It grows with every interaction and slowly drops if you ignore her for hours. A high bond unlocks a daily gift; Claude's tone depends on it. She welcomes you back after a long absence |
+| **Name + voice commands** | "Pepita!" makes her bark and come. Tricks, notes, lists and reminders are recognised **on the watch** before Claude is called (see below) |
+| **Health / vet** | Hunger ≥ 90, hygiene ≤ 10 or energy ≤ 5 for 2 hours → she gets sick (thermometer, low energy, sad). She asks for the vet; B → *Veterinario* cures her |
+| **Voice notes, lists, reminders** | Hold A and dictate: "prendi nota: il codice del cancello è 4521", "aggiungi latte, uova e pane alla lista della spesa", "devo chiamare Marco", "ricordami alle 18 di chiamare Marco" / "tra 20 minuti di…" / "domani alle 8 e mezza…". The *Agenda* page has 5 tabs (Note, Spesa, Da fare, Promemoria, Calendario): tap = done/read, hold = delete. Reminders ring with a ✓ / +10' notice |
+| **Quick questions** | Ask anything ("quanto dista la Luna?"): Claude answers in her bubble and a full answer page |
+| **Morning briefing** (B → *Buongiorno*, also automatic when she wakes up) | Weather, first events, open to-dos, shopping and reminders, and a line from Pepita |
+| **Wrist tools** (*Strumenti* page) | Stopwatch with laps, 3 kitchen timers, water counter (8 glasses/day, also feeds the water reminders), dice and coin |
+| **Calendar** | Any iCal URL (Google Calendar "secret address in iCal format", iCloud public calendar, Outlook ICS). Today/tomorrow events on the Agenda, in the briefing, on the watch face, plus a notice 10 min before |
+| **Phone notifications** | `POST /api/notify` from Tasker / MacroDroid (Android) or Shortcuts (iPhone): she barks and shows the message (see below) |
 
 Italian accented letters (à è é ì ò ù) are drawn correctly although the GFX
 fonts are ASCII-only (`src/ui_text.cpp` adds the accent strokes).
@@ -46,7 +73,17 @@ src/
   voice.*                 push-to-talk recording (PSRAM) + speech-to-text upload
   net_http.*              HTTPS POST on ESP-IDF esp_http_client (verified TLS)
   companion.*             day/night transitions, reminders, needs -> questions, Pomodoro
-  games.*                 mini-game logic
+  games.*                 the 7 games (logic, records, rewards)
+  ui_games.cpp            drawing of the arcade games
+  ui_screens.cpp          agenda, tools, watch face, arcade, shop, challenges,
+                          briefing, answers, sky/weather/seasons, decor
+  ui_style.h              shared colours, fonts and timings
+  progress.*              coins, daily challenges, streak, shop
+  assistant.*             notes, shopping, to-dos, reminders (/assist.json)
+  intents.*               local voice command parser (tricks, lists, times)
+  tools.*                 stopwatch, kitchen timers, water, dice
+  weather.*               Open-Meteo forecast + geocoding (no key)
+  calendar.*              iCal download and parser
   clock_service.*         RTC restore, NTP sync, day parts, night window
   diary.*                 /diary.jsonl and /stats.csv on LittleFS (rotated)
   web_portal.*            captive setup portal, web panel, web OTA, ArduinoOTA, mDNS
@@ -62,7 +99,7 @@ tools/preview_sprites.py  renders sprite_data.h to PNG
 | Task | Core | Job |
 |---|---|---|
 | `ui` (prio 2, 16 KB) | 1 | Buttons/touch, pet clock, reminders, Pomodoro, mini-games, microphone, ~30 fps rendering, sounds |
-| `ai` (prio 1, 16 KB) | 0 | Event queue, Wi-Fi, NTP, Claude and speech-to-text HTTPS, offline fallback, diary, NVS writes |
+| `ai` (prio 1, 16 KB) | 0 | Event queue, Wi-Fi, NTP, Claude and speech-to-text HTTPS, weather and calendar refresh, offline fallback, diary, notebook and NVS writes |
 | `web` (prio 1, 8 KB) | 0 | Setup access point + DNS, web panel, OTA |
 | `loop()` | 1 | USB serial console |
 
@@ -79,8 +116,14 @@ output force exactly:
 ```json
 {"reply":"...","mood":"happy|curious|sleepy|hungry|alert",
  "delta_hunger":0,"delta_happiness":0,"delta_energy":0,"delta_hygiene":0,
- "remember":"", "wish":"none|play|walk|food|bath|sleep"}
+ "remember":"", "wish":"none|play|walk|food|bath|sleep|vet",
+ "answer":"", "action":{"type":"none|note|todo|shopping|reminder","text":"","when":""}}
 ```
+
+`answer` carries the full reply to a question; `action` lets Claude file a note
+or reminder that the local parser did not catch. The user turn now also holds
+the date, bond, sickness, the current weather, the trick asked for and, for the
+briefing, today's facts.
 
 Errors (401, 429/529 with `retry-after` back-off, 5xx, timeouts, `refusal`)
 fall back to the offline brain. Change the model with `CLAUDE_MODEL` in
@@ -128,6 +171,35 @@ export CAVIEBUDDY_ADMIN_PASS='your-admin-password'
 pio run -e ota -t upload
 ```
 
+### Weather, calendar and phone notifications
+
+- **Weather:** in the panel set *Città per il meteo* (e.g. `Milano`). The watch geocodes it
+  once with Open-Meteo and refreshes the forecast every 30 min. No key needed.
+- **Calendar:** paste an iCal (`.ics`) URL in the panel's iCal field. Google
+  Calendar: settings → your calendar → *Secret address in iCal format*. Leave
+  the field blank to keep the current URL, type `-` to remove it. Refreshed
+  every 15 min; `cal` on the serial console forces it.
+- **Phone notifications:** any automation app can forward a notification with
+  an HTTP POST (admin user and password of the panel, phone on the same Wi-Fi):
+
+  ```bash
+  curl -u admin:YOUR_ADMIN_PASS -X POST http://caviebuddy.local/api/notify \
+       -d app=WhatsApp -d title=Giulia -d text="Stasera pizza alle 20?"
+  ```
+
+  JSON (`{"app":"…","title":"…","text":"…"}`) works too.
+  - *Android, MacroDroid:* trigger *Notification received* (choose the apps) →
+    action *HTTP request* POST to `http://<watch IP>/api/notify`, basic auth,
+    body `app=[notification_app_name]&title=[notification_title]&text=[notification]`.
+  - *Android, Tasker:* profile *Event → UI → Notification* → task *HTTP
+    Request* with the `%evtprm` variables.
+  - *iPhone, Shortcuts:* iOS doesn't let apps read other apps' notifications,
+    so use personal automations (e.g. *When I receive a message from…*, *When
+    an alarm stops*, arriving home) with *Get contents of URL* → POST, JSON body,
+    header `Authorization: Basic …`.
+
+  The panel's *Notifiche dal telefono* section shows the exact address.
+
 The partition table changed in 2.0 (two app slots for OTA): the first flash of
 2.0 must be done over USB. NVS (pet, settings) is kept.
 
@@ -140,15 +212,19 @@ for the StopWatch.
 
 | Input | Action |
 |---|---|
-| **A** click | next page: Home → Stato e bisogni → Memoria → Pomodoro → Crescita e stile |
+| **A** click | next page: Home → Stato e bisogni → Agenda → Strumenti → Pomodoro → Memoria → Crescita e stile |
 | **A** hold | push-to-talk: speak, release to send (max 6 s) |
-| **B** click | action menu: Pappa, Gioco, Passeggiata, Bagnetto, Coccole, Acchiappa, Riflessi, Configura |
+| **B** click | action menu: Pappa, Gioco, Passeggiata, Bagnetto, Sala giochi, Negozio, Sfide, Veterinario, Buongiorno, Configura |
 | **B** hold | mute / unmute |
 | Notifications | **B** or ✓ = yes, **A** or ✗ = no (or tap) |
 | Swipe left/right | change page |
 | Tap the dog | cuddles |
 | Pomodoro page | tap to start/stop |
-| Style page | arrows = choose accessory, tap the dog = wear it (if unlocked) |
+| Style page | arrows = choose accessory, tap the dog = wear it (if unlocked or bought) |
+| Agenda page | arrows = tab, swipe up/down = scroll, tap = done / read note, hold = delete |
+| Tools page | tap a tool; power button or the ◀ arrow = back to the grid |
+| Arcade / Shop | arrows or swipe = choose, tap the centre = play / buy / place |
+| Reminder notice | ✓ = done, +10' = snooze 10 minutes |
 | Power button click | back to Home / quit a game |
 
 The screen dims after 45 s (very dim at night); the first touch only wakes it.
@@ -161,8 +237,8 @@ pip install pillow
 tools/screen_preview/build.sh  # -> tools/screen_preview/shots/*.png, docs/screens.png
 ```
 
-It compiles the real `ui_renderer.cpp` / `pet_art.cpp` / `ui_text.cpp` against
-M5GFX's desktop backend and renders 25 scenes (`preview.cpp`). Edit the pixel
+It compiles the real `ui_renderer.cpp` / `ui_screens.cpp` / `ui_games.cpp` / `pet_art.cpp` / `ui_text.cpp` against
+M5GFX's desktop backend and renders 62 scenes (`preview.cpp`). Edit the pixel
 art in `src/sprite_data.h` and check it in seconds.
 
 ## MJPEG clips (optional)
@@ -187,6 +263,25 @@ Type `help` for all commands. Useful for testing without waiting:
 `say <text>` (talk without the microphone), `walk`, `bath`, `ask walk`,
 `stats 90 10 10 10`, `xp 500` (grow up, unlock accessories), `mood sleepy`,
 `morning`, `forget`.
+
+New in 3.0: `coins <n>`, `sick` (fall ill at the next minute), `vet`, `gift`,
+`welcome`, `trick <sit|paw|roll|jump|bark|spin|dead>`, `note <text>`,
+`todo <text>`, `shop latte, uova`, `remind <minutes> <text>`, `list`,
+`notify <text>`, `weather`, `cal`, `briefing`.
+
+### Voice commands handled on the watch
+
+| Say | Result |
+|---|---|
+| "Pepita!" | she barks and comes to you |
+| "seduta", "zampa", "rotola", "salta", "abbaia", "gira", "fai il morto" | tricks (+bond, XP) |
+| "prendi nota …", "annota …", "ricordati che …" | Note |
+| "aggiungi latte, uova e pane alla lista della spesa", "compra il caffè" | Spesa (one item each) |
+| "devo …", "aggiungi … alle cose da fare" | Da fare |
+| "ricordami alle 18 di …", "tra 20 minuti …", "domani alle 8 e mezza …" | Promemoria |
+
+Everything else goes to Claude (questions, chat). English equivalents ("take a
+note", "remind me at 6 pm to…", "add milk to the shopping list") work as well.
 
 1. **`status`** prints firmware, PSRAM, Wi-Fi, web panel URL, clock (day/night),
    masked keys, calls/errors, pet level/stage/memories, stacks and fps.
@@ -218,5 +313,12 @@ Type `help` for all commands. Useful for testing without waiting:
 - Decay once per minute, much slower at night. State saved to NVS every 5 min.
 - The diary (`/diary.jsonl`, 256 KB rotated) and stats history (`/stats.csv`,
   sampled every 15 min) live on LittleFS.
+- Limits, honestly: phone notifications use HTTP, not Bluetooth (BLE ANCS
+  would only work with iPhones and needs pairing; HTTP works with both
+  platforms). Voice is push-to-talk, not always-on: the codec is shared with
+  the speaker and an always-listening mic would drain the battery. iCal
+  recurrences are simplified (daily/weekly/monthly/yearly, no exceptions);
+  seasons assume the northern hemisphere.
+- 3.0 adds new NVS keys; a 2.x pet is migrated automatically (bond starts at 40).
 - Cost: a Claude call is about 600 input / 80 output tokens on Haiku 5.5, plus
   ~3 automatic check-ins per hour in daytime: a few cents per month.

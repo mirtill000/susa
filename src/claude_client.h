@@ -16,6 +16,9 @@ struct AskContext {
   int value = 0;                   // game score / reflex ms / pomodoro count
   bool night = false;
   bool evening = false;
+  uint8_t trick = 0;               // intents::Trick (TRICK)
+  const char* actionDone = nullptr;  // what the watch just did ("reminder 18:00: ...")
+  const char* briefing = nullptr;    // morning briefing facts (MORNING)
 };
 
 // Per-call persona; rebuilt only when the settings change.
@@ -40,6 +43,12 @@ struct ClaudeResult {
   int delta_hygiene = 0;
   char remember[PET_FACT_BYTES] = {0};
   Wish wish = Wish::None;
+  // Long answer to a question (shown in its own scrollable view), "" if none.
+  char answer[PET_ANSWER_BYTES] = {0};
+  // Assistant action requested by the owner: none|note|todo|shopping|reminder
+  char actionType[12] = {0};
+  char actionText[100] = {0};
+  char actionWhen[20] = {0};     // "YYYY-MM-DD HH:MM" (reminder)
   uint32_t latency_ms = 0;
   uint32_t input_tokens = 0;
   uint32_t output_tokens = 0;

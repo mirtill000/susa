@@ -11,30 +11,41 @@
 //    core 1  loop() : USB serial console
 //
 //  Controls
-//    BtnA click : next page (Home > Needs > Memory > Timer > Style)
-//    BtnA hold  : push-to-talk (speak, release to send)
+//    BtnA click : next page (Home > Needs > Agenda > Tools > Timer > Memory > Style)
+//    BtnA hold  : push-to-talk (speak, release to send): questions, tricks,
+//                 notes, shopping list, to-dos, reminders
 //    BtnB click : action menu (open / close)     BtnB hold : mute / unmute
-//    Notices    : BtnB = yes (✓), BtnA = no (✗), or tap the buttons
+//    BtnPWR     : back to Home / close a panel / quit a game
+//    Notices    : BtnB = yes (✓), BtnA = no (✗ / snooze), or tap the buttons
 //    Touch      : swipe left/right = pages, tap the dog = cuddles,
+//                 Agenda: arrows = list, tap = done/read, hold = delete,
+//                         swipe up/down = scroll
+//                 Tools: tap a tool, tap the title to go back
 //                 Timer page tap = start/stop Pomodoro,
 //                 Style page arrows = accessory, tap dog = wear it
-//    The first input while the screen is dimmed only wakes the display.
+//    The first input while the screen is dimmed only wakes the display
+//    (dimmed = watch face, if enabled in the web panel).
 // -----------------------------------------------------------------------------
 #include <Arduino.h>
 #include <LittleFS.h>
 #include <M5Unified.h>
 
 #include "ai_task.h"
+#include "assistant.h"
 #include "audio_sfx.h"
+#include "calendar.h"
 #include "clock_service.h"
 #include "companion.h"
 #include "config.h"
 #include "diary.h"
 #include "games.h"
 #include "pet_state.h"
+#include "progress.h"
 #include "settings.h"
+#include "tools.h"
 #include "ui_renderer.h"
 #include "voice.h"
+#include "weather.h"
 #include "web_portal.h"
 
 namespace {
@@ -58,6 +69,11 @@ struct UiCtl {
   uint32_t lastNoticeSeq = 0;
   uint32_t noticeSinceMs = 0;
   uint32_t lastLevelSeq = 0;
+  uint32_t lastAnswerSeq = 0;
+  uint32_t lastBriefingSeq = 0;
+  bool watchFaceEnabled = true;
+  uint32_t lastRenderMs = 0;
+  int lastRenderMinute = -1;
 };
 UiCtl gC;
 
@@ -69,6 +85,19 @@ void toast(const char* text, uint32_t now) {
 void wake(uint32_t now) {
   gC.lastInputMs = now;
   gC.dimmed = false;
+  gC.m.watchFace = false;
+}
+
+void openOverlay(Overlay o, uint32_t now) {
+  gC.m.overlay = o;
+  gC.m.overlaySinceMs = now;
+  gC.m.menuOpen = false;
+}
+
+bool sleepingNow(uint32_t now) {
+  if (!gC.m.night) return false;
+  toast(gC.m.italian ? "Shh... ora si dorme" : "Shh... sleeping time", now);
+  return true;
 }
 
 void applyBrightness(uint32_t now) {
@@ -105,24 +134,183 @@ void runMenuItem(int i, uint32_t now) {
     case 1: post(PetEvent::Play, now); break;
     case 2: post(PetEvent::Walk, now); break;
     case 3: post(PetEvent::Bath, now); break;
-    case 4: post(PetEvent::Pet, now); break;
-    case 5:
-      if (gC.m.night) { toast(gC.m.italian ? "Shh... ora si dorme" : "Shh... sleeping time", now); break; }
-      games::start(games::Kind::Catch, now, gUi.width(), gUi.height());
+    case 4:
+      if (sleepingNow(now)) break;
+      openOverlay(Overlay::Arcade, now);
       break;
-    case 6:
-      if (gC.m.night) { toast(gC.m.italian ? "Shh... ora si dorme" : "Shh... sleeping time", now); break; }
-      games::start(games::Kind::Reflex, now, gUi.width(), gUi.height());
+    case 5: openOverlay(Overlay::Shop, now); break;
+    case 6: openOverlay(Overlay::Challenges, now); break;
+    case 7: post(PetEvent::Vet, now); break;
+    case 8:
+      openOverlay(Overlay::Briefing, now);
+      ai::post(PetEvent::Morning);
       break;
-    case 7: portal::requestSetupMode(); break;
+    case 9: portal::requestSetupMode(); break;
     default: break;
   }
 }
 
 void answerNotice(const PetState& s, bool yes, uint32_t now) {
-  const PetEvent ev = companion::answer(s.notice.wish, yes);
   sfx::play(sfx::Id::Click);
+  if (s.notice.kind == NoticeKind::Reminder) {
+    gPet.clearNotice();
+    if (yes) {
+      assist::Item it;
+      if (assist::find(s.notice.ref, it) && !it.done) assist::toggle(s.notice.ref);
+      toast(gC.m.italian ? "Fatto!" : "Done!", now);
+    } else {
+      assist::snooze(s.notice.ref, 10);
+      toast(gC.m.italian ? "Te lo ricordo tra 10 minuti" : "I'll remind you in 10 min", now);
+    }
+    return;
+  }
+  const PetEvent ev = companion::answer(s.notice.wish, yes);
   if (ev != PetEvent::Count) post(ev, now);
+}
+
+int agendaTotal(uint8_t tab) {
+  if (tab < 4) {
+    static const assist::List kL[] = {assist::List::Notes, assist::List::Shopping, assist::List::Todo,
+                                      assist::List::Reminders};
+    return assist::count(kL[tab], false);
+  }
+  static cal::Event tmp[cal::kMaxEvents];
+  return cal::upcoming(tmp, cal::kMaxEvents, false);
+}
+
+void clampAgendaScroll() {
+  const int maxScroll = max(0, agendaTotal(gC.m.agendaTab) - kAgendaRows);
+  gC.m.agendaScroll = constrain(gC.m.agendaScroll, 0, maxScroll);
+}
+
+void handleOverlay(const m5::touch_detail_t& t, uint32_t now) {
+  if (M5.BtnPWR.wasClicked() || M5.BtnA.wasClicked() || M5.BtnB.wasClicked()) {
+    gC.m.overlay = Overlay::None;
+    sfx::play(sfx::Id::Click);
+    return;
+  }
+  if (!t.wasClicked()) return;
+  const HitResult h = gUi.hitTest(gC.m, t.x, t.y);
+  const bool it = gC.m.italian;
+  if (gC.m.overlay == Overlay::Arcade || gC.m.overlay == Overlay::Shop) {
+    const int n = gC.m.overlay == Overlay::Arcade ? games::kGameCount : progress::shopCount();
+    if (h.hit == Hit::Back) {
+      gC.m.overlay = Overlay::None;
+    } else if (h.hit == Hit::Prev || h.hit == Hit::Next) {
+      gC.m.overlaySel = (gC.m.overlaySel + (h.hit == Hit::Next ? 1 : n - 1)) % n;
+      sfx::play(sfx::Id::Click);
+    } else if (h.hit == Hit::Center && gC.m.overlay == Overlay::Arcade) {
+      const games::Kind k = (games::Kind)(gC.m.overlaySel + 1);
+      if (levelForXp(gPet.snapshot().xp) < games::unlockLevel(k)) {
+        sfx::play(sfx::Id::GameMiss);
+        toast(it ? "Ancora bloccato: cresci di livello!" : "Locked: level up first!", now);
+      } else if (!sleepingNow(now)) {
+        gC.m.overlay = Overlay::None;
+        games::start(k, now, gUi.width(), gUi.height());
+      }
+    } else if (h.hit == Hit::Center) {
+      const int r = progress::buyOrToggle(gC.m.overlaySel);
+      if (r == 1) {
+        toast(it ? "Comprato! Grazie!" : "Bought! Thank you!", now);
+        sfx::play(sfx::Id::GameWin);
+      } else if (r == 2) {
+        sfx::play(sfx::Id::Pet);
+      } else {
+        sfx::play(sfx::Id::GameMiss);
+        toast(it ? "Gioca e fai le sfide per le crocchette!" : "Play and do challenges for kibble!", now);
+      }
+    }
+    return;
+  }
+  gC.m.overlay = Overlay::None;  // other panels: tap to close
+}
+
+void handleAgenda(const m5::touch_detail_t& t, uint32_t now) {
+  const bool it = gC.m.italian;
+  if (t.wasFlicked() && abs(t.distanceY()) > 50 && abs(t.distanceY()) > abs(t.distanceX())) {
+    gC.m.agendaScroll += t.distanceY() < 0 ? 3 : -3;
+    clampAgendaScroll();
+    return;
+  }
+  const bool hold = t.wasHold();
+  if (!t.wasClicked() && !hold) return;
+  const HitResult h = gUi.hitTest(gC.m, t.x, t.y);
+  if (h.hit == Hit::Prev || h.hit == Hit::Next) {
+    if (hold) return;
+    gC.m.agendaTab = (gC.m.agendaTab + (h.hit == Hit::Next ? 1 : kAgendaTabs - 1)) % kAgendaTabs;
+    gC.m.agendaScroll = 0;
+    sfx::play(sfx::Id::Click);
+    return;
+  }
+  if (h.hit != Hit::Item || gC.m.agendaTab >= 4) return;
+  if (hold) {
+    assist::remove(h.id);
+    clampAgendaScroll();
+    sfx::play(sfx::Id::GameMiss);
+    toast(it ? "Eliminato" : "Deleted", now);
+    return;
+  }
+  if (gC.m.agendaTab == 0) {
+    assist::Item item;
+    if (assist::find(h.id, item)) {
+      strlcpy(gC.m.noteText, item.text, sizeof(gC.m.noteText));
+      openOverlay(Overlay::NoteView, now);
+    }
+    return;
+  }
+  assist::toggle(h.id);
+  sfx::play(sfx::Id::Pet);
+}
+
+void handleTools(const m5::touch_detail_t& t, uint32_t now) {
+  using tools::Tool;
+  if (!t.wasClicked()) return;
+  const HitResult h = gUi.hitTest(gC.m, t.x, t.y);
+  const bool it = gC.m.italian;
+  if (h.hit == Hit::None) return;
+  sfx::play(sfx::Id::Click);
+  if (gC.m.tool == Tool::None) {
+    if (h.hit == Hit::Item) gC.m.tool = (Tool)(h.index + 1);
+    return;
+  }
+  if (h.hit == Hit::Back) {
+    gC.m.tool = Tool::None;
+    return;
+  }
+  switch (gC.m.tool) {
+    case Tool::Stopwatch:
+      if (h.hit == Hit::BtnRight) tools::swToggle(now);
+      else if (h.hit == Hit::BtnLeft) {
+        if (tools::swRunning()) tools::swLap(now);
+        else tools::swReset();
+      }
+      break;
+    case Tool::Timers:
+      if (h.hit == Hit::Chip) {
+        if (tools::timerStart(UiRenderer::kTimerPresetsS[h.index], now) < 0) {
+          toast(it ? "Massimo 3 timer insieme" : "3 timers at most", now);
+        }
+      } else if (h.hit == Hit::Item) {
+        tools::timerCancel(h.index);
+      }
+      break;
+    case Tool::Water:
+      if (h.hit == Hit::BtnLeft) {
+        tools::waterAdd(-1);
+      } else if (h.hit == Hit::BtnRight) {
+        tools::waterAdd(+1);
+        progress::track(progress::Metric::Water);
+        sfx::play(sfx::Id::Feed);
+        if (tools::water() == tools::kWaterGoal) toast(it ? "Obiettivo acqua raggiunto!" : "Water goal reached!", now);
+      }
+      break;
+    case Tool::Dice:
+      if (h.hit == Hit::Toggle) tools::roll(now, !tools::coinMode());
+      else tools::roll(now, tools::coinMode());
+      sfx::play(sfx::Id::Play);
+      break;
+    default: break;
+  }
 }
 
 void changePage(int dir) {
@@ -182,6 +370,7 @@ void handleInput(const PetState& s, uint32_t now) {
   if (any || t.isPressed()) {
     const bool wasDimmed = gC.dimmed;
     wake(now);
+    if (any) companion::userActive(now, ai::postSimple);
     if (wasDimmed && any && !games::active()) return;  // first touch only wakes the screen
   }
   if (gC.m.setupMode || gC.m.ota >= 0) return;
@@ -208,7 +397,7 @@ void handleInput(const PetState& s, uint32_t now) {
     if (M5.BtnPWR.wasClicked()) games::quit();
     if (games::update(now, in)) {
       const games::View& v = games::view();
-      ai::post(PetEvent::Game, v.score, v.kind == games::Kind::Catch ? "catch" : "reflex");
+      ai::post(PetEvent::Game, v.score, games::tag(v.kind));
     }
     return;
   }
@@ -224,6 +413,15 @@ void handleInput(const PetState& s, uint32_t now) {
   }
 
   // ---- Notice on top ----
+  if (notice && s.notice.kind == NoticeKind::Reminder) {
+    if (M5.BtnB.wasClicked()) { answerNotice(s, true, now); return; }
+    if (M5.BtnA.wasClicked()) { answerNotice(s, false, now); return; }
+    if (t.wasClicked()) {
+      const int b = gUi.noticeButtonAt(t.x, t.y);
+      if (b >= 0) answerNotice(s, b == 1, now);
+    }
+    return;
+  }
   if (notice) {
     if (M5.BtnB.wasClicked()) { if (ask) answerNotice(s, true, now); else gPet.clearNotice(); return; }
     if (M5.BtnA.wasClicked()) { if (ask) answerNotice(s, false, now); else gPet.clearNotice(); return; }
@@ -238,9 +436,16 @@ void handleInput(const PetState& s, uint32_t now) {
     return;
   }
 
+  // ---- Panels (arcade, shop, challenges, briefing, answer, note) ----
+  if (gC.m.overlay != Overlay::None) {
+    handleOverlay(t, now);
+    return;
+  }
+
   if (M5.BtnPWR.wasClicked()) {
     gC.m.menuOpen = false;
-    gC.m.page = Page::Home;
+    if (gC.m.page == Page::Tools && gC.m.tool != tools::Tool::None) gC.m.tool = tools::Tool::None;
+    else gC.m.page = Page::Home;
     return;
   }
   if (M5.BtnB.wasClicked()) {
@@ -268,12 +473,24 @@ void handleInput(const PetState& s, uint32_t now) {
     changePage(t.distanceX() < 0 ? +1 : -1);
     return;
   }
+  if (gC.m.page == Page::Agenda) {
+    handleAgenda(t, now);
+    return;
+  }
+  if (gC.m.page == Page::Tools) {
+    handleTools(t, now);
+    return;
+  }
   if (!t.wasClicked()) return;
 
   switch (gC.m.page) {
     case Page::Home:
-      if (gUi.dogAt(t.x, t.y, s)) post(PetEvent::Pet, now);
-      else if (t.y < 110) post(PetEvent::ButtonPress, now);
+      if (gUi.dogAt(t.x, t.y, s)) {
+        gC.m.bounceMs = now;
+        post(PetEvent::Pet, now);
+      } else if (t.y < 110) {
+        post(PetEvent::ButtonPress, now);
+      }
       break;
     case Page::Timer:
       if (gUi.timerCenterAt(t.x, t.y)) {
@@ -287,7 +504,9 @@ void handleInput(const PetState& s, uint32_t now) {
         gC.m.styleSel = (gC.m.styleSel + kAccessoryCount + dir) % kAccessoryCount;
         sfx::play(sfx::Id::Click);
       } else if (gUi.dogAt(t.x, 265, s) && abs(t.y - 265) < 90) {
-        if (levelForXp(s.xp) >= accessoryUnlockLevel(gC.m.styleSel)) {
+        const bool shopItem = gC.m.styleSel >= kFirstShopAccessory;
+        if (shopItem ? progress::ownsAccessory(gC.m.styleSel)
+                     : levelForXp(s.xp) >= accessoryUnlockLevel(gC.m.styleSel)) {
           gC.m.accessory = gC.m.styleSel;
           settings::setAccessory(gC.m.accessory);
           sfx::play(sfx::Id::Pet);
@@ -327,6 +546,7 @@ void refreshModel(const PetState& s, uint32_t now) {
     strlcpy(gC.m.petName, st.petName.c_str(), sizeof(gC.m.petName));
     gC.m.italian = st.language != "en";
     gC.m.accessory = st.accessory;
+    gC.watchFaceEnabled = st.watchFace;
   }
   gC.m.night = companion::night();
   tm t;
@@ -334,7 +554,12 @@ void refreshModel(const PetState& s, uint32_t now) {
   if (gC.m.timeValid) {
     gC.m.hour = t.tm_hour;
     gC.m.minute = t.tm_min;
+    gC.m.month = t.tm_mon + 1;
+    gC.m.day = t.tm_mday;
+    gC.m.wday = t.tm_wday;
   }
+  gC.m.watchFace = gC.dimmed && gC.watchFaceEnabled && !games::active() && !gC.m.setupMode;
+  if (gC.m.page != Page::Tools && gC.m.tool != tools::Tool::None && gC.dimmed) gC.m.tool = tools::Tool::None;
   if (gC.lastBatteryMs == 0 || now - gC.lastBatteryMs > 10000) {
     gC.lastBatteryMs = now;
     gC.m.battery = M5.Power.getBatteryLevel();
@@ -359,10 +584,37 @@ void refreshModel(const PetState& s, uint32_t now) {
     gC.noticeSinceMs = now;
     if (s.notice.kind != NoticeKind::None) wake(now);
   }
-  // Unanswered notices go away by themselves (questions count as "no").
+  // Unanswered notices go away by themselves (questions count as "no",
+  // reminders are snoozed).
   if (s.notice.kind != NoticeKind::None) {
-    const uint32_t ttl = s.notice.kind == NoticeKind::Ask ? 10 * 60000UL : 3 * 60000UL;
-    if (now - gC.noticeSinceMs > ttl) gPet.clearNotice();
+    const bool longLived = s.notice.kind == NoticeKind::Ask || s.notice.kind == NoticeKind::Reminder;
+    const uint32_t ttl = longLived ? 10 * 60000UL : 3 * 60000UL;
+    if (now - gC.noticeSinceMs > ttl) {
+      if (s.notice.kind == NoticeKind::Reminder) assist::snooze(s.notice.ref, 10);
+      gPet.clearNotice();
+    }
+  }
+  // A long answer to a question, or the morning briefing: open its panel.
+  if (s.answer_seq != gC.lastAnswerSeq) {
+    if (gC.lastAnswerSeq != 0 || s.answer_seq > 0) {
+      if (s.answer[0] && !games::active()) {
+        openOverlay(Overlay::Answer, now);
+        wake(now);
+      }
+    }
+    gC.lastAnswerSeq = s.answer_seq;
+  }
+  if (s.briefing_seq != gC.lastBriefingSeq) {
+    if (s.briefing_seq > gC.lastBriefingSeq && !games::active() && gC.m.overlay == Overlay::None) {
+      openOverlay(Overlay::Briefing, now);
+      wake(now);
+    }
+    gC.lastBriefingSeq = s.briefing_seq;
+  }
+  // Panels close by themselves after a while.
+  if (gC.m.overlay != Overlay::None) {
+    const uint32_t ttl = gC.m.overlay == Overlay::Answer || gC.m.overlay == Overlay::Briefing ? 120000UL : 60000UL;
+    if (now - gC.lastInputMs > ttl && now - gC.m.overlaySinceMs > ttl) gC.m.overlay = Overlay::None;
   }
   if (s.levelup_seq != gC.lastLevelSeq) {
     if (gC.lastLevelSeq != 0 || s.levelup_seq > 1) {
@@ -406,7 +658,13 @@ void uiTaskMain(void*) {
     }
 
     s = gPet.snapshot();
-    gUi.render(s, gC.m, now);
+    // Watch face: redraw once a second only (saves power while dimmed).
+    const bool slow = gC.m.watchFace && s.notice.kind == NoticeKind::None;
+    if (!slow || now - gC.lastRenderMs >= 1000 || gC.m.minute != gC.lastRenderMinute) {
+      gUi.render(s, gC.m, now);
+      gC.lastRenderMs = now;
+      gC.lastRenderMinute = gC.m.minute;
+    }
     sfx::update(millis());
 
     if (++frames == 300) {
@@ -437,6 +695,14 @@ void printHelp() {
       "  mood <idle|happy|curious|hungry|sleepy|alert>  force a mood\n"
       "  stats <hunger> <happiness> <energy> <hygiene>  set stats\n"
       "  xp <n>                  add experience (test growth / accessories)\n"
+      "  coins <n>               add golden kibble (shop test)\n"
+      "  sick | vet | gift | welcome   health / bond scenes\n"
+      "  trick <sit|paw|roll|jump|bark|spin|dead>\n"
+      "  note <text> | todo <text> | shop <items, comma separated>\n"
+      "  remind <minutes> <text> reminder test     list   notebook dump\n"
+      "  notify <text>           phone-notification test\n"
+      "  weather | cal           refresh weather / calendar now\n"
+      "  briefing                morning briefing\n"
       "  forget                  erase what the pet remembers about you\n"
       "  screen                  4 s colour-bar test pattern\n"
       "  render <direct|sprite>  rendering mode\n"
@@ -532,6 +798,51 @@ void handleCommand(String line) {
     });
   } else if (cmd == "xp") {
     gPet.addXp((uint32_t)max(0L, arg.toInt()));
+  } else if (cmd == "coins") {
+    progress::addCoins((int)arg.toInt());
+  } else if (cmd == "sick") {
+    gPet.modify([](PetState& s) { s.sick_minutes = 200; s.sick = false; s.hunger = 95; });
+    Serial.println(F("sickness will start at the next pet minute"));
+  } else if (cmd == "vet") { post(PetEvent::Vet, now); }
+  else if (cmd == "gift") { post(PetEvent::Gift, now); }
+  else if (cmd == "welcome") { post(PetEvent::Welcome, now); }
+  else if (cmd == "trick") {
+    static const char* const names[] = {"", "sit", "paw", "roll", "jump", "bark", "spin", "dead"};
+    int t = 0;
+    for (int i = 1; i < 8; ++i) if (arg == names[i]) t = i;
+    if (!t) { Serial.println(F("usage: trick <sit|paw|roll|jump|bark|spin|dead>")); return; }
+    ai::post(PetEvent::Trick, t);
+  } else if (cmd == "note" || cmd == "todo") {
+    const int id = assist::add(cmd == "note" ? assist::List::Notes : assist::List::Todo, arg.c_str());
+    Serial.printf("added #%d\n", id);
+  } else if (cmd == "shop") {
+    int start = 0;
+    while (start < (int)arg.length()) {
+      int c = arg.indexOf(',', start);
+      if (c < 0) c = arg.length();
+      String item = arg.substring(start, c);
+      item.trim();
+      if (item.length()) assist::add(assist::List::Shopping, item.c_str());
+      start = c + 1;
+    }
+  } else if (cmd == "remind") {
+    const int sp2 = arg.indexOf(' ');
+    if (sp2 < 0 || !clk::valid()) { Serial.println(F("usage: remind <minutes> <text> (needs the clock)")); return; }
+    const int id = assist::add(assist::List::Reminders, arg.substring(sp2 + 1).c_str(),
+                               time(nullptr) + arg.substring(0, sp2).toInt() * 60);
+    Serial.printf("reminder #%d\n", id);
+  } else if (cmd == "list") {
+    Serial.println(assist::exportText());
+  } else if (cmd == "notify") {
+    gPet.notify(NoticeKind::Phone, Wish::None, arg.length() ? arg.c_str() : "Test");
+    sfx::play(sfx::Id::Bark);
+  } else if (cmd == "weather") {
+    weather::requestRefresh();
+  } else if (cmd == "cal") {
+    cal::requestRefresh();
+    Serial.println(cal::status());
+  } else if (cmd == "briefing") {
+    post(PetEvent::Morning, now);
   } else if (cmd == "forget") {
     gPet.forgetFacts();
     Serial.println(F("memories erased"));
@@ -619,6 +930,11 @@ void setup() {
   sfx::setMuted(!st.sound);
   voice::begin();
   companion::begin();
+  progress::begin();
+  assist::begin();
+  tools::begin();
+  weather::begin();
+  cal::begin();
   gUi.begin();
 
   // First boot without Wi-Fi: open the phone setup portal straight away.

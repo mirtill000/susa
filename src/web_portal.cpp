@@ -11,10 +11,17 @@
 #include <WebServer.h>
 #include <WiFi.h>
 
+#include "assistant.h"
+#include "audio_sfx.h"
+#include "calendar.h"
+#include "clock_service.h"
 #include "config.h"
 #include "diary.h"
+#include "intents.h"
 #include "pet_state.h"
+#include "progress.h"
 #include "settings.h"
+#include "weather.h"
 
 namespace portal {
 namespace {
@@ -78,6 +85,11 @@ const char kCommonFields[] PROGMEM = R"HTML(<div class="card">
 <label>Fuso orario (POSIX TZ)</label><input name="tz" value="%TZ%">
 <div class="row"><div><label>Promemoria ogni (min, 0=off)</label><input name="remind" type="number" min="0" max="600" value="%REMIND%"></div>
 <div><label>Pomodoro lavoro / pausa (min)</label><div class="row"><input name="pwork" type="number" min="5" max="90" value="%PWORK%"><input name="pbreak" type="number" min="1" max="30" value="%PBREAK%"></div></div></div>
+</div><div class="card">
+<label>Città per il meteo (es. Milano)</label><input name="city" value="%CITY%" maxlength="40">
+<label>Link iCal privato del calendario (Google: Impostazioni &gt; il tuo calendario &gt; "Indirizzo segreto in formato iCal")</label>
+<input name="ics" type="password" placeholder="%ICSMASK%"><small>Lascia vuoto per non cambiarlo, scrivi <b>-</b> per toglierlo.</small>
+<label>Schermo a riposo</label><select name="wface"><option value="1" %WF1%>Quadrante orologio</option><option value="0" %WF0%>Solo luminosità ridotta</option></select>
 </div>)HTML";
 
 const char kPanelBody[] PROGMEM = R"HTML(
@@ -86,6 +98,14 @@ const char kPanelBody[] PROGMEM = R"HTML(
 <h2>Andamento (ultimi giorni)</h2><svg id="chart" viewBox="0 0 600 180" preserveAspectRatio="none"></svg>
 <small>■ <span style="color:#ff5c9a">felicità</span> ■ <span style="color:#ffd23c">fame</span>
 ■ <span style="color:#45d26b">energia</span> ■ <span style="color:#4aa8ff">igiene</span></small>
+<h2>Agenda</h2><div class="card" id="lists">…</div>
+<div class="card"><form id="addf"><div class="row"><select id="al"><option value="0">📝 Nota</option><option value="1">🛒 Spesa</option>
+<option value="2">✅ Da fare</option><option value="3">⏰ Promemoria</option></select><input id="aw" type="datetime-local"></div>
+<input id="at" placeholder="Testo" maxlength="90"><button>Aggiungi</button> <a href="/api/lists/export" style="color:#c9b6ff">Esporta testo</a></form></div>
+<h2>Notifiche dal telefono</h2><div class="card"><small>Invia una richiesta <b>POST</b> a <b>http://%HOST%/api/notify</b>
+(utente <b>admin</b> + la tua password) con i campi <b>app</b>, <b>title</b>, <b>text</b> (form o JSON).
+Android: Tasker o MacroDroid (evento "Notifica ricevuta" → "Richiesta HTTP"). iPhone: Comandi Rapidi
+(Automazione → "Ottieni contenuto dell'URL"). Dettagli nel README.</small></div>
 <h2>Ricorda di te</h2><div class="card" id="facts"></div>
 <form method="post" action="/forget" onsubmit="return confirm('Cancellare i ricordi?')"><button>Dimentica tutto</button></form>
 <h2>Diario</h2><div class="card" id="diary">…</div>
@@ -96,15 +116,25 @@ const char kPanelBody[] PROGMEM = R"HTML(
 <input type="file" name="fw" accept=".bin"><button>Carica firmware.bin</button></form>
 <small>Versione attuale: %FW%</small></div>
 <script>
-const EV={FEED:'🍖 pappa',PLAY:'🎾 gioco',PET:'💕 coccole',CHECK_IN:'💭 pensiero',BUTTON_PRESS:'👉',WALK:'🌳 passeggiata',BATH:'🛁 bagnetto',VOICE:'🎤 chiacchierata',GAME:'🏆 mini-gioco',POMODORO:'🍅 pomodoro',MORNING:'☀️ buongiorno'};
+const EV={FEED:'🍖 pappa',PLAY:'🎾 gioco',PET:'💕 coccole',CHECK_IN:'💭 pensiero',BUTTON_PRESS:'👉',WALK:'🌳 passeggiata',BATH:'🛁 bagnetto',VOICE:'🎤 chiacchierata',GAME:'🏆 mini-gioco',POMODORO:'🍅 pomodoro',MORNING:'☀️ buongiorno',TRICK:'🐾 trucco',VET:'🩺 veterinario',WELCOME:'🏠 bentornato',GIFT:'🎁 regalo'};
 const bar=(n,v,c)=>`${n} ${v}%<div class="bar"><i style="width:${v}%;background:${c}"></i></div>`;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 fetch('/api/state').then(r=>r.json()).then(s=>{
 document.getElementById('title').textContent=`🐶 ${s.name} · Lv.${s.level} ${s.stage}`;
 document.getElementById('reply').innerHTML=`“${esc(s.reply)}”<br><small>${s.xp} XP · prossimo livello a ${s.next_xp} · età ${Math.floor(s.age_min/1440)} giorni</small>`;
 document.getElementById('stats').innerHTML=bar('Felicità',s.happiness,'#ff5c9a')+bar('Sazietà',100-s.hunger,'#ffd23c')+bar('Energia',s.energy,'#45d26b')+bar('Igiene',s.hygiene,'#4aa8ff')+
-`<small>Record: ${s.best_catch} palline · riflessi ${s.best_reflex_ms||'-'} ms</small>`;
+bar('Legame',s.bond,'#9b6bff')+
+`<small>🪙 ${s.coins} crocchette · serie ${s.streak} giorni · trucchi ${s.tricks}${s.sick?' · <b style="color:#f46">malata</b>':''}<br>${s.weather?('Meteo: '+esc(s.weather)+' · '):''}Calendario: ${esc(s.calendar)}<br>
+Record: ${s.best_catch} palline · riflessi ${s.best_reflex_ms||'-'} ms</small>`;
 document.getElementById('facts').innerHTML=s.facts.length?s.facts.map(f=>'♡ '+esc(f)).join('<br>'):'<small>Ancora nulla: parlale di te!</small>';});
+const LN=['📝 Note','🛒 Spesa','✅ Da fare','⏰ Promemoria'];
+function post(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(b)}).then(loadLists)}
+function loadLists(){fetch('/api/lists').then(r=>r.json()).then(d=>{let h='';for(let l=0;l<4;l++){const it=d.items.filter(i=>i.l==l);
+h+=`<b>${LN[l]}</b> (${it.filter(i=>!i.d).length})<br>`+it.map(i=>`<div class="d"><label style="display:inline"><input type="checkbox" style="width:auto" ${i.d?'checked':''} onchange="post('/api/lists/toggle',{id:${i.id}})"> ${i.at?'<small>'+new Date(i.at*1000).toLocaleString('it-IT',{dateStyle:'short',timeStyle:'short'})+'</small> ':''}${esc(i.t).replace(/\n/g,', ')}</label> <a href="#" style="color:#f68" onclick="post('/api/lists/delete',{id:${i.id}});return false">✕</a></div>`).join('')+'<br>'}
+document.getElementById('lists').innerHTML=h})}
+loadLists();
+document.getElementById('addf').onsubmit=e=>{e.preventDefault();const t=document.getElementById('at').value.trim();if(!t)return;
+post('/api/lists/add',{list:document.getElementById('al').value,text:t,at:document.getElementById('aw').value});document.getElementById('at').value=''};
 fetch('/api/diary').then(r=>r.json()).then(l=>{document.getElementById('diary').innerHTML=l.length?l.map(e=>
 `<div class="d"><small>${new Date(e.t*1000).toLocaleString('it-IT')} · ${EV[e.ev]||e.ev}${e.ai?'':' · offline'}</small><br>${e.said?'<i>Tu: '+esc(e.said)+'</i><br>':''}<b>${esc(e.reply)}</b></div>`).join(''):'<small>Vuoto</small>'});
 fetch('/api/stats').then(r=>r.text()).then(t=>{const rows=t.trim().split('\n').filter(x=>x).map(l=>l.split(',').map(Number)).slice(-288);
@@ -161,6 +191,11 @@ String fill(String page, const Settings& s) {
   page.replace("%PWORK%", String(s.pomoWorkMin));
   page.replace("%PBREAK%", String(s.pomoBreakMin));
   page.replace("%FW%", FW_VERSION);
+  page.replace("%CITY%", htmlEsc(s.city));
+  page.replace("%ICSMASK%", s.icsUrl.length() ? "(impostato)" : "https://calendar.google.com/...basic.ics");
+  page.replace("%WF1%", s.watchFace ? "selected" : "");
+  page.replace("%WF0%", s.watchFace ? "" : "selected");
+  page.replace("%HOST%", WEB_HOSTNAME ".local");
   return page;
 }
 
@@ -209,7 +244,24 @@ void handleSave() {
   if (gServer->hasArg("remind")) s.reminderMin = constrain(arg("remind").toInt(), 0, 600);
   if (gServer->hasArg("pwork")) s.pomoWorkMin = constrain(arg("pwork").toInt(), 5, 90);
   if (gServer->hasArg("pbreak")) s.pomoBreakMin = constrain(arg("pbreak").toInt(), 1, 30);
+  bool weatherChanged = false, calChanged = false;
+  if (gServer->hasArg("city") && arg("city") != s.city) {
+    s.city = arg("city").substring(0, 40);
+    s.lat = 0;  // geocode the new city
+    s.lon = 0;
+    weatherChanged = true;
+  }
+  if (arg("ics") == "-") {
+    s.icsUrl = "";
+    calChanged = true;
+  } else if (arg("ics").length() > 10) {
+    s.icsUrl = arg("ics");
+    calChanged = true;
+  }
+  if (gServer->hasArg("wface")) s.watchFace = arg("wface") == "1";
   settings::save(s);
+  if (weatherChanged) weather::requestRefresh();
+  if (calChanged) cal::requestRefresh();
   Serial.println(F("[web] settings saved"));
 
   String page = FPSTR(kHead);
@@ -244,11 +296,79 @@ void handleState() {
   doc["age_min"] = p.age_minutes;
   doc["best_catch"] = p.best_catch;
   doc["best_reflex_ms"] = p.best_reflex_ms;
+  doc["bond"] = p.bond;
+  doc["sick"] = p.sick;
+  doc["tricks"] = p.tricks_done;
+  const progress::State pg = progress::get();
+  doc["coins"] = pg.coins;
+  doc["streak"] = pg.streak;
+  const weather::Now w = weather::get();
+  if (w.valid) {
+    char buf[64];
+    snprintf(buf, sizeof(buf), "%s, %s %.0f°C", w.city, weather::skyName(w.sky, true), w.temp);
+    doc["weather"] = buf;
+  }
+  doc["calendar"] = cal::status();
   JsonArray f = doc["facts"].to<JsonArray>();
   for (uint8_t i = 0; i < p.fact_count; ++i) f.add(p.facts[i]);
   String out;
   serializeJson(doc, out);
   gServer->send(200, "application/json", out);
+}
+
+// ---- Phone notifications: POST /api/notify (app, title, text) ---------------------------
+void handleNotify() {
+  if (!authorized()) return;
+  String app = gServer->arg("app"), title = gServer->arg("title"), text = gServer->arg("text");
+  const String body = gServer->arg("plain");
+  if (app.isEmpty() && title.isEmpty() && text.isEmpty() && body.startsWith("{")) {
+    JsonDocument d;
+    if (!deserializeJson(d, body)) {
+      app = d["app"] | "";
+      title = d["title"] | "";
+      text = d["text"] | "";
+    }
+  }
+  app.trim();
+  title.trim();
+  text.trim();
+  if (title.isEmpty() && text.isEmpty()) {
+    gServer->send(400, "application/json", "{\"ok\":false,\"error\":\"title or text required\"}");
+    return;
+  }
+  String msg;
+  if (app.length()) msg = app + ": ";
+  msg += title;
+  if (title.length() && text.length()) msg += " - ";
+  msg += text;
+  gPet.notify(NoticeKind::Phone, Wish::None, msg.c_str());
+  sfx::play(sfx::Id::Bark);
+  Serial.printf("[web] phone notification (%u chars)\n", msg.length());
+  gServer->send(200, "application/json", "{\"ok\":true}");
+}
+
+// ---- Notebook: lists for the panel ----------------------------------------------------
+void listsAdd() {
+  if (!authorized()) return;
+  const int l = constrain((int)gServer->arg("list").toInt(), 0, 3);
+  String text = gServer->arg("text");
+  text.trim();
+  time_t at = 0;
+  String when = gServer->arg("at");  // "YYYY-MM-DDTHH:MM" from <input type=datetime-local>
+  when.replace("T", " ");
+  if (when.length() >= 16) at = intents::parseWhen(when.c_str());
+  if ((assist::List)l == assist::List::Reminders && !at) {
+    gServer->send(400, "text/plain", "reminder needs a date and time");
+    return;
+  }
+  const int id = assist::add((assist::List)l, text.c_str(), at);
+  gServer->send(id >= 0 ? 200 : 400, "application/json", String("{\"id\":") + id + "}");
+}
+
+void listsOp(bool (*op)(uint16_t)) {
+  if (!authorized()) return;
+  const bool ok = op((uint16_t)gServer->arg("id").toInt());
+  gServer->send(ok ? 200 : 404, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
 }
 
 void handleScan() {
@@ -337,6 +457,21 @@ void startServer() {
     gServer->send(303, "text/plain", "");
   });
   gServer->on("/scan", HTTP_GET, handleScan);
+  gServer->on("/api/notify", HTTP_POST, handleNotify);
+  gServer->on("/api/lists", HTTP_GET, [] {
+    if (authorized()) gServer->send(200, "application/json", assist::toJson());
+  });
+  gServer->on("/api/lists/export", HTTP_GET, [] {
+    if (authorized()) gServer->send(200, "text/plain; charset=utf-8", assist::exportText());
+  });
+  gServer->on("/api/lists/add", HTTP_POST, listsAdd);
+  gServer->on("/api/lists/toggle", HTTP_POST, [] { listsOp(assist::toggle); });
+  gServer->on("/api/lists/delete", HTTP_POST, [] { listsOp(assist::remove); });
+  gServer->on("/api/lists/clear", HTTP_POST, [] {
+    if (!authorized()) return;
+    assist::clearDone((assist::List)constrain((int)gServer->arg("list").toInt(), 0, 3));
+    gServer->send(200, "application/json", "{\"ok\":true}");
+  });
   gServer->on("/update", HTTP_POST, handleUpdateDone, handleUpload);
   gServer->onNotFound(handleNotFound);
   const char* hdrs[] = {"Authorization"};

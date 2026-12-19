@@ -30,4 +30,11 @@ uint8_t pomoDoneToday();
 // The user answered a yes/no notice; returns the event to send (or Count).
 PetEvent answer(Wish wish, bool yes);
 
+// Any touch / button: welcome-back after hours away, keeps "last seen".
+void userActive(uint32_t nowMs, bool (*post)(PetEvent, int));
+
+// True for notices that must not be overwritten by chatter (reminders, timers,
+// calendar, phone).
+bool important(NoticeKind k);
+
 }  // namespace companion

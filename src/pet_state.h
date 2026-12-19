@@ -14,20 +14,23 @@ static constexpr size_t PET_REPLY_MAX = 90;      // characters (accented = 1)
 static constexpr size_t PET_REPLY_BYTES = 140;   // UTF-8 buffer
 static constexpr size_t PET_SAID_BYTES = 100;    // last transcribed sentence
 static constexpr size_t PET_FACT_BYTES = FACT_MAX_CHARS * 2 + 1;
-static constexpr size_t PET_NOTICE_BYTES = 64;
+static constexpr size_t PET_NOTICE_BYTES = 112;
+static constexpr size_t PET_ANSWER_BYTES = 300;   // answer to a question
 
 enum class Mood : uint8_t { Idle = 0, Happy, Curious, Hungry, Sleepy, Alert, Count };
 
 // Short animated scenes that override the mood for ACTIVITY_SCENE_MS.
-enum class Activity : uint8_t { None = 0, Eat, Play, Walk, Bath, Talk, Count };
+// Trick scenes use PetState::trick (intents::Trick value).
+enum class Activity : uint8_t { None = 0, Eat, Play, Walk, Bath, Talk, Trick, Vet, Welcome, Gift, Count };
 
 // Interaction events consumed by the AI task.
 enum class PetEvent : uint8_t {
-  Feed = 0, Play, Pet, CheckIn, ButtonPress, Walk, Bath, Voice, Game, Pomodoro, Morning, Count
+  Feed = 0, Play, Pet, CheckIn, ButtonPress, Walk, Bath, Voice, Game, Pomodoro, Morning, Trick,
+  Vet, Welcome, Gift, Count
 };
 
 // What the pet would like to do next (from Claude or the local rules).
-enum class Wish : uint8_t { None = 0, Play, Walk, Food, Bath, Sleep, Count };
+enum class Wish : uint8_t { None = 0, Play, Walk, Food, Bath, Sleep, Vet, Count };
 
 enum class Stage : uint8_t { Puppy = 0, Young, Adult, Champion };
 
@@ -36,6 +39,10 @@ enum class NoticeKind : uint8_t {
   Info,   // text only (tap to dismiss)
   Bell,   // reminder with bell icon
   Ask,    // yes / no question tied to a Wish
+  Reminder,  // assistant reminder: done / snooze 10 min (ref = item id)
+  Alarm,     // kitchen timer finished
+  Event,     // calendar event soon
+  Phone,     // phone notification (webhook)
 };
 
 // Why the offline brain answered instead of Claude.
@@ -49,6 +56,7 @@ struct Notice {
   NoticeKind kind = NoticeKind::None;
   Wish wish = Wish::None;
   char text[PET_NOTICE_BYTES] = {0};
+  uint16_t ref = 0;   // reminder id / timer slot
   uint32_t seq = 0;   // increments on every new notice
 };
 
@@ -73,6 +81,13 @@ struct PetState {
   char facts[MAX_FACTS][PET_FACT_BYTES] = {};  // newest first
   uint8_t fact_count = 0;
 
+  uint8_t bond = 40;              // 0..100: how attached Pepita is to you
+  uint32_t last_seen = 0;         // epoch of the last interaction (0 = unknown)
+  bool sick = false;
+  uint16_t sick_minutes = 0;      // pet-minutes spent in bad shape
+  uint32_t last_gift_day = 0;     // clk::dayNumber() of the last gift
+  uint16_t tricks_done = 0;
+
   // Runtime-only (not persisted)
   bool asleep = false;
   bool thinking = false;          // Claude / STT request in flight
@@ -83,6 +98,10 @@ struct PetState {
   uint32_t reply_seq = 0;         // increments on every new reply
   uint32_t levelup_seq = 0;       // increments on every level-up
   uint32_t last_interaction_ms = 0;
+  uint8_t trick = 0;              // intents::Trick of the current Trick scene
+  char answer[PET_ANSWER_BYTES] = {0};  // long answer to a question (Claude)
+  uint32_t answer_seq = 0;
+  uint32_t briefing_seq = 0;      // morning briefing ready (UI opens the card)
 };
 
 // ---- Growth -------------------------------------------------------------------------
@@ -91,8 +110,10 @@ uint32_t xpForLevel(uint8_t level);         // XP needed to reach `level`
 Stage stageForLevel(uint8_t level);
 const char* stageName(Stage s, bool italian = true);
 // Accessories unlock with the level: 0 none, 1 red collar, 2 blue bow tie,
-// 3 green bandana, 4 beanie + sunglasses.
-constexpr uint8_t kAccessoryCount = 5;
+// 3 green bandana, 4 beanie + sunglasses. 5..8 come from the shop: party hat,
+// flower crown, red scarf, yellow raincoat.
+constexpr uint8_t kAccessoryCount = 9;
+constexpr uint8_t kFirstShopAccessory = 5;
 uint8_t accessoryUnlockLevel(uint8_t accessory);
 const char* accessoryName(uint8_t accessory);
 uint8_t wellbeing(const PetState& s);       // 0..100, drives the 5 hearts
@@ -134,7 +155,12 @@ class PetStore {
   void remember(const char* fact);
   void forgetFacts();
 
-  void notify(NoticeKind kind, Wish wish, const char* text);
+  void notify(NoticeKind kind, Wish wish, const char* text, uint16_t ref = 0);
+  void setAnswer(const char* text);
+  // Care actions strengthen the bond; long absences weaken it.
+  void addBond(int delta);
+  void markSeen(uint32_t epoch);
+  void cure();
   void clearNotice();
   void setWish(Wish w);
 

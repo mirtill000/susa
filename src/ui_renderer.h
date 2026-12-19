@@ -3,24 +3,58 @@
 //  in the mockups: home (status bar, pixel-art dog, name + level, 5 hearts),
 //  activity scenes, conversation, pages (needs, memory, timer, growth/style),
 //  radial menu, notifications, voice, mini-games, setup QR, OTA progress.
+//  v3: sky by time of day, seasons and real weather, watch face, agenda
+//  (notes, shopping, to-dos, reminders, calendar), wrist tools, arcade room,
+//  shop, daily challenges, morning briefing and answers to questions.
+//  The extra screens live in ui_screens.cpp and ui_games.cpp.
 //  Owned and called exclusively by the UI task (core 1).
 // -----------------------------------------------------------------------------
 #pragma once
 
 #include <M5Unified.h>
 
+#include "assistant.h"
+#include "calendar.h"
 #include "companion.h"
 #include "mjpeg_player.h"
 #include "pet_state.h"
+#include "tools.h"
+#include "weather.h"
 
-enum class Page : uint8_t { Home = 0, Needs, Memory, Timer, Style, Count };
+enum class Page : uint8_t { Home = 0, Needs, Agenda, Tools, Timer, Memory, Style, Count };
 
-constexpr int kMenuItems = 8;
+// Full-screen panels opened from the menu (or by events) on top of the pages.
+enum class Overlay : uint8_t { None = 0, Arcade, Shop, Challenges, Briefing, Answer, NoteView };
+
+constexpr int kMenuItems = 10;
+constexpr int kAgendaTabs = 5;   // notes, shopping, to-do, reminders, calendar
+constexpr int kAgendaRows = 5;
+
+// Little things Pepita does by herself when idle on the home screen.
+enum class Quirk : uint8_t { None = 0, Sneeze, Scratch, ChaseTail, Yawn };
+
+// What a tap hit (see UiRenderer::hitTest).
+enum class Hit : uint8_t { None = 0, Prev, Next, Item, Back, BtnLeft, BtnRight, Center, Chip, Toggle };
+struct HitResult {
+  Hit hit = Hit::None;
+  int index = -1;
+  uint16_t id = 0;
+};
 
 // Everything the screens need besides the pet itself (built by the UI task).
 struct UiModel {
   Page page = Page::Home;
+  Overlay overlay = Overlay::None;
+  int overlaySel = 0;             // arcade game / shop item shown
+  uint32_t overlaySinceMs = 0;
   bool menuOpen = false;
+  uint8_t agendaTab = 0;
+  int agendaScroll = 0;
+  tools::Tool tool = tools::Tool::None;
+  bool watchFace = false;         // dimmed screen shows the clock face
+  uint8_t month = 0, day = 0, wday = 0;
+  uint32_t bounceMs = 0;          // tap on the dog: little hop
+  char noteText[assist::kTextBytes] = {0};  // NoteView
   bool voiceRecording = false;
   bool voiceWaiting = false;      // clip sent, waiting for transcript/reply
   float voiceLevel = 0;
@@ -53,6 +87,10 @@ class UiRenderer {
   void render(const PetState& s, const UiModel& m, uint32_t nowMs);
 
   // ---- Hit testing (screen coordinates) ----
+  // Pages Agenda/Tools and all overlays.
+  HitResult hitTest(const UiModel& m, int x, int y) const;
+  // Item ids currently listed on the Agenda page (refreshed while drawing).
+  assist::List agendaList(uint8_t tab) const;
   int menuItemAt(int x, int y) const;          // -1 = none
   int noticeButtonAt(int x, int y) const;      // 1 = yes, 0 = no, -1 = none
   bool dogAt(int x, int y, const PetState& s) const;
@@ -60,6 +98,8 @@ class UiRenderer {
   bool timerCenterAt(int x, int y) const;
 
   static const char* menuLabel(int i, bool italian);
+  static const char* agendaTabName(uint8_t tab, bool italian);
+  static const uint16_t kTimerPresetsS[6];
 
   bool usingSprite() const { return sprite_ != nullptr; }
   bool setSpriteMode(bool on);
@@ -86,6 +126,31 @@ class UiRenderer {
   void drawSetup(G* g, const UiModel& m);
   void drawOta(G* g, const UiModel& m);
   void drawToast(G* g, const UiModel& m, uint32_t now);
+  // v3 screens (ui_screens.cpp)
+  void drawAgenda(G* g, const UiModel& m, uint32_t now);
+  void drawTools(G* g, const UiModel& m, uint32_t now);
+  void drawWatchFace(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  void drawArcade(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  void drawShop(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  void drawChallenges(G* g, const UiModel& m, uint32_t now);
+  void drawBriefing(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  void drawAnswer(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  void drawNoteView(G* g, const UiModel& m);
+  void drawOverlay(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  void drawCarouselArrows(G* g);
+  // Scenery (ui_screens.cpp)
+  void drawSky(G* g, const UiModel& m, uint32_t now);
+  void drawWeatherFx(G* g, const UiModel& m, uint32_t now);
+  void drawDecor(G* g, int cx, int groundY, int size);
+  void drawWeatherBadge(G* g, int cx, int baseline);
+  // Games (ui_games.cpp)
+  void drawGameOrbit(G* g, const UiModel& m, uint32_t now);
+  void drawGameSimon(G* g, const UiModel& m, uint32_t now);
+  void drawGameDig(G* g, const UiModel& m, uint32_t now);
+  void drawGameRunner(G* g, const UiModel& m, uint32_t now);
+  void drawGameRhythm(G* g, const UiModel& m, uint32_t now);
+  void drawGameIcon(G* g, int kind, int cx, int cy, int size, bool locked);
+  void refreshCache(uint32_t now);
 
   // Pieces
   void drawStatusBar(G* g, const UiModel& m, int y);
@@ -105,7 +170,7 @@ class UiRenderer {
   void bar(G* g, int x, int y, int w, int h, uint8_t value, uint16_t color);
 
   int dogScale(const PetState& s) const;
-  void updateAnim(const PetState& s, uint32_t now);
+  void updateAnim(const PetState& s, const UiModel& m, uint32_t now);
 
   struct Anim {
     uint32_t nextBlinkMs = 0;
@@ -119,7 +184,28 @@ class UiRenderer {
     float wave[24] = {0};
     uint8_t waveHead = 0;
     uint32_t lastWaveMs = 0;
+    Quirk quirk = Quirk::None;
+    uint32_t quirkStartMs = 0;
+    uint32_t nextQuirkMs = 0;
+    uint32_t flashMs = 0;          // storm lightning
   };
+
+  // Data from the other modules, refreshed a few times per second only.
+  struct Cache {
+    uint32_t atMs = 0;
+    weather::Now wx;
+    cal::Event events[cal::kMaxEvents];
+    int eventCount = 0;
+    assist::Item items[kAgendaRows];
+    int itemCount = 0;          // visible rows
+    int listTotal = 0;          // whole list
+    uint8_t tab = 255;
+    int scroll = -1;
+    uint32_t rev = 0;
+  };
+  mutable Cache c_;
+  uint8_t agendaTabDrawn_ = 0;
+  int agendaScrollReq_ = 0;
 
   M5Canvas* sprite_ = nullptr;
   M5Canvas* clipSprite_ = nullptr;
