@@ -81,8 +81,11 @@ const uint8_t* pixels(int f) {
 // Canvas size and row stride, read from the canvas in render(): never assume
 // 466, the panel's canvas can be wider than what is visible (row padding).
 int gW = 466, gH = 466, gCx = 233, gStride = 466;
-constexpr float kScale = 1.4f;       // 256 px frames -> ~358 px on the 466 px panel
-constexpr int kAnimCy = 262;         // centre of the animation cell on screen
+// The animation fits this box between the title and the info line: its frames
+// common bounding box (so the registration of the zip is kept) is centred
+// there and scaled up to kMaxScale.
+constexpr float kMaxScale = 1.4f;
+constexpr int kBoxCy = 252, kBoxW = 330, kBoxH = 262;
 constexpr uint32_t kSlideMs = 240;   // page transition
 constexpr uint32_t kHoldMs = 900;    // one-shot animations: last frame held, then again
 
@@ -146,14 +149,32 @@ inline void blend(int x, int y, int r, int g, int b, int a) {   // a 0..256
   d = (uint16_t)((c >> 8) | (c << 8));
 }
 
-// One frame, bilinear, with the cell centred on (cx, cy).
-void drawFrame(int f, const Anim* an, int cx, int cy, float scale) {
+// Union of the visible pixels of all the frames of `an` (cell coordinates).
+void unionBox(const Anim* an, int& x0, int& y0, int& x1, int& y1) {
+  x0 = y0 = 1 << 30, x1 = y1 = -(1 << 30);
+  for (int i = 0; i < an->frames; ++i) {
+    const Frame* f = frame(an->first + i);
+    if (f->x < x0) x0 = f->x;
+    if (f->y < y0) y0 = f->y;
+    if (f->x + f->w > x1) x1 = f->x + f->w;
+    if (f->y + f->h > y1) y1 = f->y + f->h;
+  }
+}
+
+// One frame, bilinear: the animation's common box centred on (cx, cy), fitted
+// in kBoxW x kBoxH (never above kMaxScale).
+void drawFrame(int f, const Anim* an, int cx, int cy) {
   const Frame* fr = frame(f);
   const uint8_t* px = pixels(f);
   if (!px) return;
+  int ux0, uy0, ux1, uy1;
+  unionBox(an, ux0, uy0, ux1, uy1);
+  float scale = kMaxScale;
+  if ((ux1 - ux0) * scale > kBoxW) scale = (float)kBoxW / (ux1 - ux0);
+  if ((uy1 - uy0) * scale > kBoxH) scale = (float)kBoxH / (uy1 - uy0);
   const uint8_t* pal = gData + fr->off;
-  const float left = cx - an->cellW * scale / 2 + fr->x * scale;
-  const float top = cy - an->cellH * scale / 2 + fr->y * scale;
+  const float left = cx - (ux0 + ux1) * 0.5f * scale + fr->x * scale;
+  const float top = cy - (uy0 + uy1) * 0.5f * scale + fr->y * scale;
   const int ow = (int)ceilf(fr->w * scale), oh = (int)ceilf(fr->h * scale);
   const int x0 = (int)floorf(left), y0 = (int)floorf(top);
   const float inv = 1.0f / scale;
@@ -248,7 +269,7 @@ void drawPage(LGFX_Sprite* c, int a, int dx, uint32_t now) {
   text(c, gInfo, buf, cx, 106, kPink);
   if (an->frames) {
     const int f = frameAt(a, now);
-    drawFrame(an->first + f, an, cx, kAnimCy, kScale);
+    drawFrame(an->first + f, an, cx, kBoxCy);
     snprintf(buf, sizeof(buf), "frame %d/%d  \xC2\xB7  %d fps  \xC2\xB7  %s", f + 1, an->frames, an->fps,
              (an->flags & 1) ? "loop" : "una volta");
     text(c, gInfo, buf, cx, 398, kDim);

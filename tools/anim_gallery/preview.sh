@@ -19,16 +19,20 @@ python3 - "$here/shots" "$root/docs" <<'PY'
 import glob, os, sys
 from PIL import Image
 shots, docs = sys.argv[1], sys.argv[2]
-fr = []
+fr, fr2 = [], []
 for f in sorted(glob.glob(os.path.join(shots, '*.ppm'))):
     im = Image.open(f).convert('RGB')
     os.remove(f)
-    if os.path.basename(f).startswith('f_'):
+    b = os.path.basename(f)
+    if b.startswith('f_'):
         fr.append(im.resize((350, 350), Image.LANCZOS))
+    elif b.startswith('r_'):
+        fr2.append(im.resize((350, 350), Image.LANCZOS))
     else:
         im.save(f[:-4] + '.png')
-if fr:
-    fr[0].save(os.path.join(docs, 'galleria.gif'), save_all=True, append_images=fr[1:], duration=100, loop=0)
+for name, seq in (('galleria.gif', fr), ('galleria_2.gif', fr2)):
+    if seq:
+        seq[0].save(os.path.join(docs, name), save_all=True, append_images=seq[1:], duration=50, loop=0)
 pngs = sorted(glob.glob(os.path.join(shots, '*.png')))
 sheet = Image.new('RGB', (300 * len(pngs), 300), (24, 24, 28))
 for i, p in enumerate(pngs):

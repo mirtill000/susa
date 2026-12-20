@@ -40,7 +40,8 @@
    "loop": true,
    "vista": "3/4 frontale, seduta",
    "descrizione": "Seduta tranquilla sul posto: il petto si alza e si abbassa, piccolo movimento delle orecchie. È la posa della Home.",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/respira"
   },
   {
    "id": "palpebre",

@@ -1,0 +1,23 @@
+{
+  "animation": "breathe",
+  "alias": "respira",
+  "frames": 8,
+  "columns": 4,
+  "rows": 2,
+  "frame_width": 256,
+  "frame_height": 256,
+  "recommended_fps": 10,
+  "loop": true,
+  "format": "PNG RGBA",
+  "files": [
+    "pepita_breathe_01.png",
+    "pepita_breathe_02.png",
+    "pepita_breathe_03.png",
+    "pepita_breathe_04.png",
+    "pepita_breathe_05.png",
+    "pepita_breathe_06.png",
+    "pepita_breathe_07.png",
+    "pepita_breathe_08.png"
+  ],
+  "notes": "Generated from an 8-pose reference strip; inspect alpha edges and frame alignment on target display before production."
+}

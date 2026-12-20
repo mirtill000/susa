@@ -21,7 +21,7 @@ Priorità: 1 = serve subito (Home, cure base, trucchi principali), 2 = poi, 3 = 
 | # | id (nome file) | Animazione | Gruppo | Priorità | Frame | fps | Tipo | Vista | Cosa succede | Stato |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | `corri` | Corri | Movimento | 1 | 8 | 10 | loop | di lato, verso destra | Corsa al galoppo, orecchie e coda al vento, lingua fuori. | **pronta** |
-| 2 | `respira` | Respira | Base | 1 | 8 | 6 | loop | 3/4 frontale, seduta | Seduta tranquilla sul posto: il petto si alza e si abbassa, piccolo movimento delle orecchie. È la posa della Home. | **da creare** |
+| 2 | `respira` | Respira | Base | 1 | 8 | 6 | loop | 3/4 frontale, seduta | Seduta tranquilla sul posto: il petto si alza e si abbassa, piccolo movimento delle orecchie. È la posa della Home. | **pronta** |
 | 3 | `palpebre` | Sbatte le palpebre | Base | 1 | 6 | 12 | una volta | 3/4 frontale, seduta | Stessa posa e stessa posizione di 'Respira' frame 1: chiude e riapre gli occhi (aperti, socchiusi, chiusi, chiusi, socchiusi, aperti). | **da creare** |
 | 4 | `scodinzola` | Scodinzola | Base | 1 | 8 | 10 | loop | 3/4 frontale, seduta | Seduta, coda che va a destra e sinistra, testa leggermente inclinata, espressione contenta. | **da creare** |
 | 5 | `cammina` | Cammina | Movimento | 1 | 8 | 8 | loop | di lato, verso destra | Passo tranquillo, testa alta, coda alta che ondeggia. | **da creare** |
@@ -67,7 +67,7 @@ Uno zip per animazione, con la stessa struttura di quello di `corri`:
 ```
 individual/pepita_<id>_01.png ... _NN.png
 spritesheets/pepita_<id>_<colonne>x<righe>.png   (facoltativo)
-assets_manifest.json   (action, frame_count, frame_size_px, suggested_fps, loop)
+assets_manifest.json o manifest.json   (frame, dimensione, fps consigliati, loop)
 ```
 
 Io lo metto in `animations/<id>/`, porto lo stato a "pronta" nel catalogo, rigenero

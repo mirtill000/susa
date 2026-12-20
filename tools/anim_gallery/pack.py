@@ -83,7 +83,7 @@ def write_list(cat):
           "Uno zip per animazione, con la stessa struttura di quello di `corri`:", "", "```",
           "individual/pepita_<id>_01.png ... _NN.png",
           "spritesheets/pepita_<id>_<colonne>x<righe>.png   (facoltativo)",
-          "assets_manifest.json   (action, frame_count, frame_size_px, suggested_fps, loop)", "```", "",
+          "assets_manifest.json o manifest.json   (frame, dimensione, fps consigliati, loop)", "```", "",
           "Io lo metto in `animations/<id>/`, porto lo stato a \"pronta\" nel catalogo, rigenero",
           "`assets/gallery.bin` e la galleria la mostra al suo posto.", ""]
     open(os.path.join(ROOT, "docs", "ANIMAZIONI.md"), "w").write("\n".join(L))
@@ -97,8 +97,12 @@ def main():
         first, cw, ch, fps, loop, cnt = len(frames), 0, 0, a["fps"], a["loop"], 0
         if a.get("stato") == "pronta":
             d = os.path.join(ROOT, a["cartella"])
-            man = json.load(open(os.path.join(d, "assets_manifest.json")))
-            fps = man.get("suggested_fps", fps)
+            # the zips name it assets_manifest.json or manifest.json, with
+            # suggested_fps / recommended_fps / fps
+            mf = next(os.path.join(d, n) for n in ("assets_manifest.json", "manifest.json")
+                      if os.path.exists(os.path.join(d, n)))
+            man = json.load(open(mf))
+            fps = a.get("fps_override") or man.get("suggested_fps") or man.get("recommended_fps") or man.get("fps") or fps
             loop = man.get("loop", loop)
             files = sorted(glob.glob(os.path.join(d, "individual", "*.png")))
             if not files:
