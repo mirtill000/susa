@@ -162,7 +162,9 @@
    "loop": true,
    "vista": "3/4 frontale, seduta davanti alla ciotola vuota",
    "descrizione": "Guarda la ciotola e poi la camera, si lecca il muso.",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/affamata",
+   "loop_da": 5
   },
   {
    "id": "sbadiglia",

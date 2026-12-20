@@ -1,0 +1,47 @@
+{
+  "asset": "pepita_hungry",
+  "action": "hungry",
+  "frame_count": 8,
+  "frame_size": [
+    256,
+    256
+  ],
+  "format": "PNG RGBA",
+  "background": "transparent",
+  "spritesheets": {
+    "4x2": {
+      "file": "spritesheets/pepita_hungry_4x2.png",
+      "size": [
+        1024,
+        512
+      ],
+      "order": "left-to-right, top-to-bottom"
+    },
+    "8x1": {
+      "file": "spritesheets/pepita_hungry_8x1.png",
+      "size": [
+        2048,
+        256
+      ],
+      "order": "left-to-right"
+    }
+  },
+  "individual_frames": [
+    "individual/pepita_hungry_01.png",
+    "individual/pepita_hungry_02.png",
+    "individual/pepita_hungry_03.png",
+    "individual/pepita_hungry_04.png",
+    "individual/pepita_hungry_05.png",
+    "individual/pepita_hungry_06.png",
+    "individual/pepita_hungry_07.png",
+    "individual/pepita_hungry_08.png"
+  ],
+  "recommended_fps": 6,
+  "playback": "loop",
+  "notes": [
+    "Thought bubble and bowl illustration are included in frames 5-8.",
+    "Sound/accent marks are included in some frames.",
+    "For a cleaner reusable state, optional UI overlays can be drawn separately.",
+    "Keep the same anchor and scale across frames; verify transparent edges on target hardware."
+  ]
+}
