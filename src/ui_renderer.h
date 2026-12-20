@@ -98,6 +98,7 @@ struct UiModel {
   uint8_t brightLevel = 1;        // 0 low, 1 medium, 2 high
   uint8_t langMode = 0;           // 0 italiano, 1 English, 2 italiano + inglese
   char wifiSsid[33] = {0};
+  uint8_t wifiKnown = 1;         // saved Wi-Fi networks (Settings screen)
   char ip[16] = {0};
   char toast[48] = {0};           // short message, e.g. "Microfono non disponibile"
   uint32_t toastUntilMs = 0;

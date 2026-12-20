@@ -500,7 +500,8 @@ Barre colorate con "TEST" e i dati del display (4 s, comando seriale
 
 ## 21b. Pagine web (telefono/PC)
 - **Configurazione** (captive portal, http://192.168.4.1), con questi campi:
-  - rete Wi-Fi (con scansione) e password;
+  - reti Wi-Fi (v3.5.1: fino a 5, con scansione), ognuna con password e "rimuovi";
+    l'orologio si collega alla più forte nei paraggi;
   - chiave Anthropic, chiave Deepgram, password admin;
   - nome del cucciolo, lingua, genere;
   - orari di nanna e sveglia, fuso orario;

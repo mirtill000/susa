@@ -53,6 +53,8 @@ button{background:#9b6bff;color:#fff;border:0;border-radius:10px;padding:11px 16
 .bar{height:12px;border-radius:6px;background:#120e1a;margin:4px 0 10px;overflow:hidden}.bar i{display:block;height:100%}
 .row{display:flex;gap:10px}.row>*{flex:1}small{color:#9a8fb3}
 .d{border-bottom:1px solid #352a4d;padding:8px 0}.d b{color:#ffb3d1}
+.net{border-top:1px solid #352a4d;margin-top:10px;padding-top:4px}.net:first-of-type{border-top:0;margin-top:0}
+.del{display:flex;align-items:center;gap:6px;font-size:.85em;color:#bfb3d9;margin-top:6px}.del input{width:auto}
 svg{width:100%;height:180px;background:#120e1a;border-radius:10px}
 </style></head><body>)HTML";
 
@@ -60,11 +62,7 @@ const char kSetupBody[] PROGMEM = R"HTML(
 <h1>🐶 CavieBuddy · configurazione</h1>
 <p><small>Compila i campi e premi Salva: l'orologio si collegherà alla tua rete.
 I campi segreti lasciati vuoti restano invariati.</small></p>
-<form method="post" action="/save"><div class="card">
-<label>Rete Wi-Fi</label><input name="ssid" id="ssid" list="nets" value="%SSID%" required>
-<datalist id="nets"></datalist>
-<label>Password Wi-Fi</label><input name="pass" type="password" placeholder="%PASSMASK%">
-</div>%COMMON%
+<form method="post" action="/save">%NETS%%COMMON%
 <button>Salva e collega</button></form>
 <script>fetch('/scan').then(r=>r.json()).then(l=>{const d=document.getElementById('nets');
 l.forEach(n=>{const o=document.createElement('option');o.value=n;d.appendChild(o)})})</script>
@@ -112,9 +110,10 @@ Android: Tasker o MacroDroid (evento "Notifica ricevuta" → "Richiesta HTTP"). 
 <h2>Ricorda di te</h2><div class="card" id="facts"></div>
 <form method="post" action="/forget" onsubmit="return confirm('Cancellare i ricordi?')"><button>Dimentica tutto</button></form>
 <h2>Diario</h2><div class="card" id="diary">…</div>
-<h2>Impostazioni</h2><form method="post" action="/save">%COMMON%<div class="card">
-<label>Rete Wi-Fi</label><input name="ssid" value="%SSID%"><label>Password Wi-Fi</label><input name="pass" type="password" placeholder="%PASSMASK%"></div>
+<h2>Impostazioni</h2><form method="post" action="/save">%NETS%%COMMON%
 <button>Salva</button></form>
+<script>fetch('/scan').then(r=>r.json()).then(l=>{const d=document.getElementById('nets');
+l.forEach(n=>{const o=document.createElement('option');o.value=n;d.appendChild(o)})})</script>
 <h2>Aggiornamento firmware (OTA)</h2><div class="card"><form method="post" action="/update" enctype="multipart/form-data">
 <input type="file" name="fw" accept=".bin"><button>Carica firmware.bin</button></form>
 <small>Versione attuale: %FW%</small></div>
@@ -174,10 +173,37 @@ String htmlEsc(const String& s) {
   return o;
 }
 
+// Card with the known Wi-Fi networks: the main one plus up to 4 more. The watch
+// joins the strongest one in range. Empty password = unchanged.
+String netsHtml(const Settings& s, bool setup) {
+  String ss[kMaxWifi], pp[kMaxWifi];
+  const int n = settings::wifiList(s, ss, pp);
+  String h = F("<div class=\"card\"><b>Reti Wi-Fi</b><br><small>Puoi salvarne fino a 5 (casa, ufficio, "
+               "hotspot del telefono...): l'orologio si collega da solo alla più forte che trova. "
+               "Le password lasciate vuote restano invariate.</small><datalist id=\"nets\"></datalist>");
+  for (int i = 0; i < kMaxWifi; ++i) {
+    const String k = i == 0 ? String() : String(i);
+    const bool known = i < n;
+    h += "<div class=\"net\"><label>";
+    h += i == 0 ? "Rete principale" : "Rete " + String(i + 1);
+    h += "</label><input name=\"ssid" + k + "\" list=\"nets\" maxlength=\"32\" value=\"" +
+         (known ? htmlEsc(ss[i]) : String()) + "\"";
+    if (i == 0 && setup) h += " required";
+    h += " placeholder=\"nome della rete\"><input name=\"pass" + k +
+         "\" type=\"password\" maxlength=\"64\" style=\"margin-top:6px\" placeholder=\"";
+    h += known ? (pp[i].length() ? "password (invariata)" : "rete aperta (nessuna password)") : "password";
+    h += "\">";
+    if (known && n > 1) h += "<label class=\"del\"><input type=\"checkbox\" name=\"del" + String(i) +
+                            "\" value=\"1\"> rimuovi questa rete</label>";
+    h += "</div>";
+  }
+  h += "</div>";
+  return h;
+}
+
 String fill(String page, const Settings& s) {
+  page.replace("%NETS%", netsHtml(s, gAp));
   page.replace("%COMMON%", FPSTR(kCommonFields));
-  page.replace("%SSID%", htmlEsc(s.ssid));
-  page.replace("%PASSMASK%", s.pass.length() ? "(invariata)" : "");
   page.replace("%KEYMASK%", htmlEsc(settings::masked(s.apiKey)));
   page.replace("%STTMASK%", htmlEsc(settings::masked(s.sttKey)));
   page.replace("%ADMINMASK%", s.adminPass.length() ? "(invariata)" : "obbligatoria");
@@ -242,8 +268,21 @@ void handleSave() {
     v.trim();
     return v;
   };
-  if (gServer->hasArg("ssid") && arg("ssid").length()) s.ssid = arg("ssid");
-  if (arg("pass").length()) s.pass = gServer->arg("pass");  // passwords may contain spaces
+  if (gServer->hasArg("ssid")) {   // Wi-Fi list: rows ssid/pass, ssid1/pass1, ... del0..4
+    String oldS[kMaxWifi], oldP[kMaxWifi], ss[kMaxWifi], pp[kMaxWifi];
+    const int oldN = settings::wifiList(s, oldS, oldP);
+    int n = 0;
+    for (int i = 0; i < kMaxWifi; ++i) {
+      const String k = i == 0 ? String() : String(i);
+      const String id = arg(("ssid" + k).c_str()).substring(0, 32);
+      if (id.isEmpty() || gServer->arg("del" + String(i)) == "1") continue;
+      String pw = gServer->arg("pass" + k);   // passwords may contain spaces
+      if (pw.isEmpty() && i < oldN && oldS[i] == id) pw = oldP[i];   // unchanged
+      ss[n] = id;
+      pp[n++] = pw;
+    }
+    if (n > 0) settings::setWifiList(s, ss, pp, n);   // never save an empty list
+  }
   if (arg("key").length()) s.apiKey = arg("key");
   if (arg("stt").length()) s.sttKey = arg("stt");
   if (arg("admin").length() >= 6) s.adminPass = gServer->arg("admin");
@@ -290,8 +329,17 @@ void handleSave() {
 
   String page = FPSTR(kHead);
   if (gAp) {
-    page += "<h1>Fatto! 🐾</h1><p>L'orologio ora si collega a <b>" + htmlEsc(s.ssid) +
-            "</b>. Poi apri <b>http://" WEB_HOSTNAME ".local</b> (utente <b>admin</b>).</p>";
+    String ss[kMaxWifi], pp[kMaxWifi];
+    const int n = settings::wifiList(s, ss, pp);
+    String names;
+    for (int i = 0; i < n; ++i) {
+      if (i) names += i == n - 1 ? " o " : ", ";
+      names += "<b>";
+      names += htmlEsc(ss[i]);
+      names += "</b>";
+    }
+    page += "<h1>Fatto! 🐾</h1><p>L'orologio ora si collega a " + names +
+            ". Poi apri <b>http://" WEB_HOSTNAME ".local</b> (utente <b>admin</b>).</p>";
     gLeaveApAtMs = millis() + 3000;
   } else {
     page += "<h1>Salvato ✓</h1><p><a href='/' style='color:#c9b6ff'>Torna al pannello</a></p>";

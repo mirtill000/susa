@@ -50,6 +50,13 @@ void begin() {
   if (p.begin(kNs, true)) {
     s.ssid = p.getString("ssid", s.ssid);
     s.pass = p.getString("pass", s.pass);
+    for (int i = 0; i < kMaxWifi - 1; ++i) {
+      char k[8];
+      snprintf(k, sizeof(k), "ssid%d", i + 1);
+      s.extraSsid[i] = p.getString(k, "");
+      snprintf(k, sizeof(k), "pass%d", i + 1);
+      s.extraPass[i] = p.getString(k, "");
+    }
     s.apiKey = p.getString("key", s.apiKey);
     s.sttKey = p.getString("stt", s.sttKey);
     s.adminPass = p.getString("admin", s.adminPass);
@@ -91,7 +98,13 @@ Settings get() {
   return c;
 }
 
-void save(const Settings& s) {
+void save(const Settings& in) {
+  Settings s = in;
+  {  // compact the Wi-Fi list: main network first, no gaps or duplicates
+    String ss[kMaxWifi], pp[kMaxWifi];
+    const int n = wifiList(s, ss, pp);
+    setWifiList(s, ss, pp, n);
+  }
   lock();
   gS = s;
   gRev = gRev + 1;
@@ -100,6 +113,15 @@ void save(const Settings& s) {
   if (!p.begin(kNs, false)) return;
   p.putString("ssid", s.ssid);
   p.putString("pass", s.pass);
+  for (int i = 0; i < kMaxWifi - 1; ++i) {
+    char k[8];
+    snprintf(k, sizeof(k), "ssid%d", i + 1);
+    if (s.extraSsid[i].length()) p.putString(k, s.extraSsid[i]);
+    else if (p.isKey(k)) p.remove(k);
+    snprintf(k, sizeof(k), "pass%d", i + 1);
+    if (s.extraSsid[i].length()) p.putString(k, s.extraPass[i]);
+    else if (p.isKey(k)) p.remove(k);
+  }
   p.putString("key", s.apiKey);
   p.putString("stt", s.sttKey);
   p.putString("admin", s.adminPass);
@@ -147,6 +169,70 @@ String masked(const String& secret) {
   if (secret.length() > 10) m += secret.substring(secret.length() - 4);
   m += " (" + String(secret.length()) + ")";
   return m;
+}
+
+int wifiList(const Settings& s, String* ssids, String* passes) {
+  int n = 0;
+  auto add = [&](const String& id, const String& pw) {
+    if (id.isEmpty()) return;
+    for (int i = 0; i < n; ++i)
+      if (ssids[i] == id) return;
+    ssids[n] = id;
+    passes[n] = pw;
+    ++n;
+  };
+  add(s.ssid, s.pass);
+  for (int i = 0; i < kMaxWifi - 1; ++i) add(s.extraSsid[i], s.extraPass[i]);
+  return n;
+}
+
+void setWifiList(Settings& s, const String* ssids, const String* passes, int n) {
+  String ss[kMaxWifi], pp[kMaxWifi];
+  int m = 0;
+  for (int i = 0; i < n && m < kMaxWifi; ++i) {
+    if (ssids[i].isEmpty()) continue;
+    bool dup = false;
+    for (int j = 0; j < m; ++j) dup |= ss[j] == ssids[i];
+    if (dup) continue;
+    ss[m] = ssids[i];
+    pp[m] = passes[i];
+    ++m;
+  }
+  s.ssid = m > 0 ? ss[0] : String();
+  s.pass = m > 0 ? pp[0] : String();
+  for (int i = 0; i < kMaxWifi - 1; ++i) {
+    s.extraSsid[i] = i + 1 < m ? ss[i + 1] : String();
+    s.extraPass[i] = i + 1 < m ? pp[i + 1] : String();
+  }
+}
+
+bool addWifi(Settings& s, const String& ssid, const String& pass) {
+  String ss[kMaxWifi], pp[kMaxWifi];
+  int n = wifiList(s, ss, pp);
+  for (int i = 0; i < n; ++i) {
+    if (ss[i] == ssid) {
+      pp[i] = pass;
+      setWifiList(s, ss, pp, n);
+      return true;
+    }
+  }
+  if (n >= kMaxWifi) return false;
+  ss[n] = ssid;
+  pp[n] = pass;
+  setWifiList(s, ss, pp, n + 1);
+  return true;
+}
+
+bool removeWifi(Settings& s, const String& ssid) {
+  String ss[kMaxWifi], pp[kMaxWifi];
+  const int n = wifiList(s, ss, pp);
+  for (int i = 0; i < n; ++i) {
+    if (ss[i] != ssid) continue;
+    ss[i] = "";
+    setWifiList(s, ss, pp, n);
+    return true;
+  }
+  return false;
 }
 
 }  // namespace settings

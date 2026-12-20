@@ -343,7 +343,7 @@ int main() {
   preview::wx.sky = weather::Sky::Clear;
   m = model(); m.page = Page::Weather; shot("106_weather_page", base(), m);
   m.hour = 19; m.minute = 30; shot("107_weather_sunset", base(), m);
-  m = model(); m.overlay = Overlay::Settings; m.wifiOn = true; strcpy(m.wifiSsid, "Casa-WiFi"); strcpy(m.ip, "192.168.1.42");
+  m = model(); m.overlay = Overlay::Settings; m.wifiOn = true; strcpy(m.wifiSsid, "Casa-WiFi"); m.wifiKnown = 3; strcpy(m.ip, "192.168.1.42");
   shot("108_settings", base(), m);
   m = model(); m.overlay = Overlay::Tricks; shot("109_tricks", base(), m);
   m = model(); s = base(); s.xp = 5 * 20 * 6; ui.showLevelUp(gFakeMs + 20001); shot("110_level_up", s, m, 900);

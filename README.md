@@ -95,6 +95,21 @@ and gyroscope (auto-detected by M5Unified; see [Motion sensor](#motion-sensor)).
 - **Fix:** the seasonal note no longer overwrote the event field sent to
   Claude. It is now called `festivity`.
 
+**3.5.1 – more Wi-Fi networks.** You can save up to **5 Wi-Fi networks**
+(home, office, phone hotspot...) in the setup page or in the web panel
+(*Impostazioni → Reti Wi-Fi*).
+- Each network has a name, a password (empty = unchanged) and a *rimuovi* box.
+- When the watch is offline it scans and joins the strongest saved network in
+  range. If none is visible (hidden networks), it tries them in turn.
+- *Impostazioni → Wi-Fi* on the watch shows the current network and how many
+  others are saved ("Casa-WiFi +2").
+- Serial console:
+  - `wifi <ssid> [pass]`: sets the main network;
+  - `wifiadd <ssid> [pass]`: adds another network;
+  - `wifidel <ssid>`: forgets a network;
+  - `wifilist`: lists the saved networks;
+  - `status`: shows the saved networks.
+
 **3.5 – the arcade gets the new look.** The 14 mini-games follow the games
 mockups.
 
@@ -179,7 +194,7 @@ following the new mockups.
 | **4 · Voice chat** | Hold A, speak, release: 16 kHz audio from the ES8311 mic → speech-to-text (Deepgram) → Claude → reply bubble |
 | **5 · Mini-games** | *Acchiappa la pallina* (drag the dog to catch tennis balls, 30 s) and *Riflessi* (tap when the ball appears, best of 3). Records, XP and Claude comments the score |
 | **7 · Reminders + Pomodoro** | Affectionate reminders (water, stretch, eyes, breathe) every N min during the day. Needs become questions with ✓/✗ ("Passeggiata?", "Pappa?", "Bagnetto?", "Pepita vuole giocare!"). Pomodoro timer page (25/5 min) with a celebration at the end |
-| **9 · Phone setup** | First boot (or *Impostazioni → Wi-Fi* in the menu): Wi-Fi access point with QR code + password on the screen, a captive page for Wi-Fi, keys, name, language, gender, night window, reminders |
+| **9 · Phone setup** | First boot (or *Impostazioni → Wi-Fi* in the menu): Wi-Fi access point with QR code + password on the screen, a captive page for Wi-Fi (up to 5 networks), keys, name, language, gender, night window, reminders |
 | **10 · OTA + diary** | `http://caviebuddy.local` (user `admin`): stats, chart of the last days, diary of every reply, memories, settings, firmware upload. `pio run -e ota -t upload` works too |
 
 ### New in 3.0

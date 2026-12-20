@@ -1221,7 +1221,18 @@ void UiRenderer::drawSettings(G* g, const UiModel& m, uint32_t now) {
         break;
       case 2:
         g->setFont(kFontTiny);
-        fit(g, m.wifiOn ? m.wifiSsid : (it ? "non connesso" : "offline"), v, sizeof(v), half - 40);
+        if (m.wifiOn) {
+          char t[48];
+          if (m.wifiKnown > 1) snprintf(t, sizeof(t), "%s +%u", m.wifiSsid, (unsigned)(m.wifiKnown - 1));
+          else strlcpy(t, m.wifiSsid, sizeof(t));
+          fit(g, t, v, sizeof(v), half - 40);
+        } else if (m.wifiKnown > 1) {
+          char t[32];
+          snprintf(t, sizeof(t), it ? "%u reti salvate" : "%u saved", (unsigned)m.wifiKnown);
+          fit(g, t, v, sizeof(v), half - 40);
+        } else {
+          fit(g, it ? "non connesso" : "offline", v, sizeof(v), half - 40);
+        }
         txt::draw(g, v, rx - 6 - txt::width(g, v), mid + 5, m.wifiOn ? kDim : kRed);
         g->fillTriangle(rx + 2, mid, rx - 4, mid - 6, rx - 4, mid + 6, kDim);
         break;

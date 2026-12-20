@@ -55,21 +55,65 @@ void setNet(NetStatus n) {
   gPet.modify([n](PetState& s) { s.net = n; });
 }
 
+// All known networks in one string: a change means "reconnect".
+String wifiSignature(const Settings& c) {
+  String ss[kMaxWifi], pp[kMaxWifi];
+  const int n = settings::wifiList(c, ss, pp);
+  String sig;
+  for (int i = 0; i < n; ++i) sig += ss[i] + '\n' + pp[i] + '\n';
+  return sig;
+}
+
 void reloadSettings() {
   gSettingsRev = settings::revision();
-  const String oldSsid = gCfg.ssid, oldPass = gCfg.pass;
+  const String oldNets = wifiSignature(gCfg);
   gCfg = settings::get();
   gClaude->setApiKey(gCfg.apiKey);
   gClaude->setPersona({gCfg.petName, gCfg.gender, gCfg.language});
   setenv("TZ", gCfg.tz.c_str(), 1);
   tzset();
-  Serial.printf("[ai] settings: ssid='%s' claude=%s stt=%s pet=%s lang=%s\n", gCfg.ssid.c_str(),
-                settings::masked(gCfg.apiKey).c_str(), settings::masked(gCfg.sttKey).c_str(),
+  String ss[kMaxWifi], pp[kMaxWifi];
+  const int nets = settings::wifiList(gCfg, ss, pp);
+  Serial.printf("[ai] settings: wifi=%d network(s) main='%s' claude=%s stt=%s pet=%s lang=%s\n", nets,
+                gCfg.ssid.c_str(), settings::masked(gCfg.apiKey).c_str(), settings::masked(gCfg.sttKey).c_str(),
                 gCfg.petName.c_str(), gCfg.language.c_str());
-  if (oldSsid != gCfg.ssid || oldPass != gCfg.pass) {
-    if (!portal::apMode()) WiFi.disconnect(false, false);
-    gLastWifiAttemptMs = 0;
+  if (oldNets != wifiSignature(gCfg)) {
+    // Stay on the current network if it is still known with the same password.
+    bool keep = false;
+    if (WiFi.status() == WL_CONNECTED) {
+      const String cur = WiFi.SSID();
+      for (int i = 0; i < nets; ++i) keep |= ss[i] == cur && oldNets.indexOf(cur + '\n' + pp[i] + '\n') >= 0;
+    }
+    if (!keep) {
+      if (!portal::apMode()) WiFi.disconnect(false, false);
+      gLastWifiAttemptMs = 0;
+    }
   }
+}
+
+// Picks the network to join: the strongest known one in range (a scan, only
+// when more than one is saved), otherwise the next one in turn (hidden SSIDs).
+int pickNetwork(const String* ss, int n) {
+  if (n <= 1) return 0;
+  static int rotate = 0;
+  const int found = WiFi.scanNetworks(false, true);   // ~2 s, AI task only
+  int best = -1, bestRssi = -1000;
+  for (int j = 0; j < found; ++j) {
+    const String id = WiFi.SSID(j);
+    for (int k = 0; k < n; ++k) {
+      if (id == ss[k] && WiFi.RSSI(j) > bestRssi) {
+        best = k;
+        bestRssi = WiFi.RSSI(j);
+      }
+    }
+  }
+  WiFi.scanDelete();
+  if (best >= 0) {
+    Serial.printf("[ai] wifi scan: %d networks, best known '%s' %d dBm\n", found, ss[best].c_str(), bestRssi);
+    return best;
+  }
+  Serial.printf("[ai] wifi scan: %d networks, none known in range - trying in turn\n", found);
+  return rotate++ % n;
 }
 
 void serviceWifi(uint32_t now) {
@@ -82,8 +126,8 @@ void serviceWifi(uint32_t now) {
         (int32_t)(gBackoffUntilMs - now) > 0 ? NetStatus::Backoff : NetStatus::Online;
     if (!gWasConnected) {
       gWasConnected = true;
-      Serial.printf("[ai] wifi up: %s RSSI %d dBm\n", WiFi.localIP().toString().c_str(),
-                    WiFi.RSSI());
+      Serial.printf("[ai] wifi up on '%s': %s RSSI %d dBm\n", WiFi.SSID().c_str(),
+                    WiFi.localIP().toString().c_str(), WiFi.RSSI());
       clk::startNtp(gCfg.tz.c_str());
       portal::onStationUp();
     }
@@ -91,18 +135,21 @@ void serviceWifi(uint32_t now) {
     return;
   }
   gWasConnected = false;
-  if (gCfg.ssid.isEmpty()) {
+  String ss[kMaxWifi], pp[kMaxWifi];
+  const int n = settings::wifiList(gCfg, ss, pp);
+  if (n == 0) {
     setNet(NetStatus::Offline);
     return;
   }
   if (gLastWifiAttemptMs == 0 || now - gLastWifiAttemptMs > kWifiRetryMs) {
-    gLastWifiAttemptMs = now;
-    Serial.printf("[ai] wifi connecting to '%s'...\n", gCfg.ssid.c_str());
     WiFi.mode(WIFI_STA);
     WiFi.disconnect(false, false);
     WiFi.setHostname(WEB_HOSTNAME);
-    WiFi.begin(gCfg.ssid.c_str(), gCfg.pass.c_str());
     setNet(NetStatus::Connecting);
+    const int k = pickNetwork(ss, n);
+    Serial.printf("[ai] wifi connecting to '%s' (%d/%d)...\n", ss[k].c_str(), k + 1, n);
+    WiFi.begin(ss[k].c_str(), pp[k].c_str());
+    gLastWifiAttemptMs = millis();
   }
 }
 
@@ -556,9 +603,14 @@ void printStatus() {
     Serial.printf("Wi-Fi      : SETUP access point '%s' (password on screen) -> http://192.168.4.1\n",
                   portal::apSsid().c_str());
   } else {
+    String ss[kMaxWifi], pp[kMaxWifi];
+    const int n = settings::wifiList(c, ss, pp);
     Serial.printf("Wi-Fi      : %s ssid='%s' ip=%s rssi=%d\n",
-                  WiFi.status() == WL_CONNECTED ? "CONNECTED" : "down", c.ssid.c_str(),
+                  WiFi.status() == WL_CONNECTED ? "CONNECTED" : "down",
+                  WiFi.status() == WL_CONNECTED ? WiFi.SSID().c_str() : c.ssid.c_str(),
                   WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    for (int i = 0; i < n; ++i)
+      Serial.printf("  known %d  : '%s' %s\n", i + 1, ss[i].c_str(), pp[i].length() ? "(password)" : "(open)");
   }
   Serial.printf("Web panel  : %s\n", portal::panelInfo().c_str());
   Serial.printf("Motion     : %s, steps today %u, yesterday %u\n", motion::chipName(),

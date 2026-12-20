@@ -771,6 +771,8 @@ void refreshModel(const PetState& s, uint32_t now) {
     gC.lastNetInfoMs = now;
     strlcpy(gC.m.wifiSsid, WiFi.SSID().c_str(), sizeof(gC.m.wifiSsid));
     strlcpy(gC.m.ip, WiFi.localIP().toString().c_str(), sizeof(gC.m.ip));
+    String ss[kMaxWifi], pp[kMaxWifi];
+    gC.m.wifiKnown = (uint8_t)settings::wifiList(settings::get(), ss, pp);
   }
   gC.m.muted = sfx::muted();
   gC.m.pomo = companion::pomoState();
@@ -1041,7 +1043,9 @@ void printHelp() {
   Serial.println(F(
       "commands:\n"
       "  status                  diagnostics (Wi-Fi, keys, clock, pet, memory)\n"
-      "  wifi <ssid> [pass]      Wi-Fi credentials\n"
+      "  wifi <ssid> [pass]      main Wi-Fi network\n"
+      "  wifiadd <ssid> [pass]   add / update another known network (max 5)\n"
+      "  wifidel <ssid>          forget a network      wifilist   known networks\n"
       "  key <sk-ant-...>        Anthropic API key\n"
       "  stt <key>               speech-to-text (Deepgram) key\n"
       "  admin <password>        web panel / OTA password (min 6 chars)\n"
@@ -1095,13 +1099,36 @@ void handleCommand(String line) {
                   gUiTask ? "running" : "NOT STARTED",
                   gUiTask ? (unsigned)uxTaskGetStackHighWaterMark(gUiTask) : 0u,
                   (unsigned)M5.Display.getBrightness());
-  } else if (cmd == "wifi") {
+  } else if (cmd == "wifi" || cmd == "wifiadd") {
     const int s2 = arg.indexOf(' ');
-    st.ssid = s2 < 0 ? arg : arg.substring(0, s2);
-    st.pass = s2 < 0 ? String() : arg.substring(s2 + 1);
-    if (st.ssid.isEmpty()) { Serial.println(F("usage: wifi <ssid> [password]")); return; }
+    const String id = s2 < 0 ? arg : arg.substring(0, s2);
+    const String pw = s2 < 0 ? String() : arg.substring(s2 + 1);
+    if (id.isEmpty()) { Serial.printf("usage: %s <ssid> [password]\n", cmd.c_str()); return; }
+    if (cmd == "wifi") {   // main network: first in the list
+      String ss[kMaxWifi], pp[kMaxWifi];
+      const int n = settings::wifiList(st, ss, pp);
+      String ns[kMaxWifi + 1], np[kMaxWifi + 1];
+      ns[0] = id;
+      np[0] = pw;
+      for (int i = 0; i < n; ++i) { ns[i + 1] = ss[i]; np[i + 1] = pp[i]; }
+      settings::setWifiList(st, ns, np, n + 1);
+    } else if (!settings::addWifi(st, id, pw)) {
+      Serial.println(F("list full (5 networks): wifidel one first"));
+      return;
+    }
     settings::save(st);
-    Serial.printf("saved Wi-Fi '%s' - reconnecting\n", st.ssid.c_str());
+    Serial.printf("saved Wi-Fi '%s'\n", id.c_str());
+  } else if (cmd == "wifidel") {
+    if (!settings::removeWifi(st, arg)) { Serial.println(F("unknown network (see wifilist)")); return; }
+    settings::save(st);
+    Serial.printf("forgot Wi-Fi '%s'\n", arg.c_str());
+  } else if (cmd == "wifilist") {
+    String ss[kMaxWifi], pp[kMaxWifi];
+    const int n = settings::wifiList(st, ss, pp);
+    if (!n) Serial.println(F("no Wi-Fi network saved"));
+    for (int i = 0; i < n; ++i)
+      Serial.printf("%d. '%s' %s%s\n", i + 1, ss[i].c_str(), pp[i].length() ? "(password)" : "(open)",
+                    i == 0 ? " - main" : "");
   } else if (cmd == "key") {
     if (!arg.startsWith("sk-ant-")) { Serial.println(F("key must start with sk-ant-")); return; }
     st.apiKey = arg;
@@ -1332,7 +1359,7 @@ void setup() {
   gUi.begin();
 
   // First boot without Wi-Fi: open the phone setup portal straight away.
-  const bool needSetup = st.ssid.isEmpty();
+  const bool needSetup = st.ssid.isEmpty();   // the list is compacted: main = first known
   if (!portal::begin(needSetup)) Serial.println(F("[web] FATAL: could not start web task"));
   if (!ai::begin()) Serial.println(F("[ai] FATAL: could not start AI task"));
   if (xTaskCreatePinnedToCore(uiTaskMain, "ui", UI_TASK_STACK, nullptr, UI_TASK_PRIO, &gUiTask,

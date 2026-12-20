@@ -6,10 +6,15 @@
 
 #include <Arduino.h>
 
+constexpr int kMaxWifi = 5;   // known Wi-Fi networks (main + 4 more)
+
 struct Settings {
-  // Network / services
+  // Network / services. ssid/pass is the main network; the others are tried
+  // too: the watch joins the strongest known network in range.
   String ssid;
   String pass;
+  String extraSsid[kMaxWifi - 1];
+  String extraPass[kMaxWifi - 1];
   String apiKey;       // Anthropic
   String sttKey;       // speech-to-text (Deepgram)
   String adminPass;    // web panel + OTA password ("" = LAN panel disabled)
@@ -52,5 +57,13 @@ void setSound(bool on);
 uint32_t revision();
 
 String masked(const String& secret);  // "sk-ant...ABCD (108)"
+
+// Known Wi-Fi networks, main first, without empty slots. Returns how many.
+int wifiList(const Settings& s, String* ssids, String* passes);
+// Rewrites the slots from a list (drops empties and duplicates, main first).
+void setWifiList(Settings& s, const String* ssids, const String* passes, int n);
+// Adds or updates a network (kept in its slot if already known). false = list full.
+bool addWifi(Settings& s, const String& ssid, const String& pass);
+bool removeWifi(Settings& s, const String& ssid);
 
 }  // namespace settings
