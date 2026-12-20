@@ -239,7 +239,7 @@ def room_light(kind):
     return L, add
 
 
-def build_room(kind, back=None):
+def build_room(kind, back=None, rug=True, dark=1.0):
     if back is None:
         back = room_back()
     L, add = room_light(kind)
@@ -247,6 +247,10 @@ def build_room(kind, back=None):
     # shallow depth of field: the room is out of focus behind Pepita
     for c in range(3):
         img[..., c] = gaussian_filter(img[..., c], 1.6 * SS)
+    if not rug:   # v3.8 care scenes / tricks: bare wooden floor, a bit darker (mockup)
+        img = np.clip(img * dark, 0, 1)
+        im = Image.fromarray((img * 255 + 0.5).astype(np.uint8), "RGB").resize((SIZE, SIZE), Image.LANCZOS)
+        return im
     # rug (in focus), lit by the same light
     rc, rm, sh = rug_layer()
     img *= (1 - 0.45 * sh * (1 - rm))[..., None]
@@ -339,6 +343,12 @@ def main():
         sizes[path] = os.path.getsize(path)
         if "--preview" in sys.argv:
             im.save(os.path.join(OUT, f"room_{kind}.png"))
+    if "--scene-only" in sys.argv:
+        sizes.clear()
+    im = build_room("eve", back, rug=False, dark=0.78)
+    path = os.path.join(ASSETS, "room_scene.jpg")
+    im.save(path, quality=84, optimize=True, progressive=False, subsampling=0)
+    sizes[path] = os.path.getsize(path)
     im = build_park()
     path = os.path.join(ASSETS, "park.jpg")
     im.save(path, quality=86, optimize=True, progressive=False, subsampling=0)

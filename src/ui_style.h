@@ -40,6 +40,7 @@ inline const lgfx::IFont* const kFontSerifMed = &fonts::FreeSerifBold12pt7b;
 inline const lgfx::IFont* const kFontTiny = &fonts::DejaVu12;   // small labels (hints)
 inline const lgfx::IFont* const kFontMicro = &fonts::DejaVu9;   // tab captions
 // v3.7: anti-aliased Inter, as in the "Vita quotidiana" mockups.
+inline const lgfx::IFont* const kFHead = &uifont::head;      // 34 px semibold (v3.8)
 inline const lgfx::IFont* const kFTitle = &uifont::title;    // 28 px semibold
 inline const lgfx::IFont* const kFBig = &uifont::big;        // 23 px semibold
 inline const lgfx::IFont* const kFLabel = &uifont::label;    // 20 px semibold
@@ -50,6 +51,8 @@ inline const lgfx::IFont* const kFSmallB = &uifont::smallb;  // 17 px semibold
 inline const lgfx::IFont* const kFTiny = &uifont::tiny;      // 14 px medium
 inline const lgfx::IFont* const kFDigits = &uifont::digits;  // 75 px bold, digits only
 inline const lgfx::IFont* const kFSerif = &uifont::serif;    // 31 px serif bold
+inline const lgfx::IFont* const kFLv = &uifont::lv;          // 50 px "Lv.5" (v3.8)
+inline const lgfx::IFont* const kFSerifBig = &uifont::serifbig;   // 46 px "Level Up!" (v3.8)
 
 constexpr float kPi = 3.14159265f;
 constexpr uint32_t kBlinkMs = 150;
@@ -59,6 +62,7 @@ constexpr uint32_t kConfettiMs = 3500;
 
 constexpr int kDogCY = 238;
 constexpr int kHomeDogFeetY = 388;   // v3.6: Pepita's paws on the rug (room RUG in build_rooms.py)
+constexpr int kSceneDogFeetY = 356;  // v3.8: care scenes (no rug, pill below)
 
 inline float frand() { return (float)esp_random() / (float)UINT32_MAX; }
 

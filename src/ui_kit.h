@@ -56,6 +56,13 @@ void pill(G* g, int cx, int cy, int w, int h, const char* text, uint16_t top = k
 // Pill sized to its text (min width).
 int pillAuto(G* g, int cx, int cy, const char* text, int minW = 120, int h = 38, uint16_t top = kPinkBtn,
              uint16_t bottom = kPinkBtnLo, uint16_t textColor = 0xFFFF, const lgfx::IFont* font = nullptr);
+// v3.8 anti-aliased pink action pill of the scene mockups ("Dai da mangiare").
+// text nullptr: a white play triangle instead. Returns the width.
+int pinkPill(G* g, int cx, int cy, const char* text, int h = 58, int minW = 150, const lgfx::IFont* font = nullptr);
+// v3.8 carousel dots of the scene mockups (white = current, grey others).
+void sceneDots(int cx, int y, int n, int sel);
+// v3.8 big header: glossy icon + title in Inter 34 (scene mockups).
+void headTitle(G* g, int cx, int baseline, ic::Id icon, const char* text, const lgfx::IFont* font = nullptr);
 // Outlined chip (dark glass + coloured border) with text.
 void chip(G* g, int cx, int cy, int w, int h, const char* text, uint16_t border, uint16_t textColor);
 

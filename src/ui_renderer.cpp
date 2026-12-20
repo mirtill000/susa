@@ -36,8 +36,8 @@ using namespace uistyle;
 
 namespace {
 
-constexpr int kMenuR = 160;   // ring radius of the menu buttons
-constexpr int kMenuBtnR = 35;
+constexpr int kMenuR = 140;   // v3.8: hexagon of 6 buttons per page (mockup "Menu azioni")
+constexpr int kMenuBtnR = 50;
 constexpr int kStyleDogY = 232;   // centre of Pepita on the Style page
 constexpr int kPomoCY = 226;      // centre of the Pomodoro ring
 constexpr int kPomoBtnDX = 191;   // side buttons of the Pomodoro
@@ -46,32 +46,33 @@ constexpr int kMemDogX = -14, kMemDogY = 112;    // Memoria page: box of the sit
 
 
 struct MenuItem {
-  pa::Icon icon;
-  uint16_t color;
+  ic::Id icon;
   const char* it;
   const char* en;
 };
 const MenuItem kMenu[kMenuItems] = {
-    {pa::Icon::Bowl, rgb(240, 96, 86), "Pappa", "Food"},
-    {pa::Icon::Ball, kYellow, "Gioco", "Play"},
-    {pa::Icon::Tree, kGreen, "Passeggiata", "Walk"},
-    {pa::Icon::Tub, kBlue, "Bagnetto", "Bath"},
-    {pa::Icon::Paw, kPink, "Trucchi", "Tricks"},
-    {pa::Icon::Gamepad, kPurple, "Sala giochi", "Arcade"},
-    {pa::Icon::Bag, kOrange, "Negozio", "Shop"},
-    {pa::Icon::Trophy, kYellow, "Attività", "Activities"},
-    {pa::Icon::Medic, kRed, "Veterinario", "Vet"},
-    {pa::Icon::Sunrise, kOrange, "Buongiorno", "Briefing"},
-    {pa::Icon::Moon, rgb(170, 175, 255), "Relax", "Relax"},
-    {pa::Icon::Gear, rgb(200, 196, 214), "Impostazioni", "Settings"},
+    {ic::Id::MnFood, "Pappa", "Food"},
+    {ic::Id::MnBall, "Gioco", "Play"},
+    {ic::Id::MnTree, "Passeggiata", "Walk"},
+    {ic::Id::MnShower, "Bagnetto", "Bath"},
+    {ic::Id::MnTricks, "Trucchi", "Tricks"},
+    {ic::Id::MnGamepad, "Sala giochi", "Arcade"},
+    {ic::Id::MnShop, "Negozio", "Shop"},
+    {ic::Id::MnTrophy, "Attività", "Activities"},
+    {ic::Id::MnVet, "Veterinario", "Vet"},
+    {ic::Id::MnSunrise, "Buongiorno", "Briefing"},
+    {ic::Id::MnMoon, "Relax", "Relax"},
+    {ic::Id::MnGear, "Impostazioni", "Settings"},
 };
+// Menu pages, clockwise from the top. Page 1 is the mockup: bath, vet, settings,
+// relax, arcade, food around "Cura Pepita".
+const uint8_t kMenuSlots[kMenuPages][6] = {{3, 8, 11, 10, 5, 0}, {1, 2, 4, 6, 7, 9}};
 
-void menuPos(int i, int cx, int cy, int& x, int& y) {
-  const float a = (-90 + i * (360.0f / kMenuItems)) * kPi / 180;
-  x = cx + (int)(cosf(a) * kMenuR);
-  y = cy + (int)(sinf(a) * kMenuR);
+void menuPos(int slot, int cx, int cy, int& x, int& y) {
+  const float a = (-90 + slot * 60.0f) * kPi / 180;
+  x = cx + (int)lroundf(cosf(a) * kMenuR);
+  y = cy + 8 + (int)lroundf(sinf(a) * kMenuR);
 }
-
 const char* trait(Stage st, bool it) {
   switch (st) {
     case Stage::Puppy: return it ? "Carattere: pasticciona e allegra" : "Clumsy and cheerful";
@@ -158,12 +159,13 @@ bool UiRenderer::setSpriteMode(bool on) {
 }
 
 // ---- Hit testing --------------------------------------------------------------------
-int UiRenderer::menuItemAt(int x, int y) const {
-  for (int i = 0; i < kMenuItems; ++i) {
+int UiRenderer::menuItemAt(int x, int y, int page) const {
+  page = page % kMenuPages;
+  for (int j = 0; j < 6; ++j) {
     int bx, by;
-    menuPos(i, cx_, cy_, bx, by);
+    menuPos(j, cx_, cy_, bx, by);
     const int dx = x - bx, dy = y - by;
-    if (dx * dx + dy * dy <= (kMenuBtnR + 12) * (kMenuBtnR + 12)) return i;
+    if (dx * dx + dy * dy <= (kMenuBtnR + 8) * (kMenuBtnR + 8)) return kMenuSlots[page][j];
   }
   return -1;
 }
@@ -190,7 +192,7 @@ int UiRenderer::styleArrowAt(int x, int y) const {
 
 bool UiRenderer::timerCenterAt(int x, int y) const {
   const int dx = x - cx_, dy = y - kPomoCY;
-  return dx * dx + dy * dy < 138 * 138;
+  return dx * dx + dy * dy < 138 * 138 || (abs(y - 390) < 32 && abs(dx) < 110);   // v3.8: "Avvia" pill
 }
 
 int UiRenderer::timerButtonAt(int x, int y) const {
@@ -302,8 +304,7 @@ void UiRenderer::render(const PetState& s, const UiModel& m, uint32_t now) {
     drawOverlay(g, s, m, now);
     if (s.notice.kind != NoticeKind::None) drawNotice(g, s, now);
   } else if (m.menuOpen) {
-    kit::pageBg(g, cx_, cy_, w_ / 2);
-    if (m.night) drawNightSky(g, now);
+    g->fillScreen(kBlack);   // v3.8: the menu sits on black (mockup)
     drawMenu(g, m, now);
   } else {
     if (m.page == Page::Home) {
@@ -313,12 +314,13 @@ void UiRenderer::render(const PetState& s, const UiModel& m, uint32_t now) {
           painted = backdrop::blit(backdrop::Id::Park, (uint16_t*)sprite_->getBuffer(), w_, h_);
           if (painted) av::setLight(av::lightFor(15, false, false));
         } else {
-          painted = drawRoom(g, m, now);
+          const bool talkingNow = s.thinking || (now - a_.replyShownMs < kReplyFreshMs && a_.replySeq != 0);
+          painted = drawRoom(g, m, now, s.activity != Activity::None && s.activity != Activity::Talk && !talkingNow);
         }
       }
       if (!painted) drawSky(g, m, now);
     } else if (m.page == Page::Needs || m.page == Page::Agenda || m.page == Page::Tools ||
-               m.page == Page::Timer || m.page == Page::Memory) {
+               m.page == Page::Timer || m.page == Page::Memory || m.page == Page::Progress) {
       g->fillScreen(kBlack);   // v3.7: the daily-life pages sit on pure black, like the mockups
     } else {
       kit::pageBg(g, cx_, cy_, w_ / 2);
@@ -339,6 +341,7 @@ void UiRenderer::render(const PetState& s, const UiModel& m, uint32_t now) {
       case Page::Timer: drawTimer(g, m, now); break;
       case Page::Style: drawStyle(g, s, m, now); break;
       case Page::Weather: drawWeather(g, m, now); break;
+      case Page::Progress: drawProgress(g, s, m); break;
       default: break;
     }
     if (!talking && m.page != Page::Home) drawPageDots(g, m);
@@ -355,44 +358,28 @@ void UiRenderer::render(const PetState& s, const UiModel& m, uint32_t now) {
 
 // ---- Status bar: wifi, clock, battery ----------------------------------------------------
 void UiRenderer::drawStatusBar(G* g, const UiModel& m, int y) {
-  // Wi-Fi: three arcs, dim when offline.
-  const int wx = cx_ - 80, wy = y + 2;
-  const uint16_t wc = m.wifiOn ? kWhite : kFaint;
-  for (int i = 0; i < 3; ++i) g->drawArc(wx, wy, 6 + i * 6, 4 + i * 6, 225, 315, wc);
-  g->fillCircle(wx, wy - 1, 2, wc);
-  if (!m.wifiOn) g->drawLine(wx - 12, wy - 18, wx + 12, wy + 2, kRed);
-
-  // Day / night icon at the far left.
-  if (m.night) pa::drawIcon(g, pa::Icon::Moon, cx_ - 128, y - 6, 18, kYellow);
-  else if (m.timeValid && !c_.wx.valid) pa::drawIcon(g, pa::Icon::Sun, cx_ - 128, y - 6, 20, kYellow);
-
-  // Clock
-  g->setFont(kFontMed);
+  // v3.8 (mockup): Wi-Fi, big clock, battery only when it matters. y = clock baseline.
+  ic::draw(m.wifiOn ? ic::Id::Wifi : ic::Id::WifiOff, cx_ - 78, y - 11);
+  if (m.night) ic::draw(ic::Id::MoonSmall, cx_ - 112, y - 12);
+  g->setFont(kFHead);
   char hm[6];
   if (m.timeValid) snprintf(hm, sizeof(hm), "%02u:%02u", m.hour, m.minute);
   else strcpy(hm, "--:--");
-  txt::drawCentered(g, hm, cx_, y + 4, kWhite);
-
-  // Battery: only when it matters (low or charging), like the home mockup.
+  txt::drawCentered(g, hm, cx_ + 4, y, kWhite);
   const bool showBatt = m.battery < 0 || m.battery < 20 || m.charging || m.page != Page::Home;
-  const int bx = cx_ + 70, by = y - 11, bw = 34, bh = 16;
-  if (!showBatt) {
-    if (m.muted) {
-      g->setFont(kFontSmall);
-      txt::draw(g, "x", bx + 8, by + 13, kDim);
+  const float bx = cx_ + 62, by = y - 20, bw = 30, bh = 15;
+  if (showBatt) {
+    aa::rrectStroke(bx, by, bw, bh, 4, 1.8f, aa::rgb(255, 255, 255));
+    aa::rrect(bx + bw + 1, by + 4.5f, 3, 6, 1.2f, aa::rgb(255, 255, 255), aa::rgb(255, 255, 255));
+    if (m.battery >= 0) {
+      const uint32_t c = m.battery < 20 ? aa::rgb(250, 80, 80) : (m.charging ? aa::rgb(110, 230, 130) : aa::rgb(255, 255, 255));
+      aa::rrect(bx + 3.5f, by + 3.5f, max(2.0f, (bw - 7) * m.battery / 100.0f), bh - 7, 1.5f, c, c);
     }
-    return;
+    if (m.charging) ic::draw(ic::Id::Bolt, (int)(bx + bw + 20), (int)(by + 7));
   }
-  g->drawRoundRect(bx, by, bw, bh, 3, kWhite);
-  g->fillRect(bx + bw, by + 5, 3, 6, kWhite);
-  if (m.battery >= 0) {
-    const uint16_t bc = m.battery < 20 ? kRed : (m.charging ? kGreen : kWhite);
-    g->fillRect(bx + 3, by + 3, (bw - 6) * m.battery / 100, bh - 6, bc);
-  }
-  if (m.charging) pa::drawIcon(g, pa::Icon::Bolt, bx + bw + 16, by + 8, 16, kYellow);
   if (m.muted) {
-    g->setFont(kFontSmall);
-    txt::draw(g, "x", bx + bw + 8, by + 13, kDim);
+    g->setFont(kFTiny);
+    txt::draw(g, "x", (int)bx + (showBatt ? 40 : 8), y - 6, kDim);
   }
 }
 
@@ -407,7 +394,14 @@ void UiRenderer::drawNightSky(G* g, uint32_t now) {
 }
 
 void UiRenderer::drawPageDots(G* g, const UiModel& m) {
-  kit::pageDots(g, cx_, 437, (int)Page::Count, (int)m.page);
+  // v3.8 (mockups): small white dot for the current page, grey for the others
+  const int n = (int)Page::Count, gap = 16;
+  for (int i = 0; i < n; ++i) {
+    const bool on = i == (int)m.page;
+    const uint32_t c = on ? aa::rgb(255, 255, 255) : aa::rgb(110, 106, 118);
+    aa::disc(cx_ - (n - 1) * gap / 2.0f + i * gap, 444, on ? 4.6f : 3.8f, c, c);
+  }
+  (void)g;
 }
 
 void UiRenderer::drawNameLine(G* g, const PetState& s, const UiModel& m, int baseline) {
@@ -523,21 +517,21 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
   const int pcx = cx - (int)lroundf(parX_ * 14);   // props further back move the other way
   const bool inPark = act == Activity::Walk && !m.pixelArt && sprite_;   // painted park backdrop
   if (allowScene && !inPark) drawEventScene(g, m, pcx, ground, size, now, false);
-  if (allowScene && !inPark) drawDecor(g, pcx, ground, size);
+  if (allowScene && !inPark && (act == Activity::None || act == Activity::Talk)) drawDecor(g, pcx, ground, size);
 
   // ---- Sleeping on the cushion (night, or napping) ----
   if (act == Activity::None && (s.asleep || m.dnd || (m.night && s.mood == Mood::Sleepy))) {
-    sc = min(sc, 5);   // curled up she is long: keep her on the rug
+    sc = min(sc, 7);   // curled up on the rug, as big as in the mockup
     const int w = 36 * sc, h = 18 * sc;
     cy = ground - h / 2 - 2 * sc;
-    pa::drawCushion(g, cx, cy + h / 2 - sc, w + 30, h / 2 + 34, pg.cushion);
+    if (pg.cushion) pa::drawCushion(g, cx, cy + h / 2 - sc, w + 30, h / 2 + 34, pg.cushion);
     pa::drawSleeping(g, cx - w / 2, cy - h / 2 + bob / 2, sc);
-    g->setFont(kFontBig);
-    const float t = (now % 2400) / 2400.0f;
-    txt::draw(g, "z", cx + w / 2 - 30 + (int)(t * 20), cy - h / 2 - (int)(t * 40), kDim);
-    g->setFont(kFontMed);
-    const float t2 = ((now + 1200) % 2400) / 2400.0f;
-    txt::draw(g, "Z", cx + w / 2 - 10 + (int)(t2 * 20), cy - h / 2 - 20 - (int)(t2 * 40), kWhite);
+    // "z z Z" rising to the right, as in the mockup
+    g->setFont(kFTitle);
+    txt::draw(g, "z", cx + 88, cy - h / 2 - 14, kWhite);
+    g->setFont(kFHead);
+    txt::draw(g, "z", cx + 114, cy - h / 2 - 34, kWhite);
+    txt::draw(g, "Z", cx + 140, cy - h / 2 - 58, kWhite);
     return;
   }
 
@@ -561,12 +555,14 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
     pa::drawRun(g, x, y, sc, frame);
     if (walk) {  // leash from the collar to the top right
       const int lx = x + 24 * sc, ly = y + 11 * sc;
-      for (int t = 0; t < 3; ++t) g->drawLine(lx + t, ly, cx + 150 + t, cy - 150, kRed);
+      if (m.pixelArt) for (int t = 0; t < 3; ++t) g->drawLine(lx + t, ly, cx + 150 + t, cy - 150, kRed);
+      else aa::line(lx, ly, cx + 170, cy - 170, 5, aa::rgb(220, 40, 50));
     } else {
       const float p = (since % 900) / 900.0f;
       const int bx = x + w + 10 + (int)(p * 30);
       const int byy = cy + h / 2 - 30 - (int)(fabsf(sinf(p * kPi * 2)) * 70);
-      pa::drawTennisBall(g, min(bx, cx + 160), byy, 14);
+      if (m.pixelArt) pa::drawTennisBall(g, min(bx, cx + 160), byy, 14);
+      else ic::draw(ic::Id::RedBall, x + w + 8, ground - 30);   // mockup: red ball at her nose
     }
     return;
   }
@@ -588,11 +584,19 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
           pa::drawSitting(g, cx - size / 2, cy - size / 2, sc, pa::Eyes::Happy, pa::Mouth::Tongue,
                           acc, crown);
         }
+        if (!m.pixelArt) {   // mockup: white swooshes around her
+          aa::arc(cx - 20, y + h / 2, size * 0.34f, 3.5f, 250, 340, aa::rgb(240, 240, 248), 210);
+          aa::arc(cx + 20, y + h / 2 + 6, size * 0.36f, 3.5f, 100, 165, aa::rgb(240, 240, 248), 210);
+        }
       } else {  // play dead: belly up, still, little stars
         pa::drawRun(g, x, y + 14, sc, 2, false, true);
-        for (int i = 0; i < 3; ++i) {
-          const float a = now / 300.0f + i * 2.1f;
-          pa::drawIcon(g, pa::Icon::Star, cx + 40 + (int)(cosf(a) * 30), y - 4 + (int)(sinf(a) * 10), 14, kYellow);
+        if (m.pixelArt) {
+          for (int i = 0; i < 3; ++i) {
+            const float a = now / 300.0f + i * 2.1f;
+            pa::drawIcon(g, pa::Icon::Star, cx + 40 + (int)(cosf(a) * 30), y - 4 + (int)(sinf(a) * 10), 14, kYellow);
+          }
+        } else {
+          ic::draw(ic::Id::Star, cx - 70, y - 30);   // mockup: one star above her
         }
       }
       return;
@@ -614,7 +618,7 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
       const bool open = (since / 250) & 1;
       mo = open ? pa::Mouth::Open : pa::Mouth::Smile;
       e = pa::Eyes::Big;
-      if (open) {
+      if (open && m.pixelArt) {
         g->setFont(kFontMed);
         txt::draw(g, m.italian ? "Bau!" : "Woof!", cx + size / 2 - 6, cy - size / 2 + 20, kYellow);
       }
@@ -625,10 +629,15 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
     earPhysics(pose, yTop, size, now);
     pose.eventHat = eventHat_;
     pa::drawSitting(g, cx - size / 2, (int)lroundf(yTop), sc, e, mo, acc, crown, pose);
-    if (since > 900) {  // sparkle: done!
-      const float a = since / 200.0f;
-      pa::drawIcon(g, pa::Icon::Star, cx - size / 2 - 10, cy - size / 2 + (int)(sinf(a) * 6), 18, kYellow);
-      pa::drawIcon(g, pa::Icon::Star, cx + size / 2 + 10, cy - size / 3 + (int)(cosf(a) * 6), 14, kYellow);
+    if (!m.pixelArt && tr != Trick::Sit) {   // mockup marks: yellow dashes by the paw / mouth, pink ones when jumping
+      const float yy = yTop + size / 5;
+      for (int i = 0; i < 3; ++i) {
+        const float a = (tr == Trick::Jump ? -30 + (i - 1) * 30 : 50 + (i - 1) * 32) * kPi / 180;
+        const float px = tr == Trick::Jump ? cx + size * 0.30f : cx + size * 0.42f;
+        const float py = tr == Trick::Paw ? yy + size * 0.18f : yy;
+        aa::line(px + sinf(a) * 18, py - cosf(a) * 18, px + sinf(a) * 38, py - cosf(a) * 38, 6,
+                 tr == Trick::Jump ? aa::rgb(255, 120, 170) : aa::rgb(255, 214, 50));
+      }
     }
     return;
   }
@@ -655,8 +664,8 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
   if (s.sick && act == Activity::None) {
     eyes = pa::Eyes::Sad;
     mouth = pa::Mouth::Flat;
-    pose.thermometer = true;
-    pose.sweat = true;
+    pose.thermometer = m.pixelArt;   // v3.8: ice bag + thermometer beside her instead
+    pose.sweat = m.pixelArt;
     pose.tail = 0;
   }
   if (act == Activity::Eat) {
@@ -774,101 +783,92 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
     txt::draw(g, m.italian ? "Bau!" : "Woof!", cx + size / 2 - 6, y + 20, kYellow);
   }
 
-  // ---- Scene props in front / around ----
-  if (act == Activity::Eat) {   // bowl on the rug, at her front paws
-    const int bw = 9 * sc;
-    if (!m.pixelArt) av::shadow(cx + size / 2 - bw / 3, ground - 2, bw * 2 / 3, bw / 6 + 2, 140);
-    pa::drawIcon(g, pa::Icon::Bowl, cx + size / 2 - bw / 3, ground - bw / 3, bw, kRed);
-  } else if (act == Activity::Bath) {   // porcelain tub with gold feet and foam
-    const int tw = size + 36, tx = cx - tw / 2;
-    const int tubTop = y + size * 5 / 8, tubBot = ground - 4;
-    for (int sx : {-1, 1}) g->fillRoundRect(cx + sx * (tw / 2 - 26) - 9, tubBot - 6, 18, 14, 6, rgb(214, 170, 80));
-    kit::gradRect(g, tx, tubTop, tw, tubBot - tubTop, 30, rgb(246, 247, 252), rgb(158, 172, 196));
-    g->fillRect(tx, tubTop, tw, 20, rgb(246, 247, 252));
-    g->fillRoundRect(tx - 8, tubTop - 6, tw + 16, 16, 8, kWhite);   // rim
-    g->drawFastHLine(tx - 2, tubTop + 9, tw + 4, rgb(190, 198, 214));
-    g->fillRoundRect(tx + 16, tubTop + 22, 10, tubBot - tubTop - 44, 5, rgb(255, 255, 255));   // gloss
-    for (int i = 0; i < 9; ++i) {   // foam along the rim
-      const int fx = tx + 6 + i * (tw - 12) / 8;
-      const int fr = 9 + ((i * 7) % 5) * 2;
-      g->fillCircle(fx, tubTop - 6 - (i & 1) * 4, fr, rgb(250, 252, 255));
-      g->drawCircle(fx, tubTop - 6 - (i & 1) * 4, fr, rgb(214, 226, 244));
+  // ---- Scene props in front / around (v3.8: glossy illustrations of the mockup) ----
+  if (m.pixelArt) {   // the old pixel art keeps its simple props
+    if (act == Activity::Eat) pa::drawIcon(g, pa::Icon::Bowl, cx + size / 2 - 3 * sc, ground - 3 * sc, 9 * sc, kRed);
+    else if (act == Activity::Gift) pa::drawGift(g, cx + size / 2 + 12, ground - 18, 42);
+    return;
+  }
+  const int headTop = y + size / 5;   // top of her head in the avatar box
+  auto yellowDashes = [&](float px, float py, float baseAng, uint32_t col) {   // "excited" marks
+    for (int i = 0; i < 3; ++i) {
+      const float a = (baseAng + (i - 1) * 32) * kPi / 180;
+      aa::line(px + sinf(a) * 18, py - cosf(a) * 18, px + sinf(a) * 36, py - cosf(a) * 36, 6, col);
     }
-    for (int i = 0; i < 7; ++i) {  // bubbles rising
-      const float t = ((now + i * 377) % 2000) / 2000.0f;
-      const int bx = cx - size / 2 + (i * 53) % (size + 10);
-      const int byy = tubTop - 10 - (int)(t * 140);
-      const int br = 5 + i % 3 * 3;
-      g->drawCircle(bx, byy, br, rgb(190, 225, 255));
-      g->drawPixel(bx - br / 2, byy - br / 2, kWhite);
-    }
-  } else if (act == Activity::Vet) {
-    pa::drawIcon(g, pa::Icon::Medic, cx - size / 2 - 22, y + 30, 40, kRed);
-    if (since > 3000) {  // all better
-      for (int i = 0; i < 3; ++i) {
-        const float t = ((since + i * 500) % 1500) / 1500.0f;
-        pa::drawHeart(g, cx + size / 2 + 10 + i * 12, y + 40 - (int)(t * 60), 16, kPink);
-      }
-    }
-  } else if (act == Activity::Welcome) {
-    for (int i = 0; i < 6; ++i) {
-      const float t = ((now + i * 330) % 2000) / 2000.0f;
-      const int hx = cx - size / 2 - 20 + (i * 47) % (size + 40);
-      pa::drawHeart(g, hx, cy + size / 3 - (int)(t * 150), 14 + (i % 3) * 4, kPink);
-    }
-  } else if (act == Activity::Gift) {
-    const int gy = ground - 18;
-    pa::drawGift(g, cx + size / 2 + 12, gy, 42);
-    const float a = now / 250.0f;
-    for (int i = 0; i < 4; ++i) {
-      pa::drawIcon(g, pa::Icon::Star, cx + size / 2 + 12 + (int)(cosf(a + i * 1.57f) * 36),
-                   gy - 20 + (int)(sinf(a + i * 1.57f) * 20), 10, kYellow);
-    }
+  };
+  if (act == Activity::Eat) {   // pink bowl with kibble in front of her, two hearts
+    aa::shadow(cx + 18, ground + 2, 78, 10, 150);
+    ic::draw(ic::Id::BowlPinkBig, cx + 18, ground - 22);
+    ic::draw(ic::Id::Heart, cx + 132, headTop - 8);
+    ic::draw(ic::Id::HeartSmall, cx + 152, headTop + 44);
+  } else if (act == Activity::Bath) {   // white tub with foam, soap bubbles around
+    ic::draw(ic::Id::Tub, cx, ground - 56);
+    static const int16_t kB[][3] = {{-148, -70, 1}, {-122, -42, 0}, {-158, -8, 0}, {104, -178, 1}, {142, -136, 1},
+                                    {120, -96, 0}, {-98, -150, 0}, {160, -60, 0}};
+    for (auto& b : kB) ic::draw(b[2] ? ic::Id::Bubble : ic::Id::BubbleSmall, cx + b[0], ground + b[1] - 60);
+  } else if (act == Activity::Vet) {   // stethoscope on her chest, first-aid kit, a heart
+    const float nx = cx, ny = y + size * 0.62f;
+    aa::arc(nx, ny - 26, 34, 4, 120, 240, aa::rgb(70, 70, 80));
+    aa::line(nx - 30, ny - 9, nx - 22, ny + 26, 4, aa::rgb(70, 70, 80));
+    aa::disc(nx - 22, ny + 32, 9, aa::rgb(220, 224, 232), aa::rgb(150, 156, 170));
+    aa::disc(nx - 22, ny + 32, 4, aa::rgb(120, 126, 140), aa::rgb(90, 96, 110));
+    aa::shadow(cx + 118, ground + 2, 58, 9, 150);
+    ic::draw(ic::Id::Medkit, cx + 118, ground - 42);
+    ic::draw(ic::Id::HeartSmall, cx + 74, headTop + 38);
+  } else if (act == Activity::Welcome) {   // two pink hearts either side
+    ic::draw(ic::Id::HeartSmall, cx - 128, headTop + 92);
+    ic::draw(ic::Id::Heart, cx + 132, headTop + 14);
+  } else if (act == Activity::Gift) {   // big gift in front of her, sparkles
+    aa::shadow(cx, ground + 2, 80, 10, 150);
+    ic::draw(ic::Id::GiftBig, cx, ground - 56);
+    ic::draw(ic::Id::Sparkle, cx - 140, headTop + 56);
+    ic::draw(ic::Id::SparkleSmall, cx - 118, headTop + 100);
+    ic::draw(ic::Id::Sparkle, cx + 136, headTop + 24);
+    ic::draw(ic::Id::SparkleSmall, cx + 152, headTop + 70);
   } else if (act == Activity::None && q == Quirk::None) {
-    if (s.sick) {
-      // nothing more: thermometer and sweat drop are on the face
-    } else if (s.mood == Mood::Happy) {  // yellow sparkle lines around the head
-      const float ph = (now % 1200) / 1200.0f;
-      const int len = 10 + (int)(ph * 8);
-      for (int i = 0; i < 6; ++i) {
-        const float ang = (-150 + i * 24 + (i > 2 ? 72 : 0)) * kPi / 180;
-        const int r0 = size / 2 + 6;
-        for (int t = 0; t < 3; ++t) {
-          g->drawLine(cx + (int)(cosf(ang) * r0) + t, cy - size / 6 + (int)(sinf(ang) * r0),
-                      cx + (int)(cosf(ang) * (r0 + len)) + t, cy - size / 6 + (int)(sinf(ang) * (r0 + len)),
-                      kYellow);
-        }
-      }
-    } else if (s.mood == Mood::Hungry) {  // thought bubble with a bowl
-      const int tx = cx + size / 2 + 10, ty = y + 6;
-      g->fillCircle(cx + size / 2 - 14, y + size / 4, 6, kWhite);
-      g->fillCircle(cx + size / 2 - 2, y + size / 8, 9, kWhite);
-      g->fillEllipse(tx + 18, ty - 22, 44, 32, kWhite);
-      pa::drawIcon(g, pa::Icon::Bowl, tx + 18, ty - 20, 46, kRed);
+    // Mood marks of the "Stati e umori" mockup row.
+    if (s.sick) {   // ice bag on her head, thermometer beside her
+      ic::draw(ic::Id::IceBag, cx, headTop - 10);
+      ic::draw(ic::Id::Thermometer, cx + 128, headTop + 50);
+    } else if (s.mood == Mood::Happy) {
+      ic::draw(ic::Id::Heart, cx + 96, headTop - 24);
+    } else if (s.mood == Mood::Hungry) {
+      ic::draw(ic::Id::Thought, cx + 92, headTop - 30);
     } else if (s.mood == Mood::Curious || s.mood == Mood::Alert) {
-      g->setFont(kFontHuge);
-      txt::draw(g, s.mood == Mood::Curious ? "?" : "!", cx + size / 2, y + 30, kYellow);
-    } else if (s.mood == Mood::Sleepy) {
-      g->setFont(kFontMed);
-      txt::draw(g, "z", cx + size / 2, y + 20 - (int)((now % 2000) / 100), kDim);
+      const float qx = cx + 100, qy = headTop - 30;
+      const uint32_t yc = aa::rgb(255, 214, 50);
+      if (s.mood == Mood::Alert) {
+        aa::line(qx, qy - 22, qx - 2, qy + 10, 10, yc);
+        aa::disc(qx - 3, qy + 26, 6, yc, yc);
+      } else {
+        aa::arc(qx, qy - 12, 14, 9, -75, 175, yc);
+        aa::line(qx + 1, qy + 2, qx, qy + 12, 9, yc);
+        aa::disc(qx, qy + 28, 6, yc, yc);
+      }
     }
   }
+  (void)yellowDashes;
 }
 
 // ---- Screens ---------------------------------------------------------------------------------
 void UiRenderer::drawHome(G* g, const PetState& s, const UiModel& m, uint32_t now) {
-  drawStatusBar(g, m, 58);
   const bool scene = s.activity != Activity::None && s.activity != Activity::Talk;
+  const bool trick = s.activity == Activity::Trick;
   const bool bubble = scene && now - a_.replyShownMs < kReplyFreshMs && a_.replySeq != 0;
-  if (!m.night && !scene) drawWeatherBadge(g, cx_, 92);
+  // Care scenes have their own big title (mockup); home, states and tricks the status bar.
+  if (!scene || trick) drawStatusBar(g, m, 58);
+  if (!m.night && (!scene || trick)) drawWeatherBadge(g, cx_, 101);
   if (!scene && drawClipIfAny(g, s.mood, now)) {
     // MJPEG clip replaces the dog
   } else {
-    const int dx = cx_ + (int)lroundf(parX_ * 6), dy = homeDogCY(s) + (int)lroundf(parY_ * 4);
+    const int feet = scene && !trick ? kSceneDogFeetY : kHomeDogFeetY;
+    // Scenes and tricks show her a little closer (bigger), as in the mockup.
+    const int dsc = scene && !m.pixelArt && s.activity != Activity::Walk ? min(8, dogScale(s) + 1) : dogScale(s);
+    const int dx = cx_ + (int)lroundf(parX_ * 6), dy = feet - 16 * dsc + (int)lroundf(parY_ * 4);
     if (!m.pixelArt && sprite_ && s.activity == Activity::None) {   // soft contact shadow on the rug
       av::shadow(dx, kHomeDogFeetY - 4, 13 * dogScale(s), 3 * dogScale(s) / 2 + 4, 150);
     }
-    drawDogScene(g, s, m, dx, dy, dogScale(s), now, true);
+    drawDogScene(g, s, m, dx, dy, dsc, now, true);
   }
   if (m.pixelArt) drawWeatherFx(g, m, now);   // the room shows the weather through its window
   if (bubble) {
@@ -1068,6 +1068,18 @@ void UiRenderer::drawTimer(G* g, const UiModel& m, uint32_t now) {
   const bool work = m.pomo == companion::Pomo::Work;
   const uint32_t c = work || !on ? aa::rgb(248, 94, 152) : aa::rgb(80, 214, 120);
   const float frac = on ? (float)m.pomoRemainS / (float)max<uint32_t>(1, m.pomoTotalS) : 1.0f;
+  if (!on) {   // v3.8 idle, mockup "Tutte le schermate": big tomato, "25 min", "Avvia"
+    kit::headTitle(g, cx_, 72, ic::Id::TomatoSmall, "Pomodoro");
+    aa::shadow(cx_, 286, 80, 12, 150);
+    ic::draw(ic::Id::TomatoBig, cx_, 196);
+    char t[16];
+    snprintf(t, sizeof(t), "%lu min", (unsigned long)(m.pomoTotalS >= 60 ? m.pomoTotalS / 60 : 25));
+    g->setFont(kFHead);
+    txt::drawCentered(g, t, cx_, 340, kWhite);
+    kit::pinkPill(g, cx_, 390, it ? "Avvia" : "Start", 54, 170);
+    (void)now;
+    return;
+  }
   kit::title(g, cx_, 57, ic::Id::Tomato, "Pomodoro");
   const int cy = kPomoCY;
   aa::ring(cx_, cy, 153, 14, aa::rgb(58, 48, 70));
@@ -1123,61 +1135,84 @@ void UiRenderer::drawTimer(G* g, const UiModel& m, uint32_t now) {
   (void)now;
 }
 
+// v3.8, mockups "Accessori" and "Stile": the first card is the accessories
+// overview (no accessory), then Pepita wears each one in the room.
 void UiRenderer::drawStyle(G* g, const PetState& s, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
-  kit::header(g, cx_, 92, pa::Icon::Hanger, kPink, it ? "Stile" : "Style");
-  const Stage cur = stageForLevel(levelForXp(s.xp));
   const uint8_t a = m.styleSel;
+  if (a == 0) {
+    g->fillScreen(kBlack);
+    g->setFont(kFHead);
+    txt::drawCentered(g, it ? "Accessori" : "Accessories", cx_, 92, kWhite);
+    ic::draw(ic::Id::AccBow, 150, 170);
+    ic::draw(ic::Id::AccBandana, 322, 176);
+    ic::draw(ic::Id::AccHat, 148, 278);
+    ic::draw(ic::Id::AccGlasses, 322, 276);
+    ic::draw(ic::Id::AccCrown, cx_, 362);
+    kit::arrows(g, cx_, 232, 206, rgb(246, 166, 196));
+    const bool none = m.accessory == 0;
+    g->setFont(kFTiny);
+    txt::drawCentered(g, none ? (it ? "Scorri per provarli" : "Swipe to try them")
+                              : (it ? "Tocca per toglierli" : "Tap to take it off"),
+                      cx_, 428, rgb(190, 184, 204));
+    return;
+  }
+  const Stage cur = stageForLevel(levelForXp(s.xp));
   const uint8_t need = accessoryUnlockLevel(a);
   const bool shopItem = a >= kFirstShopAccessory;
   const bool unlocked = shopItem ? progress::ownsAccessory(a) : levelForXp(s.xp) >= need;
-  // soft spotlight under Pepita
-  g->fillEllipse(cx_, kStyleDogY + 84, 92, 16, rgb(40, 30, 50));
-  g->fillEllipse(cx_, kStyleDogY + 84, 70, 11, rgb(56, 42, 68));
-  const int sc = 5, size = 32 * sc;
+  drawRoom(g, m, now, true);
+  shade(0, 0, w_, 150, 0, 150);
+  drawStatusBar(g, m, 50);
+  kit::headTitle(g, cx_, 106, ic::Id::HdrHanger, it ? "Stile" : "Style");
+  const int sc = 7, size = 32 * sc;
   pa::Pose pose;
-  pose.tail = (int8_t)roundf(sinf(now / 110.0f) * 2);
-  pa::drawSitting(g, cx_ - size / 2, kStyleDogY - size / 2, sc, pa::Eyes::Happy, pa::Mouth::Smile, a,
+  aa::shadow(cx_, kStyleDogY + 104, 84, 14, 150);
+  pa::drawSitting(g, cx_ - size / 2, kStyleDogY + 6 - size / 2, sc, pa::Eyes::Happy, pa::Mouth::Smile, a,
                   cur == Stage::Champion, pose);
-  if (!unlocked) {
-    g->fillCircle(cx_ + 70, kStyleDogY + 50, 24, kit::kGlass);
-    pa::drawIcon(g, pa::Icon::Lock, cx_ + 70, kStyleDogY + 50, 28, kDim);
-  }
-  kit::arrows(g, cx_, kStyleDogY, 178, rgb(200, 180, 230));
-  g->setFont(kFontMed);
-  txt::drawCentered(g, accessoryName(a), cx_, 352, unlocked ? kWhite : kDim);
+  kit::arrows(g, cx_, kStyleDogY, 196, rgb(246, 166, 196));
+  // dark band under the name, as the mockup's lower vignette
+  shade(0, 350, w_, h_ - 350, 0, 90);
+  g->setFont(kFBig);
+  txt::drawCentered(g, accessoryName(a), cx_ + 1, 377, kBlack);
+  txt::drawCentered(g, accessoryName(a), cx_, 376, unlocked ? kWhite : rgb(190, 184, 204));
+  g->setFont(kFSmallB);
   if (unlocked && a == m.accessory) {
-    g->setFont(kFontSmallBold);
     const char* t = it ? "Indossato" : "Equipped";
-    const int w = txt::width(g, t) + 56;
-    g->fillRoundRect(cx_ - w / 2, 368, w, 32, 16, kit::kGlass);
-    g->drawRoundRect(cx_ - w / 2, 368, w, 32, 16, kGreen);
-    pa::drawIcon(g, pa::Icon::Check, cx_ - w / 2 + 20, 384, 16, kGreen);
-    txt::draw(g, t, cx_ - w / 2 + 34, 390, kWhite);
+    const int w = txt::width(g, t) + 66;
+    aa::rrect(cx_ - w / 2, 390, w, 40, 20, aa::rgb(62, 58, 70), aa::rgb(36, 34, 42), 235);
+    aa::rrectStroke(cx_ - w / 2, 390, w, 40, 20, 1.4f, aa::rgb(130, 126, 140));
+    aa::line(cx_ - w / 2 + 20, 410, cx_ - w / 2 + 27, 417, 3.4f, aa::rgb(110, 220, 120));
+    aa::line(cx_ - w / 2 + 27, 417, cx_ - w / 2 + 40, 402, 3.4f, aa::rgb(110, 220, 120));
+    txt::draw(g, t, cx_ - w / 2 + 50, 416, kWhite);
   } else {
     char info[40];
     if (!unlocked && shopItem) strcpy(info, it ? "Lo trovi nel negozio" : "Available in the shop");
     else if (!unlocked) snprintf(info, sizeof(info), it ? "Si sblocca al Lv.%u" : "Unlocks at Lv.%u", need);
     else strcpy(info, it ? "Tocca Pepita per indossarlo" : "Tap Pepita to wear it");
-    g->setFont(kFontSmall);
-    txt::drawCentered(g, info, cx_, 390, kDim);
+    if (!unlocked) ic::draw(ic::Id::Lock, cx_ - txt::width(g, info) / 2 - 16, 409);
+    txt::drawCentered(g, info, cx_ + (unlocked ? 0 : 10), 416, rgb(220, 216, 228));
   }
 }
 
+// v3.8, mockup "Menu azioni": six glass discs around the pink paw, page dots.
 void UiRenderer::drawMenu(G* g, const UiModel& m, uint32_t now) {
-  for (int i = 0; i < kMenuItems; ++i) {
+  const int page = m.menuPage % kMenuPages;
+  for (int j = 0; j < 6; ++j) {
     int x, y;
-    menuPos(i, cx_, cy_, x, y);
-    kit::gradDisc(g, x, y, kMenuBtnR, rgb(64, 52, 80), rgb(24, 18, 32));
-    g->drawCircle(x, y, kMenuBtnR, kit::scale(kMenu[i].color, 0.45f));
-    pa::drawIcon(g, kMenu[i].icon, x, y, 34, kMenu[i].color);
+    menuPos(j, cx_, cy_, x, y);
+    aa::shadow(x, y + 6, kMenuBtnR + 2, kMenuBtnR + 2, 110);
+    aa::disc(x, y, kMenuBtnR, aa::rgb(62, 58, 70), aa::rgb(30, 28, 36), 240);
+    aa::ring(x, y, kMenuBtnR - 0.8f, 1.6f, aa::rgb(110, 106, 120), 210);
+    aa::arc(x, y, kMenuBtnR - 3, 1.6f, -60, 60, aa::rgb(170, 166, 180), 90);
+    ic::draw(kMenu[kMenuSlots[page][j]].icon, x, y);
   }
-  kit::gradDisc(g, cx_, cy_, 82, rgb(50, 38, 62), rgb(16, 12, 22));
-  pa::drawIcon(g, pa::Icon::Paw, cx_, cy_ - 34, 34, kPink);
-  g->setFont(kFontSmallBold);
-  txt::drawCentered(g, m.italian ? "Cosa facciamo?" : "What shall we do?", cx_, cy_ + 12, kWhite);
-  g->setFont(kFontSmall);
-  txt::drawCentered(g, m.italian ? "B: chiudi" : "B: close", cx_, cy_ + 38, kDim);
+  ic::draw(ic::Id::PawHuge, cx_, cy_ - 12);
+  g->setFont(kFBig);
+  txt::drawCentered(g, m.italian ? "Cura Pepita" : "Pepita care", cx_, cy_ + 50, kWhite);
+  for (int i = 0; i < kMenuPages; ++i) aa::disc(cx_ - (kMenuPages - 1) * 9 + i * 18, 448, 4.5f,
+                                                i == page ? aa::rgb(255, 255, 255) : aa::rgb(96, 92, 104),
+                                                i == page ? aa::rgb(255, 255, 255) : aa::rgb(96, 92, 104));
   (void)now;
 }
 
@@ -1242,45 +1277,51 @@ void UiRenderer::drawNotice(G* g, const PetState& s, uint32_t now) {
   }
 }
 
+// v3.8, mockup "Registrazione": purple mic over the title, a ringed microphone
+// between two waveforms, the elapsed time and a red stop pill.
 void UiRenderer::drawVoice(G* g, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
-  kit::header(g, cx_, 96, pa::Icon::Mic, kPurple, it ? "Parla con Pepita" : "Talk to Pepita");
-  const int my = 214;
-  if (m.voiceRecording) {
-    g->fillArc(cx_, cy_, 226, 220, 0, 360, rgb(40, 32, 52));
-    g->fillArc(cx_, cy_, 226, 220, -90, -90 + 360 * m.voiceProgress, kPurple);
-    // waveform bars on both sides of the microphone
-    if (now - a_.lastWaveMs > 60) {
-      a_.lastWaveMs = now;
-      a_.wave[a_.waveHead] = max(0.08f, min(1.0f, m.voiceLevel * (0.6f + frand() * 0.8f)));
-      a_.waveHead = (a_.waveHead + 1) % 24;
-    }
-    for (int i = 0; i < 7; ++i) {
-      const float v = a_.wave[(a_.waveHead + 24 - 1 - i) % 24];
-      const int hgt = 8 + (int)(v * (60 - i * 5));
-      const uint16_t c = kit::mix(kPurple, rgb(60, 44, 90), i / 7.0f);
-      g->fillRoundRect(cx_ - 84 - i * 13, my - hgt / 2, 6, hgt, 3, c);
-      g->fillRoundRect(cx_ + 78 + i * 13, my - hgt / 2, 6, hgt, 3, c);
-    }
-    const int pulse = (int)(m.voiceLevel * 14);
-    g->drawCircle(cx_, my, 64 + pulse, rgb(120, 80, 200));
-    g->drawCircle(cx_, my, 65 + pulse, rgb(90, 60, 160));
-    kit::gradDisc(g, cx_, my, 58, rgb(150, 96, 230), rgb(80, 40, 140));
-    pa::drawIcon(g, pa::Icon::Mic, cx_, my, 56, kWhite);
+  ic::draw(ic::Id::MicPurpleSmall, cx_, 70);
+  g->setFont(kFHead);
+  txt::drawCentered(g, it ? "Parla con Pepita" : "Talk to Pepita", cx_, 136, kWhite);
+  const int my = 232;
+  const bool rec = m.voiceRecording;
+  // waveform: seven bars each side, tallest in the middle (mockup), scaled by the voice level
+  static const float kShape[7] = {0.55f, 0.95f, 0.7f, 1.0f, 0.6f, 0.8f, 0.4f};
+  if (rec && now - a_.lastWaveMs > 60) {
+    a_.lastWaveMs = now;
+    a_.wave[a_.waveHead] = max(0.08f, min(1.0f, m.voiceLevel * (0.6f + frand() * 0.8f)));
+    a_.waveHead = (a_.waveHead + 1) % 24;
+  }
+  for (int i = 0; i < 7; ++i) {
+    const float lv = rec ? 0.45f + 0.55f * a_.wave[(a_.waveHead + 24 - 1 - i) % 24] : 0.45f;
+    const float hb = 10 + 46 * kShape[i] * lv;
+    const uint32_t c = aa::rgb(190 - i * 8, 150 - i * 6, 250 - i * 10);
+    const uint8_t al = (uint8_t)(255 - i * 22);
+    aa::line(cx_ - 100 - i * 13, my - hb / 2, cx_ - 100 - i * 13, my + hb / 2, 5, c, al);
+    aa::line(cx_ + 100 + i * 13, my - hb / 2, cx_ + 100 + i * 13, my + hb / 2, 5, c, al);
+  }
+  aa::disc(cx_, my, 76, aa::rgb(150, 110, 230), aa::rgb(110, 70, 200), 40);
+  aa::disc(cx_, my, 70, aa::rgb(30, 22, 44), aa::rgb(18, 14, 28));
+  aa::ring(cx_, my, 70, 4.5f, aa::rgb(184, 146, 250));
+  if (rec) aa::arc(cx_, my, 80, 3, 0, 360 * m.voiceProgress, aa::rgb(210, 180, 255), 200);
+  ic::draw(ic::Id::MicPurple, cx_, my);
+  if (rec) {
     char t[12];
     const uint32_t ms = (uint32_t)(m.voiceProgress * 6000);
     snprintf(t, sizeof(t), "0:%02lu", (unsigned long)(ms / 1000));
-    g->setFont(kFontMed);
-    txt::drawCentered(g, t, cx_, 312, kWhite);
-    g->setFont(kFontSmall);
-    txt::drawCentered(g, it ? "Ti ascolto..." : "Listening...", cx_, 340, kDim);
-    kit::pill(g, cx_, 384, 200, 38, it ? "Rilascia A per inviare" : "Release A to send", kRed, kit::scale(kRed, 0.7f));
+    g->setFont(kFBig);
+    txt::drawCentered(g, t, cx_, 342, kWhite);
+    // red stop pill: release A to send
+    aa::rrect(cx_ - 66, 362, 132, 50, 25, aa::rgb(240, 96, 112), aa::rgb(200, 50, 72));
+    aa::rrect(cx_ - 64, 364, 128, 18, 9, aa::rgb(255, 255, 255), aa::rgb(255, 255, 255), 30);
+    aa::rrect(cx_ - 11, 376, 22, 22, 4, aa::rgb(255, 255, 255), aa::rgb(240, 236, 240));
+    g->setFont(kFTiny);
+    txt::drawCentered(g, it ? "Rilascia A per inviare" : "Release A to send", cx_, 436, rgb(190, 184, 204));
   } else {
-    kit::gradDisc(g, cx_, my, 58, rgb(70, 50, 110), rgb(36, 26, 60));
-    pa::drawIcon(g, pa::Icon::Mic, cx_, my, 56, rgb(190, 170, 230));
-    g->setFont(kFontMed);
-    txt::drawCentered(g, it ? "Ci penso..." : "Thinking...", cx_, 320, kWhite);
-    drawThinkingDots(g, cx_, 364, now);
+    g->setFont(kFBig);
+    txt::drawCentered(g, it ? "Ci penso..." : "Thinking...", cx_, 352, kWhite);
+    drawThinkingDots(g, cx_, 388, now);
   }
 }
 

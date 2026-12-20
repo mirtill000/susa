@@ -6,6 +6,7 @@
 #define FONT_BIN(n)                                                  \
   extern "C" const uint8_t _binary_assets_fonts_##n##_vlw_start[]; \
   extern "C" const uint8_t _binary_assets_fonts_##n##_vlw_end[];
+FONT_BIN(head)
 FONT_BIN(title)
 FONT_BIN(big)
 FONT_BIN(label)
@@ -16,6 +17,8 @@ FONT_BIN(smallb)
 FONT_BIN(tiny)
 FONT_BIN(digits)
 FONT_BIN(serif)
+FONT_BIN(lv)
+FONT_BIN(serifbig)
 #undef FONT_BIN
 
 namespace uifont {
@@ -30,7 +33,7 @@ struct Entry {
 };
 
 #define E(n) {&n, _binary_assets_fonts_##n##_vlw_start, _binary_assets_fonts_##n##_vlw_end, {}}
-Entry gFonts[] = {E(title), E(big), E(label), E(body), E(small), E(fact), E(smallb), E(tiny), E(digits), E(serif)};
+Entry gFonts[] = {E(head), E(title), E(big), E(label), E(body), E(small), E(fact), E(smallb), E(tiny), E(digits), E(serif), E(lv), E(serifbig)};
 #undef E
 
 bool gDone = false, gOk = false;
@@ -38,7 +41,7 @@ bool gDone = false, gOk = false;
 }  // namespace
 
 // Defined after the wrappers so that they are destroyed first at exit.
-lgfx::VLWfont title, big, label, body, small, fact, smallb, tiny, digits, serif;
+lgfx::VLWfont head, title, big, label, body, small, fact, smallb, tiny, digits, serif, lv, serifbig;
 
 bool init() {
   if (gDone) return gOk;

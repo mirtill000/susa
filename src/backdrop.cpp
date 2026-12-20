@@ -11,6 +11,8 @@ extern "C" const uint8_t _binary_assets_room_day_jpg_start[];
 extern "C" const uint8_t _binary_assets_room_day_jpg_end[];
 extern "C" const uint8_t _binary_assets_room_eve_jpg_start[];
 extern "C" const uint8_t _binary_assets_room_eve_jpg_end[];
+extern "C" const uint8_t _binary_assets_room_scene_jpg_start[];
+extern "C" const uint8_t _binary_assets_room_scene_jpg_end[];
 extern "C" const uint8_t _binary_assets_room_night_jpg_start[];
 extern "C" const uint8_t _binary_assets_room_night_jpg_end[];
 extern "C" const uint8_t _binary_assets_park_jpg_start[];
@@ -45,6 +47,7 @@ const Src kSrc[(int)Id::Count] = {
     {_binary_assets_g_snow_jpg_start, _binary_assets_g_snow_jpg_end, 466},
     {_binary_assets_g_garden_jpg_start, _binary_assets_g_garden_jpg_end, 466},
     {_binary_assets_g_wood_jpg_start, _binary_assets_g_wood_jpg_end, 466},
+    {_binary_assets_room_scene_jpg_start, _binary_assets_room_scene_jpg_end, 466 + 2 * kRoomMargin},
 };
 
 // Two slots: the room (one variant at a time) and the scene (park or the
@@ -96,7 +99,7 @@ bool ensure(Slot& s, Id id) {
 
 bool blit(Id id, uint16_t* fb, int w, int h, int offX, int offY) {
   if (!fb) return false;
-  Slot& s = id >= Id::Park ? gPark : gRoom;
+  Slot& s = id >= Id::Park && id != Id::RoomScene ? gPark : gRoom;
   if (!ensure(s, id)) return false;
   const int side = kSrc[(int)id].size;
   const int m = (side - w) / 2;

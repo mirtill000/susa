@@ -23,13 +23,14 @@
 #include "tools.h"
 #include "weather.h"
 
-enum class Page : uint8_t { Home = 0, Needs, Agenda, Tools, Timer, Memory, Style, Weather, Count };
+enum class Page : uint8_t { Home = 0, Needs, Agenda, Tools, Timer, Memory, Style, Weather, Progress, Count };
 
 // Full-screen panels opened from the menu (or by events) on top of the pages.
 enum class Overlay : uint8_t { None = 0, Arcade, Shop, Challenges, Briefing, Answer, NoteView, Relax, Walk,
                                Settings, Tricks };
 
 constexpr int kMenuItems = 12;
+constexpr int kMenuPages = 2;   // v3.8: 6 buttons per page
 constexpr int kAgendaTabs = 5;   // notes, shopping, to-do, reminders, calendar
 constexpr int kAgendaRows = 4;
 
@@ -49,8 +50,10 @@ struct UiModel {
   Page page = Page::Home;
   Overlay overlay = Overlay::None;
   int overlaySel = 0;             // arcade game / shop item shown
+  bool overlayCover = false;      // v3.8: arcade / shop show their cover first (mockup)
   uint32_t overlaySinceMs = 0;
   bool menuOpen = false;
+  uint8_t menuPage = 0;           // v3.8: menu page (6 buttons each)
   uint8_t agendaTab = 0;
   int agendaScroll = 0;
   tools::Tool tool = tools::Tool::None;
@@ -115,7 +118,7 @@ class UiRenderer {
   HitResult hitTest(const UiModel& m, int x, int y) const;
   // Item ids currently listed on the Agenda page (refreshed while drawing).
   assist::List agendaList(uint8_t tab) const;
-  int menuItemAt(int x, int y) const;          // -1 = none
+  int menuItemAt(int x, int y, int page) const;   // -1 = none
   int noticeButtonAt(int x, int y) const;      // 1 = yes, 0 = no, -1 = none
   bool dogAt(int x, int y, const PetState& s) const;
   int styleArrowAt(int x, int y) const;        // -1 left, +1 right, 0 none
@@ -137,6 +140,8 @@ class UiRenderer {
   void showLevelUp(uint32_t nowMs) { a_.levelUpMs = nowMs ? nowMs : 1; a_.confettiMs = nowMs; }
   static constexpr uint32_t kLevelUpMs = 5000;
   void blinkAt(uint32_t ms) { a_.blinkStartMs = ms; a_.nextBlinkMs = ms + 4000; }  // previews
+  // Previews: no idle quirk for a while (still frames of the mockups).
+  void holdQuirks(uint32_t nowMs) { a_.quirk = Quirk::None; a_.nextQuirkMs = nowMs + 3600000; }
   uint32_t frames() const { return frames_; }
   uint32_t lastFrameUs() const { return lastFrameUs_; }
   int width() const { return w_; }
@@ -172,6 +177,7 @@ class UiRenderer {
   void drawOverlay(G* g, const PetState& s, const UiModel& m, uint32_t now);
   // v3.4 screens (ui_screens.cpp)
   void drawLevelUp(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  void drawProgress(G* g, const PetState& s, const UiModel& m);   // v3.8 page
   void drawWeather(G* g, const UiModel& m, uint32_t now);
   void drawSettings(G* g, const UiModel& m, uint32_t now);
   void drawTricks(G* g, const PetState& s, const UiModel& m, uint32_t now);
@@ -182,7 +188,8 @@ class UiRenderer {
   // Scenery (ui_screens.cpp)
   void drawSky(G* g, const UiModel& m, uint32_t now);
   // v3.4: Pepita's painted living room (returns false if unavailable -> sky).
-  bool drawRoom(G* g, const UiModel& m, uint32_t now);
+  // bare: the room without the rug (v3.8 care scenes and tricks).
+  bool drawRoom(G* g, const UiModel& m, uint32_t now, bool bare = false);
   void drawWindow(G* g, const UiModel& m, int dx, int dy, uint32_t now);
   backdrop::Id roomVariant(const UiModel& m) const;
   void drawWeatherFx(G* g, const UiModel& m, uint32_t now);

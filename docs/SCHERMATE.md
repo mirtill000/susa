@@ -1,4 +1,4 @@
-# CavieBuddy 3.7 – recap di funzionalità e schermate
+# CavieBuddy 3.8 – recap di funzionalità e schermate
 
 Questo documento descrive **ogni schermata** dell'orologio, cosa contiene, da
 dove si apre, gli stati possibili e le interazioni. Tra parentesi quadre c'è il
@@ -7,13 +7,60 @@ rigenera con `tools/screen_preview/build.sh`).
 
 ---
 
+## Novità 3.8 – tutte le schermate dai mockup
+
+Le schermate del mockup "Tutte le schermate e le funzionalità" sono state
+realizzate come immagini statiche, senza animazioni
+([confronto](novita_3_8.jpg)).
+
+**Stati e umori [127–133].** Pepita è nella stanza serale, con un segno per
+ogni umore: cuore, "?", "!", nuvoletta con la ciotola, "z z Z", borsa del
+ghiaccio e termometro.
+
+**Scene di cura [134–140].** In alto c'è un titolo con un'icona, in basso un
+pulsante rosa:
+- *Dai da mangiare*;
+- ▶ per *Gioca*;
+- *Parti* per la passeggiata;
+- *Lava Pepita*;
+- *Visita* dal veterinario.
+
+*Bentornato* e *Regalo* non hanno pulsante.
+
+**Trucchi a voce [141–147].** Ogni trucco ha i suoi segni e in basso il
+microfono rosa con il nome del trucco.
+
+**Copertine nuove:**
+- *Sala giochi* [148]: palla e osso, pulsante "Gioca". Seguono le carte dei
+  giochi [149–150].
+- *Negozio* [151]: negozietto, pulsante "Entra". Seguono gli articoli [152].
+
+**Pagine e pannelli:**
+- Pomodoro [153]: pomodoro grande e "Avvia".
+- *Attività di oggi* [154]: caselle di spunta.
+- *Progressi* [155]: pagina nuova, con livello, barra e punti esperienza.
+- *Level Up!* [156]: con il nastro.
+- *Meteo* [157]: il Duomo al tramonto.
+- *Impostazioni* [158]: righe di vetro, interruttore viola.
+- *Trucchi* [159]: pulsanti rotondi.
+- *Relax* [160]: tramonto sul mare per "Respira con Pepita 4-7-8".
+- *Parla con Pepita* [161]: microfono viola, forma d'onda, pulsante stop rosso.
+- *Menu* [162–163]: sei pulsanti di vetro intorno a "Cura Pepita", su due
+  pagine. A o uno scorrimento cambia pagina.
+- *Stile* [164–166]: la prima carta è la griglia *Accessori*, poi Pepita in
+  stanza con il nome e "Indossato".
+
+**Barra di stato e pallini.** La barra mostra Wi-Fi e un orologio grande; la
+batteria compare solo se è scarica o in carica. I pallini pagina sono bianco
+(quello attivo) e grigio.
+
 ## Novità 3.7 – vita quotidiana dal mockup
 
 Le pagine Stato, Agenda, Strumenti, Cronometro, Pomodoro e Memoria seguono il
 mockup "Vita quotidiana" (dettagli nelle sezioni 3–7):
 - fondo nero, titoli più grandi in alto con icone lucide a colori;
 - testo antialias (carattere Inter) e forme con bordi morbidi;
-- pallini pagina con quello attivo giallo (su tutte le pagine).
+- pallini pagina con quello attivo giallo (dalla 3.8 bianco e grigio).
 
 ## Novità 3.6 – la nuova Home
 
@@ -392,7 +439,13 @@ con il bordo colorato, su un anello di raggio 160, in senso orario dall'alto:
 
 La configurazione Wi-Fi si apre ora da *Impostazioni → Wi-Fi*.
 
-Al centro: "Cosa facciamo?" e, sotto in grigio, "B: chiudi". Di notte giochi
+Dalla 3.8 i pulsanti sono divisi su due pagine da sei:
+- pagina 1 (come nel mockup): Bagnetto, Veterinario, Impostazioni, Relax,
+  Sala giochi, Pappa;
+- pagina 2: Gioco, Passeggiata, Trucchi, Negozio, Attività, Buongiorno.
+
+A o uno scorrimento cambia pagina; B chiude il menu. Al centro ci sono la
+zampa rosa e "Cura Pepita". Di notte giochi
 e passeggiate rispondono con il toast "Shh... ora si dorme".
 
 ---

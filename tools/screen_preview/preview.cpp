@@ -408,5 +408,48 @@ int main() {
     strcpy(t.facts[2], "Ha un po\u2019 paura del temporale"); strcpy(t.facts[3], "Si emoziona quando torni");
     t.fact_count = 4; t.tricks_done = 12; shot("126_mock_memory", t, mm);
   }
+  // v3.8: every screen of the mockup "Tutte le schermate" (18°, 10:42, no quirks)
+  {
+    preview::wx.sky = weather::Sky::Clear; preview::wx.temp = 18;
+    UiModel mm = model();
+    const Mood moods[] = {Mood::Idle, Mood::Happy, Mood::Curious, Mood::Hungry, Mood::Sleepy, Mood::Alert, Mood::Idle};
+    const char* names[] = {"127_m_normale", "128_m_felice", "129_m_curiosa", "130_m_affamata", "131_m_stanca",
+                           "132_m_allerta", "133_m_malata"};
+    for (int i = 0; i < 7; ++i) {
+      PetState t = base(); t.mood = moods[i]; t.sick = i == 6; t.asleep = i == 4;
+      ui.holdQuirks(gFakeMs);
+      shot(names[i], t, mm, 50);
+    }
+    const Activity acts[] = {Activity::Eat, Activity::Play, Activity::Walk, Activity::Bath, Activity::Vet,
+                             Activity::Welcome, Activity::Gift};
+    const char* an[] = {"134_m_mangia", "135_m_gioca", "136_m_passeggiata", "137_m_bagnetto", "138_m_veterinario",
+                        "139_m_bentornato", "140_m_regalo"};
+    for (int i = 0; i < 7; ++i) shot(an[i], inScene(acts[i], 1200), mm, 0);
+    const char* tn[] = {"141_m_seduta", "142_m_zampa", "143_m_rotola", "144_m_salta", "145_m_abbaia", "146_m_gira",
+                        "147_m_morto"};
+    for (int i = 0; i < 7; ++i) shot(tn[i], inScene(Activity::Trick, 1200, (uint8_t)(i + 1)), mm, 0);
+    // pages and panels of the mockup
+    UiModel o = model();
+    o.overlay = Overlay::Arcade; o.overlayCover = true; shot("148_m_sala_giochi", base(), o);
+    o.overlayCover = false; o.overlaySel = (int)games::Kind::Simon - 1; shot("149_m_memory", base(), o);
+    o.overlaySel = (int)games::Kind::Dig - 1; shot("150_m_trova_osso", base(), o);
+    o.overlay = Overlay::Shop; o.overlayCover = true; shot("151_m_negozio", base(), o);
+    o.overlayCover = false; o.overlaySel = 1; shot("152_m_negozio_item", base(), o);
+    o = model(); o.page = Page::Timer; shot("153_m_pomodoro", base(), o);
+    o.overlay = Overlay::Challenges; shot("154_m_attivita", base(), o);
+    o = model(); o.page = Page::Progress; shot("155_m_progressi", base(), o);
+    { PetState lv = base(); lv.xp = 5 * 20 * 6; ui.showLevelUp(gFakeMs + 20001); shot("156_m_level_up", lv, model(), 900); ui.dismissLevelUp(); }
+    o = model(); o.page = Page::Weather; o.hour = 19; o.minute = 30; shot("157_m_meteo", base(), o);
+    o = model(); o.overlay = Overlay::Settings; o.wifiOn = true; strcpy(o.wifiSsid, "Casa-WiFi"); shot("158_m_impostazioni", base(), o);
+    o = model(); o.overlay = Overlay::Tricks; { PetState t = base(); t.trick = 2; shot("159_m_trucchi", t, o); }
+    o = model(); o.overlay = Overlay::Relax; o.overlaySel = 5; shot("160_m_relax", base(), o);
+    o = model(); o.voiceRecording = true; o.voiceLevel = 0.7f; o.voiceProgress = 0.83f; shot("161_m_parla", base(), o);
+    o = model(); o.menuOpen = true; shot("162_m_menu", base(), o);
+    o.menuPage = 1; shot("163_m_menu_2", base(), o);
+    o = model(); o.page = Page::Style; o.styleSel = 0; shot("164_m_accessori", base(), o);
+    o.styleSel = 8; o.accessory = 8; shot("165_m_stile", base(), o);
+    o.styleSel = 5; o.accessory = 0; shot("166_m_stile_festa", base(), o);
+    preview::wx.temp = 14;
+  }
   return 0;
 }

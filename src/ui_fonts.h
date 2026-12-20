@@ -13,6 +13,7 @@ namespace uifont {
 
 bool init();   // false if a font failed to load (the GFX fonts stay usable)
 
+extern lgfx::VLWfont head;     // Inter SemiBold 34: scene titles, clock, pills (v3.8)
 extern lgfx::VLWfont title;    // Inter SemiBold 28: page titles
 extern lgfx::VLWfont big;      // Inter SemiBold 23
 extern lgfx::VLWfont label;    // Inter SemiBold 20
@@ -22,6 +23,8 @@ extern lgfx::VLWfont fact;     // Inter Medium 16
 extern lgfx::VLWfont smallb;   // Inter SemiBold 17
 extern lgfx::VLWfont tiny;     // Inter Medium 14
 extern lgfx::VLWfont digits;   // Inter Bold 75, digits : . - only
-extern lgfx::VLWfont serif;    // DejaVu Serif Bold 31, letters and digits
+extern lgfx::VLWfont serif;
+extern lgfx::VLWfont lv;        // Inter SemiBold 50, "Lv.0-9" only (v3.8)
+extern lgfx::VLWfont serifbig;  // DejaVu Serif Bold 46, "Level Up!" only (v3.8)    // DejaVu Serif Bold 31, letters and digits
 
 }  // namespace uifont

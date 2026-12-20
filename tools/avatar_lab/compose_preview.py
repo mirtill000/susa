@@ -3,7 +3,9 @@ import os, sys
 from PIL import Image
 D = os.path.join(os.path.dirname(__file__), "out")
 import struct
-pack = open(os.path.join(os.path.dirname(__file__), "..", "..", "assets", "pepita.avp"), "rb").read()
+sys.path.insert(0, os.path.dirname(__file__))
+import pack_z
+pack = pack_z.load()
 n = struct.unpack_from("<4sHH", pack)[1]
 meta = {}
 for i in range(n):

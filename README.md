@@ -95,6 +95,42 @@ and gyroscope (auto-detected by M5Unified; see [Motion sensor](#motion-sensor)).
 - **Fix:** the seasonal note no longer overwrote the event field sent to
   Claude. It is now called `festivity`.
 
+**3.8 – every screen from the mockups.** The screens of the mockup "Tutte le
+schermate e le funzionalità" are now on the watch, as static pictures
+(animations come later).
+
+![3.8: mockup on top, firmware below](docs/novita_3_8.jpg)
+
+- **States and moods:** Pepita in the evening room, with a small mark for each
+  mood: heart, "?", "!", food cloud, "z z Z", ice bag and thermometer.
+- **Care scenes:** a title with an icon at the top and a pink button at the
+  bottom. The scenes are *Mangia*, *Gioca*, *Passeggiata*, *Bagnetto*,
+  *Veterinario*, *Bentornato* and *Regalo*, each with large drawn objects
+  (bowl, ball, tub with bubbles, first-aid kit, gift).
+- **Voice tricks:** each trick has its own marks and a microphone with the
+  trick's name.
+- **New cover screens:** *Sala giochi* (ball and bone, "Gioca") and *Negozio*
+  (little shop, "Entra") come before the cards.
+- **Pages and panels:**
+  - New *Progressi* page.
+  - *Attività di oggi* with check boxes.
+  - Pomodoro with the big tomato and "Avvia".
+  - *Level Up!* with a ribbon.
+  - *Meteo* with the Duomo at sunset.
+  - *Impostazioni* with glass rows.
+  - *Trucchi* as round buttons.
+  - *Parla con Pepita* with the waveform.
+  - *Relax* with the sunset for *Respira con Pepita 4-7-8*.
+  - *Stile* with the *Accessori* grid.
+- **Menu:** six glass buttons around *Cura Pepita*. There are two pages: swipe
+  or press A to turn the page.
+- **Status bar:** Wi-Fi, a large clock, and the battery only when it matters.
+  The page dots are white and grey.
+- **Memory and flash:**
+  - The icons are stored as a palette (about 700 KB of PSRAM instead of RGBA).
+  - The avatar pack is zlib-compressed and unpacked at boot.
+  - Flash use is 85.7%.
+
 **3.7 – daily-life pages from the mockup.** *Stato*, *Agenda*, *Strumenti*,
 *Cronometro*, *Pomodoro* and *Memoria* now follow the "Vita quotidiana"
 mockup.

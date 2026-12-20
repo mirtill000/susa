@@ -41,52 +41,211 @@ enum class Id : uint8_t {
   HeartSmall,
   HeartsOutline,
   Star,
+  Gear,
+  GearSmall,
+  Bag,
+  Speaker,
+  Globe,
+  Info,
+  Bright,
+  MicWhite,
+  TrkSit,
+  TrkPaw,
+  TrkRoll,
+  TrkJump,
+  TrkBark,
+  TrkSpin,
+  TrkDead,
+  Lock,
+  Duomo,
+  SunBig,
+  SunSmall,
+  MoonSmall,
+  CloudSmall,
+  Wifi,
+  WifiOff,
+  BowlPinkBig,
+  RedBall,
+  Tub,
+  Bubble,
+  BubbleSmall,
+  Medkit,
+  GiftBig,
+  Thought,
+  IceBag,
+  Thermometer,
+  HdrBowl,
+  HdrBall,
+  HdrPaw,
+  HdrMedic,
+  HdrHouse,
+  HdrGift,
+  HdrDrop,
+  HdrGamepad,
+  HdrTrophy,
+  HdrBone,
+  HdrBars,
+  MicPink,
+  CheckOn,
+  CheckOff,
+  Sparkle,
+  SparkleSmall,
+  ShopFront,
+  AccBow,
+  AccBandana,
+  AccHat,
+  AccGlasses,
+  AccCrown,
+  BeachBall,
+  BoneBig,
+  BoneA,
+  BoneB,
+  BoneC,
+  MemoryCards,
+  TomatoBig,
+  Ribbon,
+  Medal,
+  MnFood,
+  MnShower,
+  MnVet,
+  MnGamepad,
+  MnGear,
+  MnMoon,
+  MnBall,
+  MnTree,
+  MnTricks,
+  MnShop,
+  MnTrophy,
+  MnSunrise,
+  HdrHanger,
+  PawHuge,
+  MicPurple,
+  MicPurpleSmall,
   Count
 };
 
 struct Rect {
-  uint16_t x, y;
-  uint8_t w, h;
+  uint16_t x, y, w, h;
 };
 
-constexpr int kAtlasW = 256, kAtlasH = 281;
+constexpr int kAtlasW = 512, kAtlasH = 1469;
 
 constexpr Rect kRects[] = {
-    {0, 0, 34, 34},  // Smile
-    {35, 0, 38, 30},  // Bowl
-    {74, 0, 30, 30},  // Bolt
-    {105, 0, 30, 30},  // Drop
-    {136, 0, 34, 34},  // Heart
-    {171, 0, 30, 30},  // Coin
-    {202, 0, 28, 28},  // Flame
-    {0, 35, 30, 30},  // Paw
-    {31, 35, 34, 34},  // PawBig
-    {66, 35, 36, 36},  // CalendarPink
-    {103, 35, 30, 30},  // TabNote
-    {134, 35, 30, 30},  // TabCart
-    {165, 35, 30, 30},  // TabCheck
-    {196, 35, 30, 30},  // TabBell
-    {0, 72, 30, 30},  // TabCalendar
-    {31, 72, 32, 32},  // Done
-    {64, 72, 30, 30},  // Ring
-    {95, 72, 36, 36},  // Wrench
-    {132, 72, 36, 36},  // StopwatchPink
-    {169, 72, 62, 62},  // ToolStopwatch
-    {0, 135, 64, 64},  // ToolChef
-    {65, 135, 58, 58},  // ToolDrop
-    {124, 135, 60, 60},  // ToolDice
-    {185, 135, 40, 40},  // Play
-    {0, 200, 34, 34},  // PauseWhite
-    {35, 200, 40, 40},  // Tomato
-    {76, 200, 30, 30},  // TomatoSmall
-    {107, 200, 30, 30},  // TomatoOff
-    {138, 200, 48, 34},  // Laptop
-    {187, 200, 28, 28},  // PausePink
-    {216, 200, 26, 26},  // StopPink
-    {0, 241, 40, 40},  // Brain
-    {41, 241, 24, 24},  // HeartSmall
-    {66, 241, 40, 40},  // HeartsOutline
-    {107, 241, 26, 26},  // Star
+    {383, 1336, 34, 34},  // Smile
+    {279, 1377, 38, 30},  // Bowl
+    {318, 1377, 30, 30},  // Bolt
+    {349, 1377, 30, 30},  // Drop
+    {418, 1336, 34, 34},  // Heart
+    {380, 1377, 30, 30},  // Coin
+    {306, 1412, 28, 28},  // Flame
+    {411, 1377, 30, 30},  // Paw
+    {453, 1336, 34, 34},  // PawBig
+    {187, 1336, 36, 36},  // CalendarPink
+    {442, 1377, 30, 30},  // TabNote
+    {473, 1377, 30, 30},  // TabCart
+    {0, 1412, 30, 30},  // TabCheck
+    {31, 1412, 30, 30},  // TabBell
+    {62, 1412, 30, 30},  // TabCalendar
+    {199, 1377, 32, 32},  // Done
+    {93, 1412, 30, 30},  // Ring
+    {224, 1336, 36, 36},  // Wrench
+    {261, 1336, 36, 36},  // StopwatchPink
+    {445, 1043, 62, 62},  // ToolStopwatch
+    {335, 1043, 64, 64},  // ToolChef
+    {122, 1124, 58, 58},  // ToolDrop
+    {0, 1124, 60, 60},  // ToolDice
+    {176, 1291, 40, 40},  // Play
+    {0, 1377, 34, 34},  // PauseWhite
+    {217, 1291, 40, 40},  // Tomato
+    {124, 1412, 30, 30},  // TomatoSmall
+    {155, 1412, 30, 30},  // TomatoOff
+    {35, 1377, 48, 34},  // Laptop
+    {335, 1412, 28, 28},  // PausePink
+    {480, 1412, 26, 26},  // StopPink
+    {258, 1291, 40, 40},  // Brain
+    {149, 1443, 24, 24},  // HeartSmall
+    {299, 1291, 40, 40},  // HeartsOutline
+    {0, 1443, 26, 26},  // Star
+    {84, 1377, 34, 34},  // Gear
+    {27, 1443, 26, 26},  // GearSmall
+    {119, 1377, 34, 34},  // Bag
+    {364, 1412, 28, 28},  // Speaker
+    {393, 1412, 28, 28},  // Globe
+    {422, 1412, 28, 28},  // Info
+    {451, 1412, 28, 28},  // Bright
+    {181, 1124, 40, 58},  // MicWhite
+    {251, 1238, 46, 46},  // TrkSit
+    {90, 1291, 42, 42},  // TrkPaw
+    {439, 1238, 44, 44},  // TrkRoll
+    {298, 1238, 46, 46},  // TrkJump
+    {0, 1291, 44, 44},  // TrkBark
+    {45, 1291, 44, 44},  // TrkSpin
+    {345, 1238, 46, 46},  // TrkDead
+    {174, 1443, 22, 22},  // Lock
+    {0, 446, 300, 170},  // Duomo
+    {0, 1185, 52, 52},  // SunBig
+    {186, 1412, 30, 30},  // SunSmall
+    {54, 1443, 26, 26},  // MoonSmall
+    {197, 1443, 32, 22},  // CloudSmall
+    {309, 1443, 26, 20},  // Wifi
+    {336, 1443, 26, 20},  // WifiOff
+    {137, 1043, 128, 74},  // BowlPinkBig
+    {61, 1124, 60, 60},  // RedBall
+    {0, 617, 344, 132},  // Tub
+    {340, 1291, 40, 40},  // Bubble
+    {230, 1443, 22, 22},  // BubbleSmall
+    {282, 855, 112, 88},  // Medkit
+    {345, 617, 150, 128},  // GiftBig
+    {291, 750, 118, 100},  // Thought
+    {387, 1124, 96, 54},  // IceBag
+    {419, 956, 30, 80},  // Thermometer
+    {232, 1377, 46, 32},  // HdrBowl
+    {381, 1291, 40, 40},  // HdrBall
+    {41, 1336, 38, 38},  // HdrPaw
+    {422, 1291, 40, 40},  // HdrMedic
+    {463, 1291, 40, 40},  // HdrHouse
+    {0, 1336, 40, 40},  // HdrGift
+    {133, 1291, 42, 42},  // HdrDrop
+    {81, 1443, 36, 26},  // HdrGamepad
+    {217, 1412, 26, 30},  // HdrTrophy
+    {253, 1443, 32, 22},  // HdrBone
+    {118, 1443, 30, 26},  // HdrBars
+    {80, 1336, 26, 38},  // MicPink
+    {244, 1412, 30, 30},  // CheckOn
+    {275, 1412, 30, 30},  // CheckOff
+    {286, 1443, 22, 22},  // Sparkle
+    {363, 1443, 14, 14},  // SparkleSmall
+    {0, 0, 340, 264},  // ShopFront
+    {0, 956, 170, 86},  // AccBow
+    {0, 855, 130, 100},  // AccBandana
+    {242, 956, 176, 84},  // AccHat
+    {222, 1124, 164, 58},  // AccGlasses
+    {0, 1043, 136, 80},  // AccCrown
+    {301, 446, 150, 150},  // BeachBall
+    {131, 855, 150, 100},  // BoneBig
+    {298, 1336, 84, 36},  // BoneA
+    {53, 1185, 80, 52},  // BoneB
+    {134, 1185, 80, 52},  // BoneC
+    {0, 265, 300, 180},  // MemoryCards
+    {301, 265, 180, 180},  // TomatoBig
+    {0, 750, 290, 104},  // Ribbon
+    {171, 956, 70, 86},  // Medal
+    {215, 1185, 52, 52},  // MnFood
+    {268, 1185, 52, 52},  // MnShower
+    {321, 1185, 52, 52},  // MnVet
+    {134, 1336, 52, 37},  // MnGamepad
+    {106, 1238, 50, 50},  // MnGear
+    {374, 1185, 52, 52},  // MnMoon
+    {427, 1185, 52, 52},  // MnBall
+    {0, 1238, 52, 52},  // MnTree
+    {392, 1238, 46, 46},  // MnTricks
+    {202, 1238, 48, 48},  // MnShop
+    {157, 1238, 44, 50},  // MnTrophy
+    {53, 1238, 52, 52},  // MnSunrise
+    {154, 1377, 44, 34},  // HdrHanger
+    {266, 1043, 68, 68},  // PawHuge
+    {400, 1043, 44, 64},  // MicPurple
+    {107, 1336, 26, 38},  // MicPurpleSmall
 };
 
 }  // namespace ic

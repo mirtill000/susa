@@ -16,6 +16,8 @@ enum class Id : uint8_t {
   RoomDay = 0, RoomEve, RoomNight, Park,
   // v3.5 arcade games (tools/room_lab/build_games.py)
   Meadow, Night, Snow, Garden, Wood,
+  // v3.8 evening room without the rug, a bit darker (care scenes and tricks)
+  RoomScene,
   Count
 };
 

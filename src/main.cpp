@@ -103,6 +103,7 @@ void wake(uint32_t now) {
 
 void openOverlay(Overlay o, uint32_t now) {
   gC.m.overlay = o;
+  gC.m.overlayCover = o == Overlay::Arcade || o == Overlay::Shop;   // v3.8: cover first
   gC.m.overlaySinceMs = now;
   gC.m.menuOpen = false;
 }
@@ -334,6 +335,11 @@ void handleOverlay(const m5::touch_detail_t& t, uint32_t now) {
     const int n = gC.m.overlay == Overlay::Arcade ? games::kGameCount : progress::shopCount();
     if (h.hit == Hit::Back) {
       gC.m.overlay = Overlay::None;
+    } else if (gC.m.overlayCover) {   // cover: a tap on the pill or the arrows enters
+      if (h.hit != Hit::None) {
+        gC.m.overlayCover = false;
+        sfx::play(sfx::Id::Click);
+      }
     } else if (h.hit == Hit::Prev || h.hit == Hit::Next) {
       gC.m.overlaySel = (gC.m.overlaySel + (h.hit == Hit::Next ? 1 : n - 1)) % n;
       sfx::play(sfx::Id::Click);
@@ -605,15 +611,25 @@ void handleInput(const PetState& s, uint32_t now) {
   }
   if (M5.BtnB.wasClicked()) {
     gC.m.menuOpen = !gC.m.menuOpen;
+    gC.m.menuPage = 0;
     sfx::play(sfx::Id::Click);
     return;
   }
 
   // ---- Menu ----
   if (gC.m.menuOpen) {
-    if (M5.BtnA.wasClicked()) gC.m.menuOpen = false;
+    // v3.8: two pages of six buttons; A or a swipe turns the page
+    if (M5.BtnA.wasClicked()) {
+      gC.m.menuPage = (gC.m.menuPage + 1) % kMenuPages;
+      sfx::play(sfx::Id::Click);
+    }
+    if (t.wasFlicked() && abs(t.distanceX()) > 60 && abs(t.distanceX()) > abs(t.distanceY())) {
+      gC.m.menuPage = (gC.m.menuPage + (t.distanceX() < 0 ? 1 : kMenuPages - 1)) % kMenuPages;
+      sfx::play(sfx::Id::Click);
+      return;
+    }
     if (t.wasClicked()) {
-      const int i = gUi.menuItemAt(t.x, t.y);
+      const int i = gUi.menuItemAt(t.x, t.y, gC.m.menuPage);
       if (i >= 0) runMenuItem(i, now);
       else gC.m.menuOpen = false;
     }

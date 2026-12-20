@@ -26,10 +26,12 @@ SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
 
 TEXT = [chr(c) for c in range(0x20, 0x7F)] + list("°·×àèéìòóùÀÈÉÌÒÙ’–…€")
 DIGITS = list(" 0123456789:.-")
-NAME = [c for c in TEXT if c.isalnum() or c in " .-'’"]   # pet names
+HEAD = [c for c in TEXT if c.isalnum() or c in " !?.,:'’-°/+%"]   # big titles
+NAME = [c for c in TEXT if c.isalnum() or c in " .-'’!"]   # pet names
 
 # name, font file, pixel size, character set
 FONTS = [
+    ("head", INTER % "SemiBold", 34, HEAD),    # v3.8 scene titles, clock, pills
     ("title", INTER % "SemiBold", 28, TEXT),   # page titles ("Agenda")
     ("big", INTER % "SemiBold", 23, TEXT),     # "Ricorda:", "Acqua", "Lv.5"
     ("label", INTER % "SemiBold", 20, TEXT),   # tool names, "Trucchi fatti:"
@@ -39,7 +41,9 @@ FONTS = [
     ("smallb", INTER % "SemiBold", 17, TEXT),  # "320 / 500 XP", "Carattere:"
     ("tiny", INTER % "Medium", 14, TEXT),      # tab captions
     ("digits", INTER % "Bold", 75, DIGITS),    # "02:16.2", "17:23"
-    ("serif", SERIF, 31, NAME),                # pet name on the Stato page
+    ("serif", SERIF, 31, NAME),
+    ("lv", INTER % "SemiBold", 50, list(" Lv.0123456789")),   # v3.8 "Lv.5" on Progressi
+    ("serifbig", SERIF, 46, list(" LevlUp!")),                # v3.8 arched "Level Up!"                # pet name on the Stato page
 ]
 
 

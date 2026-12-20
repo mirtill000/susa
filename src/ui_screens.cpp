@@ -28,19 +28,26 @@ using namespace uistyle;
 namespace {
 
 constexpr int kWalkBtnY = 414;
-constexpr int kRelaxChipY = 384;
+constexpr int kRelaxChipY = 420;   // v3.8: timer / volume chips under the play pill
+constexpr int kRelaxPillY = 364;
 constexpr int kAgendaY0 = 187;
 constexpr int kAgendaRowH = 52;
 constexpr int kAgendaTabY = 129;   // centre of the tab tiles
 constexpr int kAgendaTabW = 66;
 constexpr int kToolDX = 89, kToolY0 = 165, kToolY1 = 326, kToolR = 79;   // tools grid
 constexpr int kSwBtnY = 361, kSwBtnDX = 115;                              // stopwatch buttons
-constexpr int kSetY0 = 124, kSetRowH = 50, kSetRows = 5;                  // settings rows
-constexpr int kTrickCount = 7, kTrickW = 150, kTrickH = 42;               // tricks grid
+constexpr int kSetY0 = 154, kSetRowH = 54, kSetRows = 5;                  // settings rows (v3.8)
+constexpr int kTrickCount = 7, kTrickW = 84, kTrickH = 84;                // tricks: round buttons (v3.8)
 
+// v3.8 mockup "Trucchi": round glass buttons, 4 on the first row, 3 below.
 void trickPos(int i, int cx, int& x, int& y) {
-  y = 140 + (i / 2) * 52;
-  x = (i == 6) ? cx : cx + (i % 2 ? 80 : -80);
+  if (i < 4) {
+    y = 196;
+    x = cx + (int)((i - 1.5f) * 92);
+  } else {
+    y = 314;
+    x = cx + (i - 5) * 96;
+  }
 }
 
 const char* const kWeekIt[] = {"Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"};
@@ -181,7 +188,8 @@ HitResult UiRenderer::hitTest(const UiModel& m, int x, int y) const {
   if (m.overlay != Overlay::None) {
     if (m.overlay == Overlay::Relax) {
       if (y < 105) r.hit = Hit::Back;
-      else if (abs(y - kRelaxChipY) < 28 && abs(x - cx_) < 150) {
+      else if (abs(y - kRelaxPillY) < 30 && abs(x - cx_) < 70) r.hit = Hit::Center;
+      else if (abs(y - kRelaxChipY) < 24 && abs(x - cx_) < 150) {
         r.hit = Hit::Chip;
         r.index = x < cx_ ? 0 : 1;  // timer, volume
       } else if (x < 105 && abs(y - (cy_ - 30)) < 90) r.hit = Hit::Prev;
@@ -749,72 +757,94 @@ void UiRenderer::drawWalk(G* g, const PetState& s, const UiModel& m, uint32_t no
   (void)s;
 }
 
+// v3.8, mockup "Tutte le schermate": a cover ("Sala giochi", ball and bone,
+// "Gioca"), then one card per game with the same layout.
 void UiRenderer::drawArcade(G* g, const PetState& s, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
-  kit::header(g, cx_, 92, pa::Icon::Gamepad, kPink, it ? "Sala giochi" : "Arcade");
   const int n = games::kGameCount;
+  if (m.overlayCover) {
+    drawRoom(g, m, now, true);
+    kit::headTitle(g, cx_, 72, ic::Id::HdrGamepad, it ? "Sala giochi" : "Arcade");
+    aa::shadow(296, 330, 70, 12, 170);
+    ic::draw(ic::Id::BeachBall, 300, 250);
+    aa::shadow(140, 352, 66, 9, 150);
+    ic::draw(ic::Id::BoneBig, 136, 314);
+    kit::pinkPill(g, cx_, 398, it ? "Gioca" : "Play", 56, 170);
+    kit::sceneDots(cx_, 457, 3, 0);
+    return;
+  }
   const games::Kind k = (games::Kind)(m.overlaySel + 1);
   const uint8_t lvl = levelForXp(s.xp);
   const uint8_t need = games::unlockLevel(k);
   const bool locked = lvl < need;
-  const int ty = 186;
-  // neighbours, smaller and dimmer
-  for (int side = -1; side <= 1; side += 2) {
-    const games::Kind nk = (games::Kind)((m.overlaySel + side + n) % n + 1);
-    const int x = cx_ + side * 106;
-    kit::card(g, x - 36, ty - 36, 72, 72, 18);
-    drawGameIcon(g, (int)nk, x, ty, 44, lvl < games::unlockLevel(nk));
+  if (k == games::Kind::Dig) gameBg(g, (int)backdrop::Id::Meadow);
+  else drawRoom(g, m, now, true);
+  // header: icon + game name (Inter 34 when it fits, else 28)
+  const ic::Id hic = k == games::Kind::Simon ? ic::Id::HdrTrophy : (k == games::Kind::Dig ? ic::Id::HdrBone : ic::Id::HdrGamepad);
+  g->setFont(kFHead);
+  const char* name = games::name(k, it);
+  kit::headTitle(g, cx_, 72, hic, name, txt::width(g, name) + ic::width(hic) + 14 > 330 ? kFTitle : kFHead);
+  // illustration
+  const int iy = 222;
+  if (k == games::Kind::Simon) {
+    ic::draw(ic::Id::MemoryCards, cx_, iy + 4);
+  } else if (k == games::Kind::Dig) {
+    ic::draw(ic::Id::BoneB, cx_ - 92, iy - 30);
+    ic::draw(ic::Id::BoneA, cx_ + 20, iy + 40);
+    ic::draw(ic::Id::BoneC, cx_ + 108, iy - 14);
+    ic::draw(ic::Id::BoneB, cx_ - 40, iy + 96);
+  } else {
+    aa::shadow(cx_, iy + 92, 80, 10, 150);
+    aa::disc(cx_, iy, 86, aa::rgb(96, 62, 120), aa::rgb(44, 26, 60), 235);
+    aa::ring(cx_, iy, 86, 2.2f, aa::rgb(200, 150, 240), 200);
+    drawGameIcon(g, (int)k, cx_, iy, 96, locked);
   }
-  const float bob = sinf(now / 300.0f) * 3;
-  if (locked) kit::card(g, cx_ - 52, ty - 52, 104, 104, 24, false);
-  else kit::gradRect(g, cx_ - 52, ty - 52, 104, 104, 24, rgb(120, 70, 150), rgb(60, 32, 84));
-  g->drawRoundRect(cx_ - 52, ty - 52, 104, 104, 24, locked ? kit::kGlassEdge : rgb(210, 150, 255));
-  drawGameIcon(g, (int)k, cx_, ty + (int)bob, 66, locked);
-  g->setFont(kFontMed);
-  txt::drawCentered(g, games::name(k, it), cx_, 278, locked ? kDim : kWhite);
-  g->setFont(kFontSmall);
+  // record / lock line
   char l[48];
-  if (k >= games::Kind::Maze) {   // motion game badge
-    const char* b = m.imu ? (it ? "inclina l'orologio" : "tilt the watch")
-                          : (games::needsMotion(k) ? (it ? "serve il giroscopio" : "needs the motion sensor")
-                                                   : (it ? "versione touch" : "touch version"));
-    g->setFont(kFontTiny);
-    txt::drawCentered(g, b, cx_, 396, m.imu ? kBlue : kDim);
-    g->setFont(kFontSmall);
-  }
+  g->setFont(kFSmallB);
   if (locked) {
     snprintf(l, sizeof(l), it ? "Si sblocca al Lv.%u" : "Unlocks at Lv.%u", need);
-    pa::drawIcon(g, pa::Icon::Lock, cx_ - txt::width(g, l) / 2 - 14, 296, 16, kDim);
-    txt::drawCentered(g, l, cx_ + 8, 302, kDim);
   } else if (!m.imu && games::needsMotion(k)) {
-    txt::drawCentered(g, it ? "Sensore di movimento non trovato" : "No motion sensor found", cx_, 302, kDim);
+    strlcpy(l, it ? "Serve il sensore di movimento" : "Needs the motion sensor", sizeof(l));
   } else {
     const int best = games::best(k);
-    if (best) {
-      if (games::lowerIsBetter(k)) snprintf(l, sizeof(l), "Record: %d ms", best);
-      else snprintf(l, sizeof(l), "Record: %d", best);
-    } else {
-      strlcpy(l, it ? "Nessun record ancora" : "No record yet", sizeof(l));
-    }
-    txt::drawCentered(g, l, cx_, 302, kDim);
-    kit::pill(g, cx_, 346, 140, 40, it ? "Gioca!" : "Play!", kit::kPinkBtn, kit::kPinkBtnLo, kWhite, kFontMed);
+    if (!best) strlcpy(l, it ? "Nessun record ancora" : "No record yet", sizeof(l));
+    else if (games::lowerIsBetter(k)) snprintf(l, sizeof(l), "Record: %d ms", best);
+    else snprintf(l, sizeof(l), "Record: %d", best);
   }
-  kit::arrows(g, cx_, ty, 196, rgb(200, 180, 230));
-  kit::dots(g, cx_, 422, n, m.overlaySel, kPink);
+  const int lw = txt::width(g, l) + 34;
+  shade(cx_ - lw / 2, 326, lw, 30, 15, 120);
+  txt::drawCentered(g, l, cx_, 347, locked ? rgb(200, 196, 210) : kWhite);
+  if (locked) {
+    ic::draw(ic::Id::Lock, cx_, 398);
+  } else {
+    kit::pinkPill(g, cx_, 398, k == games::Kind::Simon ? (it ? "Inizia" : "Start") : (it ? "Gioca" : "Play"), 56, 170);
+  }
+  kit::arrows(g, cx_, iy, 200, rgb(230, 220, 240));
+  kit::sceneDots(cx_, 457, 3, m.overlaySel * 3 / n);
 }
 
 void UiRenderer::drawShop(G* g, const PetState& s, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
   const progress::State pg = progress::get();
-  kit::header(g, cx_, 92, pa::Icon::Shop, kPink, it ? "Negozio" : "Shop");
+  if (m.overlayCover) {   // v3.8 mockup: pink paw, the little shop, "Entra"
+    drawRoom(g, m, now, true);
+    ic::draw(ic::Id::PawBig, cx_, 62);
+    aa::shadow(cx_, 330, 160, 14, 170);
+    ic::draw(ic::Id::ShopFront, cx_, 208);
+    kit::pinkPill(g, cx_, 398, it ? "Entra" : "Enter", 56, 170);
+    kit::sceneDots(cx_, 457, 3, 0);
+    return;
+  }
+  kit::headTitle(g, cx_, 72, ic::Id::Bag, it ? "Negozio" : "Shop");
   char l[48];
   snprintf(l, sizeof(l), "%lu", (unsigned long)pg.coins);
-  g->setFont(kFontSmallBold);
-  const int cw = txt::width(g, l) + 46;
-  g->fillRoundRect(cx_ - cw / 2, 106, cw, 28, 14, kit::kGlass);
-  g->drawRoundRect(cx_ - cw / 2, 106, cw, 28, 14, rgb(120, 96, 40));
-  pa::drawIcon(g, pa::Icon::Coin, cx_ - cw / 2 + 17, 120, 18, kYellow);
-  txt::draw(g, l, cx_ - cw / 2 + 31, 126, kYellow);
+  g->setFont(kFSmallB);
+  const int cw = txt::width(g, l) + 50;
+  aa::rrect(cx_ - cw / 2, 88, cw, 30, 15, aa::rgb(40, 34, 22), aa::rgb(26, 22, 14));
+  aa::rrectStroke(cx_ - cw / 2, 88, cw, 30, 15, 1.8f, aa::rgb(200, 160, 60));
+  ic::draw(ic::Id::Coin, cx_ - cw / 2 + 19, 103);
+  txt::draw(g, l, cx_ - cw / 2 + 36, 109, rgb(250, 214, 72));
 
   const int i = m.overlaySel;
   const progress::Item& item = progress::item(i);
@@ -836,68 +866,70 @@ void UiRenderer::drawShop(G* g, const PetState& s, const UiModel& m, uint32_t no
       default: break;
     }
   }
-  g->setFont(kFontMed);
-  txt::drawCentered(g, it ? item.it : item.en, cx_, cy_ + 86, kWhite);
-  const int pillY = cy_ + 146;
+  g->setFont(kFBig);
+  txt::drawCentered(g, it ? item.it : item.en, cx_, cy_ + 92, kWhite);
+  const int pillY = 398;
+  g->setFont(kFSmallB);
   if (!owned) {
     snprintf(l, sizeof(l), "%u", item.price);
-    g->setFont(kFontSmallBold);
     const int pw = txt::width(g, l);
     const bool afford = pg.coins >= item.price;
-    pa::drawIcon(g, pa::Icon::Coin, cx_ - pw / 2 - 12, cy_ + 106, 18, kYellow);
-    txt::draw(g, l, cx_ - pw / 2 + 4, cy_ + 112, afford ? kYellow : kRed);
-    if (afford) kit::pill(g, cx_, pillY, 140, 38, it ? "Compra" : "Buy");
-    else kit::pill(g, cx_, pillY, 200, 34, it ? "Servono crocchette" : "Not enough kibble", kit::kGlassHi, kit::kGlass, kDim);
+    ic::draw(ic::Id::Coin, cx_ - pw / 2 - 12, cy_ + 113);
+    txt::draw(g, l, cx_ - pw / 2 + 8, cy_ + 119, afford ? rgb(250, 214, 72) : kRed);
+    if (afford) kit::pinkPill(g, cx_, pillY, it ? "Compra" : "Buy", 54, 170);
+    else ic::draw(ic::Id::Lock, cx_, pillY);
   } else if (item.wear) {
     const bool worn = settings::get().accessory == item.wear;
-    g->setFont(kFontSmallBold);
-    txt::drawCentered(g, worn ? (it ? "Indossato" : "Wearing it") : (it ? "Tuo!" : "Yours!"), cx_, cy_ + 112,
+    txt::drawCentered(g, worn ? (it ? "Indossato" : "Wearing it") : (it ? "Tuo!" : "Yours!"), cx_, cy_ + 119,
                       worn ? kGreen : kWhite);
-    kit::pill(g, cx_, pillY, 140, 38, worn ? (it ? "Togli" : "Take off") : (it ? "Indossa" : "Wear"));
+    kit::pinkPill(g, cx_, pillY, worn ? (it ? "Togli" : "Take off") : (it ? "Indossa" : "Wear"), 54, 170);
   } else {
     const bool on = progress::decorActive(i);
-    g->setFont(kFontSmallBold);
-    txt::drawCentered(g, on ? (it ? "In casa" : "At home") : (it ? "In soffitta" : "In the attic"), cx_, cy_ + 112,
+    txt::drawCentered(g, on ? (it ? "In casa" : "At home") : (it ? "In soffitta" : "In the attic"), cx_, cy_ + 119,
                       on ? kGreen : kWhite);
-    kit::pill(g, cx_, pillY, 140, 38, on ? (it ? "Togli" : "Remove") : (it ? "Metti" : "Place"));
+    kit::pinkPill(g, cx_, pillY, on ? (it ? "Togli" : "Remove") : (it ? "Metti" : "Place"), 54, 170);
   }
-  kit::arrows(g, cx_, cy_ - 10, 182, rgb(200, 180, 230));
-  kit::dots(g, cx_, 424, progress::shopCount(), i, kPink);
+  kit::arrows(g, cx_, cy_ - 10, 200, rgb(230, 220, 240));
+  kit::sceneDots(cx_, 457, 3, i * 3 / max(1, progress::shopCount()));
 }
 
+// v3.8, mockup "Attività di oggi": title and four glass rows with yellow
+// checkboxes (the three daily challenges + the bonus for all three).
 void UiRenderer::drawChallenges(G* g, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
   const progress::State pg = progress::get();
-  kit::header(g, cx_, 96, pa::Icon::Calendar, kPink, it ? "Attività di oggi" : "Today's activities");
-  for (int i = 0; i < 3; ++i) {
-    const progress::Challenge& c = pg.ch[i];
-    const int y = 130 + i * 66;
-    const int half = min(180, kit::chord(220, cy_, y + 28));
-    kit::card(g, cx_ - half, y, 2 * half, 56, 18, false);
-    kit::checkbox(g, cx_ - half + 30, y + 28, 22, c.done);
+  g->fillScreen(kBlack);
+  g->setFont(kFHead);
+  txt::drawCentered(g, it ? "Attività di oggi" : "Today's activities", cx_, 86, kWhite);
+  for (int i = 0; i < 4; ++i) {
+    const int y = 144 + i * 72;
+    const int half = min(192, kit::chord(226, cy_, y + 28) - 10);
+    aa::rrect(cx_ - half, y, 2 * half, 56, 18, aa::rgb(46, 42, 52), aa::rgb(34, 31, 40));
+    aa::rrectStroke(cx_ - half, y, 2 * half, 56, 18, 1.2f, aa::rgb(70, 66, 78));
     char t[64], shown[64];
-    progress::challengeText(c, it, t, sizeof(t));
-    g->setFont(kFontSmallBold);
-    fit(g, t, shown, sizeof(shown), 2 * half - 120);
-    txt::draw(g, shown, cx_ - half + 54, y + 25, c.done ? kDim : kWhite);
-    kit::bar(g, cx_ - half + 54, y + 34, 2 * half - 128, 8, (float)c.progress / max<int>(1, c.target),
-             c.done ? kGreen : kYellow);
-    char p[12];
-    if (c.type == progress::Metric::Steps) snprintf(p, sizeof(p), "%u", (unsigned)min(c.progress, c.target) * 100);
-    else snprintf(p, sizeof(p), "%u/%u", min(c.progress, c.target), c.target);
-    g->setFont(kFontTiny);
-    txt::draw(g, p, cx_ + half - 64, y + 43, kDim);
+    bool done;
+    if (i < 3) {
+      const progress::Challenge& c = pg.ch[i];
+      progress::challengeText(c, it, t, sizeof(t));
+      done = c.done;
+    } else {
+      strlcpy(t, it ? "Tutte e 3: bonus!" : "All 3: bonus!", sizeof(t));
+      done = pg.allDone;
+    }
+    ic::draw(done ? ic::Id::CheckOn : ic::Id::CheckOff, cx_ - half + 34, y + 28);
+    g->setFont(kFBig);
+    fit(g, t, shown, sizeof(shown), 2 * half - (i < 3 && !done ? 120 : 76));
+    txt::draw(g, shown, cx_ - half + 64, y + 36, kWhite);
+    if (i < 3 && !done) {   // little progress counter at the right
+      const progress::Challenge& c = pg.ch[i];
+      char p[12];
+      if (c.type == progress::Metric::Steps) snprintf(p, sizeof(p), "%u", (unsigned)min(c.progress, c.target) * 100);
+      else snprintf(p, sizeof(p), "%u/%u", min(c.progress, c.target), c.target);
+      g->setFont(kFTiny);
+      txt::draw(g, p, cx_ + half - 18 - txt::width(g, p), y + 34, kDim);
+    }
   }
-  char l[48];
-  snprintf(l, sizeof(l), it ? "Serie: %u giorni" : "Streak: %u days", pg.streak);
-  g->setFont(kFontSmallBold);
-  const int w = txt::width(g, l);
-  pa::drawIcon(g, pa::Icon::Flame, cx_ - w / 2 - 6, 352, 20, kOrange);
-  txt::draw(g, l, cx_ - w / 2 + 10, 359, kOrange);
-  g->setFont(kFontSmall);
-  txt::drawCentered(g, pg.allDone ? (it ? "Tutte completate! Bravissimo!" : "All done! Amazing!")
-                                  : (it ? "Ogni attività +10, tutte e 3: bonus!" : "+10 each, all 3: bonus!"),
-                    cx_, 388, pg.allDone ? kGreen : kDim);
+  kit::sceneDots(cx_, 448, 3, 0);
   (void)now;
 }
 
@@ -999,294 +1031,318 @@ const char* trickLabel(int t, bool it) {
 }  // namespace
 
 // Title + caption while Pepita eats, plays, bathes... on the home screen.
+// v3.8 scene chrome as in the mockup "Tutte le schermate": care scenes get a
+// big icon + title on top, the pink action pill and three dots; tricks keep the
+// status bar and show "mic + name" at the bottom.
 void UiRenderer::drawSceneHeader(G* g, const PetState& s, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
   const bool bubble = now - a_.replyShownMs < kReplyFreshMs && a_.replySeq != 0;
-  pa::Icon icon = pa::Icon::Paw;
-  uint16_t ic = kPink;
+  if (s.activity == Activity::Trick) {
+    g->setFont(kFHead);
+    const char* name = trickLabel(s.trick, it);
+    const int tw = txt::width(g, name), iw = ic::width(ic::Id::MicPink);
+    const int x0 = cx_ - (tw + iw + 12) / 2;
+    ic::draw(ic::Id::MicPink, x0 + iw / 2, 425);
+    txt::draw(g, name, x0 + iw + 12, 437, kWhite);
+    return;
+  }
+  ic::Id icon = ic::Id::HdrPaw;
   const char* title = "";
-  const char* caption = "";
+  const char* action = nullptr;   // pill text; "" = play triangle, nullptr = no pill
   char buf[32];
   switch (s.activity) {
-    case Activity::Eat: icon = pa::Icon::Bowl; ic = rgb(240, 96, 86); title = it ? "Mangia" : "Eating";
-      caption = it ? "Buon appetito!" : "Enjoy your meal!"; break;
-    case Activity::Play: icon = pa::Icon::Ball; ic = kYellow; title = it ? "Gioca" : "Play";
-      caption = it ? "Prendi la pallina!" : "Catch the ball!"; break;
-    case Activity::Walk: icon = pa::Icon::Tree; ic = kGreen; title = it ? "Passeggiata" : "Walk";
-      caption = it ? "Che bella giornata!" : "What a nice day!"; break;
-    case Activity::Bath: icon = pa::Icon::Drop; ic = kBlue; title = it ? "Bagnetto" : "Bath time";
-      caption = it ? "Splash splash!" : "Splish splash!"; break;
-    case Activity::Vet: icon = pa::Icon::Medic; ic = kRed; title = it ? "Veterinario" : "Vet";
-      caption = it ? "Visita in corso" : "Check-up"; break;
-    case Activity::Welcome: icon = pa::Icon::Heart; ic = kPink; title = it ? "Che bello!" : "Welcome back!";
-      caption = it ? "Finalmente insieme" : "Together again"; break;
-    case Activity::Gift: icon = pa::Icon::Gift; ic = kPink; title = it ? "Regalo" : "Gift";
-      caption = it ? "Che sorpresa!" : "What a surprise!"; break;
-    case Activity::Trick:
-      icon = pa::Icon::Mic; ic = kPurple;
-      snprintf(buf, sizeof(buf), "%s!", trickLabel(s.trick, it));
-      title = buf;
-      caption = it ? (m.female ? "Bravissima!" : "Bravissimo!") : "Good dog!";
-      break;
+    case Activity::Eat: icon = ic::Id::HdrBowl; title = it ? "Mangia" : "Eat";
+      action = it ? "Dai da mangiare" : "Feed her"; break;
+    case Activity::Play: icon = ic::Id::HdrBall; title = it ? "Gioca" : "Play"; action = ""; break;
+    case Activity::Walk: icon = ic::Id::HdrPaw; title = it ? "Passeggiata" : "Walk"; action = it ? "Parti" : "Go"; break;
+    case Activity::Bath: icon = ic::Id::HdrDrop; title = it ? "Bagnetto" : "Bath";
+      snprintf(buf, sizeof(buf), it ? "Lava %s" : "Wash %s", m.petName);
+      action = buf; break;
+    case Activity::Vet: icon = ic::Id::HdrMedic; title = it ? "Veterinario" : "Vet"; action = it ? "Visita" : "Check-up"; break;
+    case Activity::Welcome: icon = ic::Id::HdrHouse; title = it ? "Bentornato" : "Welcome back"; break;
+    case Activity::Gift: icon = ic::Id::HdrGift; title = it ? "Regalo" : "Gift"; break;
     default: return;
   }
-  if (!bubble) {
-    g->setFont(kFontMed);
-    const int tw = txt::width(g, title);
-    pa::drawIcon(g, icon, cx_ - tw / 2 - 10, 99, 24, ic);
-    txt::draw(g, title, cx_ - tw / 2 + 9, 108, kBlack);
-    txt::draw(g, title, cx_ - tw / 2 + 8, 107, kWhite);
-  }
-  kit::pillAuto(g, cx_, 430, caption, 150, 38);   // under the rug, clear of her paws
+  if (!bubble) kit::headTitle(g, cx_, 72, icon, title);
+  if (action) kit::pinkPill(g, cx_, 398, action[0] ? action : nullptr, 58, action[0] ? 150 : 200);
+  kit::sceneDots(cx_, 457, 3, 0);
 }
 
 // "Level Up!" celebration: rays, arched title, Pepita, ribbon with the level.
-void UiRenderer::drawLevelUp(G* g, const PetState& s, const UiModel& m, uint32_t now) {
+// v3.8, mockup "Progressi": level, XP bar, XP numbers.
+void UiRenderer::drawProgress(G* g, const PetState& s, const UiModel& m) {
   const bool it = m.italian;
-  kit::pageBg(g, cx_, cy_, w_ / 2);
+  g->fillScreen(kBlack);
+  kit::headTitle(g, cx_, 78, ic::Id::HdrBars, it ? "Progressi" : "Progress");
+  const uint8_t lvl = levelForXp(s.xp);
+  char t[32];
+  snprintf(t, sizeof(t), "Lv.%u", lvl);
+  g->setFont(kFLv);
+  txt::drawCentered(g, t, cx_, 200, rgb(250, 214, 72));
+  const uint32_t a = xpForLevel(lvl), b = xpForLevel(lvl + 1);
+  const float f = min(1.0f, (float)(s.xp - a) / max<uint32_t>(1, b - a));
+  aa::rrect(58, 244, 350, 28, 14, aa::rgb(70, 68, 76), aa::rgb(56, 54, 62));
+  if (f > 0) aa::rrect(58, 244, max(28.0f, 350 * f), 28, 14, aa::rgb(255, 176, 204), aa::rgb(240, 110, 156));
+  snprintf(t, sizeof(t), "%lu / %lu XP", (unsigned long)(s.xp - a), (unsigned long)(b - a));
+  g->setFont(kFHead);
+  txt::drawCentered(g, t, cx_, 322, kWhite);
+}
+
+// v3.8, mockup "Level Up!": arched serif title, Pepita in a warm glow,
+// confetti, pink ribbon with the new level.
+void UiRenderer::drawLevelUp(G* g, const PetState& s, const UiModel& m, uint32_t now) {
+  g->fillScreen(rgb(20, 12, 10));
   const uint32_t age = now - a_.levelUpMs;
-  const int ry = 222;
-  // rotating rays
-  const float rot = now / 2500.0f;
-  for (int i = 0; i < 16; ++i) {
-    const float a0 = rot + i * kPi / 8, a1 = a0 + kPi / 22;
-    g->fillTriangle(cx_, ry, cx_ + (int)(cosf(a0) * 260), ry + (int)(sinf(a0) * 260), cx_ + (int)(cosf(a1) * 260),
-                    ry + (int)(sinf(a1) * 260), i % 2 ? rgb(46, 30, 26) : rgb(64, 42, 24));
+  av::glow(cx_, 230, 190, 255, 170, 80, 150);
+  av::glow(cx_, 230, 110, 255, 200, 120, 90);
+  // confetti: short tilted dashes and little stars, fixed layout like the mockup
+  static const int16_t kC[][4] = {{88, 150, 30, 0}, {70, 214, -20, 1}, {104, 270, 60, 2}, {64, 300, 10, 0}, {120, 120, -40, 1},
+                                  {378, 140, -30, 0}, {398, 206, 20, 1}, {360, 262, -60, 2}, {404, 296, 40, 0},
+                                  {344, 112, 50, 1}, {150, 330, 30, 2}, {318, 330, -30, 1}};
+  static const uint32_t kCol[3] = {aa::rgb(255, 214, 70), aa::rgb(255, 120, 170), aa::rgb(110, 220, 210)};
+  for (auto& c : kC) {
+    const float a = c[2] * kPi / 180;
+    aa::line(c[0] - sinf(a) * 9, c[1] - cosf(a) * 9, c[0] + sinf(a) * 9, c[1] + cosf(a) * 9, 5, kCol[c[3]]);
   }
-  av::glow(cx_, ry, 130, 255, 190, 80, 110);
-  // sparkles
-  static const uint16_t kSp[] = {kYellow, kPink, kGreen, kBlue, kOrange};
-  for (int i = 0; i < 10; ++i) {
-    const float a = i * 0.63f + now / 1800.0f;
-    const int r = 120 + (i * 37) % 60;
-    const int x = cx_ + (int)(cosf(a) * r), y = ry + (int)(sinf(a) * r * 0.8f);
-    const float tw = 0.5f + 0.5f * sinf(now / 200.0f + i);
-    if (tw > 0.35f) pa::drawIcon(g, pa::Icon::Star, x, y, 10 + (int)(tw * 8), kSp[i % 5]);
-  }
-  // Pepita jumping for joy
-  const float hop = fabsf(sinf(age / 260.0f)) * 14;
+  ic::draw(ic::Id::Sparkle, 96, 180);
+  ic::draw(ic::Id::SparkleSmall, 380, 176);
+  // Pepita, happy
   pa::Pose pose;
-  pose.tail = (int8_t)roundf(sinf(now / 70.0f) * 2);
   pose.eventHat = eventHat_;
-  const int sc = 4, size = 32 * sc;
-  pa::drawSitting(g, cx_ - size / 2, ry - size / 2 - 6 - (int)hop, sc, pa::Eyes::Happy, pa::Mouth::Tongue,
-                  m.accessory, stageForLevel(levelForXp(s.xp)) == Stage::Champion, pose);
+  const int sc = 8, size = 32 * sc;
+  pa::drawSitting(g, cx_ - size / 2, 104, sc, pa::Eyes::Happy, pa::Mouth::Tongue, m.accessory,
+                  stageForLevel(levelForXp(s.xp)) == Stage::Champion, pose);
   // arched "Level Up!"
   const char* t = "Level Up!";
-  g->setFont(kFontHuge);
+  g->setFont(kFSerifBig);
   const int n = strlen(t);
-  int total = 0;
-  int wch[12];
+  int total = 0, wch[12];
   for (int i = 0; i < n; ++i) {
     char c[2] = {t[i], 0};
-    wch[i] = txt::width(g, c) + (t[i] == ' ' ? 6 : 2);
+    wch[i] = txt::width(g, c) + (t[i] == ' ' ? 4 : 1);
     total += wch[i];
   }
-  const float R = 210.0f;
+  const float R = 230.0f;
   float x = -total / 2.0f;
-  const float pop = age < 400 ? age / 400.0f : 1.0f;
   for (int i = 0; i < n; ++i) {
     char c[2] = {t[i], 0};
     const float mid = x + wch[i] / 2.0f;
-    const float a = mid / R;   // radians along the arc
+    const float a = mid / R;
     const int px = cx_ + (int)(sinf(a) * R) - wch[i] / 2;
-    const int py = 108 + (int)((1 - cosf(a)) * R) - (int)((1 - pop) * 30);
-    txt::draw(g, c, px + 2, py + 3, rgb(120, 60, 0));
-    txt::draw(g, c, px, py, kYellow);
+    const int py = 104 + (int)((1 - cosf(a)) * R);
+    for (int dx = -2; dx <= 2; ++dx)
+      for (int dy = -2; dy <= 3; ++dy)
+        if (dx || dy) txt::draw(g, c, px + dx, py + dy, rgb(70, 36, 10));
+    txt::draw(g, c, px, py, rgb(255, 236, 184));
     x += wch[i];
   }
-  // ribbon
-  const int by = 300;
-  for (int side = -1; side <= 1; side += 2) {   // ribbon tails with a notch
-    const int x0 = cx_ + side * 96, x1 = cx_ + side * 132, xm = cx_ + side * 118;
-    g->fillTriangle(x0, by - 4, x1, by - 4, xm, by + 11, rgb(150, 40, 90));
-    g->fillTriangle(x0, by - 4, xm, by + 11, x0, by + 28, rgb(150, 40, 90));
-    g->fillTriangle(xm, by + 11, x1, by + 28, x0, by + 28, rgb(150, 40, 90));
-  }
-  kit::gradRect(g, cx_ - 104, by - 14, 208, 40, 6, rgb(255, 120, 170), rgb(200, 50, 110));
+  // ribbon with the level
+  ic::draw(ic::Id::Ribbon, cx_, 384);
   char lv[12];
   snprintf(lv, sizeof(lv), "Lv.%u", levelForXp(s.xp));
-  g->setFont(kFontBig);
-  txt::drawCentered(g, lv, cx_, by + 18, kWhite);
-  char line[48];
-  g->setFont(kFontSmallBold);
-  if (it) snprintf(line, sizeof(line), "%s %s!", m.female ? "Brava" : "Bravo", m.petName);
-  else snprintf(line, sizeof(line), "Well done %s!", m.petName);
-  txt::drawCentered(g, line, cx_, 356, kWhite);
-  g->setFont(kFontSmall);
-  if (it) snprintf(line, sizeof(line), "Hai raggiunto il livello %u!", levelForXp(s.xp));
-  else snprintf(line, sizeof(line), "You reached level %u!", levelForXp(s.xp));
-  txt::drawCentered(g, line, cx_, 380, rgb(230, 220, 240));
-  g->setFont(kFontTiny);
-  txt::drawCentered(g, it ? "tocca per continuare" : "tap to continue", cx_, 414, kDim);
+  g->setFont(kFHead);
+  txt::drawCentered(g, lv, cx_ + 1, 392, rgb(150, 40, 80));
+  txt::drawCentered(g, lv, cx_, 390, kWhite);
+  kit::sceneDots(cx_, 457, 3, 0);
+  (void)age;
 }
 
 // Weather page: city, big icon and temperature over a skyline at the time of day.
+// v3.8, mockup "Meteo & contesto": status bar, city, sun + big temperature,
+// the Duomo in the evening light, the sky in words.
 void UiRenderer::drawWeather(G* g, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
   const float hr = m.timeValid ? m.hour + m.minute / 60.0f : 12.0f;
   const bool night = m.night || hr < 6.0f || hr >= 21.0f;
-  const bool grey = c_.wx.valid && c_.wx.sky != weather::Sky::Clear;
-  Rgb top{24, 50, 110}, hor{240, 160, 110};
-  if (night) { top = {4, 6, 22}; hor = {30, 30, 70}; }
-  else if (hr >= 8.0f && hr < 17.0f) { top = {30, 80, 160}; hor = {140, 190, 230}; }
-  if (grey) { top = mix(top, night ? Rgb{14, 16, 24} : Rgb{70, 76, 90}, 0.6f); hor = mix(hor, night ? Rgb{30, 32, 40} : Rgb{150, 154, 166}, 0.6f); }
-  for (int y = 0; y < 330; y += 4) {
-    const Rgb c = mix(top, hor, (float)y / 330);
-    g->fillRect(0, y, w_, 4, rgb(c.r, c.g, c.b));
+  const bool grey = c_.wx.valid && c_.wx.sky != weather::Sky::Clear && c_.wx.sky != weather::Sky::Unknown;
+  // painted sky: deep blue -> violet -> warm horizon (sunset palette of the mockup)
+  Rgb top{26, 22, 64}, mid{110, 70, 130}, hor{250, 150, 100};
+  if (night) { top = {4, 6, 22}; mid = {20, 20, 52}; hor = {50, 40, 80}; }
+  else if (hr >= 8.0f && hr < 17.0f) { top = {40, 90, 170}; mid = {110, 160, 220}; hor = {230, 200, 170}; }
+  if (grey) {
+    const Rgb gt = night ? Rgb{14, 16, 24} : Rgb{60, 64, 80}, gh = night ? Rgb{30, 32, 40} : Rgb{150, 150, 160};
+    top = mix(top, gt, 0.6f); mid = mix(mid, gt, 0.5f); hor = mix(hor, gh, 0.6f);
   }
+  for (int y = 0; y < 340; y += 2) {
+    const float t = y / 340.0f;
+    const Rgb c = t < 0.55f ? mix(top, mid, t / 0.55f) : mix(mid, hor, (t - 0.55f) / 0.45f);
+    g->fillRect(0, y, w_, 2, rgb(c.r, c.g, c.b));
+  }
+  if (!night && !grey) av::glow(cx_, 330, 200, 255, 170, 90, 120);
   if (night && !grey) {
     for (int i = 0; i < 18; ++i) {
-      const float tw = 0.5f + 0.5f * sinf(now / 700.0f + i * 1.3f);
-      const uint8_t v = (uint8_t)(80 + tw * 150);
+      const uint8_t v = (uint8_t)(120 + (i * 37) % 120);
       g->drawPixel(40 + (i * 97) % 390, 70 + (i * 53) % 200, rgb(v, v, v));
     }
   }
-  // skyline
-  static const uint8_t kB[] = {60, 90, 70, 120, 80, 150, 100, 70, 130, 95, 60, 110, 85, 140, 75, 100, 65, 90};
-  const uint16_t bc = night ? rgb(12, 10, 26) : rgb(36, 30, 56);
-  int x = 0;
-  for (int i = 0; i < 18; ++i) {
-    const int bw = 22 + (i * 7) % 12, bh = kB[i];
-    g->fillRect(x, 330 - bh, bw, bh + 140, bc);
-    if (i == 5 || i == 13) {   // spires
-      g->fillTriangle(x + bw / 2 - 6, 330 - bh, x + bw / 2 + 6, 330 - bh, x + bw / 2, 330 - bh - 30, bc);
-    }
-    for (int wy = 330 - bh + 8; wy < 320; wy += 12) {
-      for (int wx = x + 4; wx < x + bw - 4; wx += 8) {
-        if (((wx * 13 + wy * 7 + i) % 5) < (night ? 2 : 1)) g->fillRect(wx, wy, 3, 4, rgb(255, 210, 120));
-      }
-    }
-    x += bw;
-    if (x > w_) break;
+  // piazza: dark, fading to black
+  for (int y = 340; y < h_; y += 2) {
+    const float t = (float)(y - 340) / (h_ - 340);
+    g->fillRect(0, y, w_, 2, kit::mix(rgb(54, 34, 44), kBlack, min(1.0f, t * 1.3f)));
   }
-  g->fillRect(0, 330, w_, h_ - 330, bc);
-  // vignette to black at the bottom
-  for (int y = 330; y < h_; y += 4) g->fillRect(0, y, w_, 4, kit::mix(bc, kBlack, (float)(y - 330) / (h_ - 330)));
+  // low skyline either side of the cathedral, a few lit windows
+  static const uint8_t kH[12] = {44, 30, 52, 36, 24, 40, 34, 48, 26, 42, 30, 50};
+  const uint16_t bc = night ? rgb(16, 12, 28) : rgb(70, 42, 58);
+  for (int i = 0; i < 12; ++i) {
+    const int x = (i < 6 ? 0 : 340) + (i % 6) * 22, hb = kH[i];
+    g->fillRect(x, 342 - hb, 21, hb, bc);
+    for (int wy = 346 - hb; wy < 334; wy += 9)
+      for (int wx = x + 4; wx < x + 18; wx += 7)
+        if (((wx * 7 + wy * 13 + i) % 5) < 2) g->fillRect(wx, wy, 3, 4, rgb(255, 206, 120));
+  }
+  ic::draw(ic::Id::Duomo, cx_, 258);
+  for (int i = 0; i < 7; ++i) av::glow(70 + i * 54, 350, 10, 255, 190, 110, 90);   // piazza lamps
   if (c_.wx.valid && (c_.wx.sky == weather::Sky::Rain || c_.wx.sky == weather::Sky::Storm ||
                       c_.wx.sky == weather::Sky::Snow)) {
     drawWeatherFx(g, m, now);
   }
-  g->setFont(kFontMed);
+  drawStatusBar(g, m, 58);
   const char* city = c_.wx.city[0] ? c_.wx.city : (it ? "Meteo" : "Weather");
-  txt::drawCentered(g, city, cx_ + 1, 93, kBlack);
-  txt::drawCentered(g, city, cx_, 92, kWhite);
+  g->setFont(kFTitle);
+  txt::drawCentered(g, city, cx_ + 1, 106, kBlack);
+  txt::drawCentered(g, city, cx_, 104, kWhite);
   if (!c_.wx.valid) {
-    g->setFont(kFontSmallBold);
-    txt::drawCentered(g, it ? "Meteo non disponibile" : "No weather yet", cx_, 200, kWhite);
-    g->setFont(kFontSmall);
+    g->setFont(kFSmallB);
+    txt::drawCentered(g, it ? "Meteo non disponibile" : "No weather yet", cx_, 160, kWhite);
+    g->setFont(kFSmall);
     txt::wrap(g, it ? "Imposta la città nel pannello web e collega il Wi-Fi" : "Set your city in the web panel and connect Wi-Fi",
-              cx_, cy_, 190, 232, 24, 3, rgb(220, 220, 235), 9999, true, 300);
+              cx_, cy_, 190, 400, 22, 2, rgb(230, 230, 240), 9999, true, 300);
     return;
   }
-  const pa::Icon ic = skyIcon(c_.wx.sky, !night);
   char t[12];
   snprintf(t, sizeof(t), "%d°", (int)lroundf(c_.wx.temp));
-  g->setFont(kFontHuge);
-  g->setTextSize(1.4f);
-  const int tw = txt::width(g, t);
-  const int ix = cx_ - (tw + 96) / 2 + 36;
-  if (ic == pa::Icon::Sun && pa::realistic()) av::glow(ix, 168, 70, 255, 200, 80, 120);
-  pa::drawIcon(g, ic, ix, 168, 70, skyIconColor(c_.wx.sky));
-  txt::draw(g, t + 0, ix + 50, 196, kWhite);
-  g->setTextSize(1);
-  g->setFont(kFontMed);
-  txt::drawCentered(g, weather::skyName(c_.wx.sky, it), cx_ + 1, 371, kBlack);
-  txt::drawCentered(g, weather::skyName(c_.wx.sky, it), cx_, 370, kWhite);
-  char l[48];
-  snprintf(l, sizeof(l), "%d° / %d°   %s %u%%", (int)lroundf(c_.wx.tmin), (int)lroundf(c_.wx.tmax),
-           it ? "pioggia" : "rain", c_.wx.rainProb);
-  g->setFont(kFontSmall);
-  txt::drawCentered(g, l, cx_, 398, rgb(220, 214, 230));
+  g->setFont(kFLv);
+  const bool hasDeg = false;
+  (void)hasDeg;
+  // "18" in the big font, the degree sign drawn as a ring
+  char num[8];
+  snprintf(num, sizeof(num), "%d", (int)lroundf(c_.wx.temp));
+  const int tw = txt::width(g, num) + 16;
+  const int x0 = cx_ - (tw + 66) / 2;
+  const bool clear = c_.wx.sky == weather::Sky::Clear;
+  if (clear && !night) ic::draw(ic::Id::SunBig, x0 + 26, 156);
+  else if (clear) ic::draw(ic::Id::MoonSmall, x0 + 26, 156);
+  else pa::drawIcon(g, skyIcon(c_.wx.sky, !night), x0 + 26, 156, 48, skyIconColor(c_.wx.sky));
+  txt::draw(g, num, x0 + 66, 176, kWhite);
+  aa::ring(x0 + 66 + tw - 8, 140, 6, 3, aa::rgb(255, 255, 255));
+  char sky[32];
+  if (c_.wx.sky == weather::Sky::Clear) strlcpy(sky, it ? "Cielo sereno" : "Clear sky", sizeof(sky));
+  else strlcpy(sky, weather::skyName(c_.wx.sky, it), sizeof(sky));
+  g->setFont(kFTitle);
+  txt::drawCentered(g, sky, cx_, 404, kWhite);
 }
 
-// On-device settings: audio, brightness, Wi-Fi, language, info.
+// v3.8, mockup "Impostazioni": status bar, gear + title, glass rows with
+// line icons, purple toggle for audio, chevrons.
 void UiRenderer::drawSettings(G* g, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
-  kit::header(g, cx_, 96, pa::Icon::Gear, rgb(200, 196, 214), it ? "Impostazioni" : "Settings");
+  g->fillScreen(kBlack);
+  drawStatusBar(g, m, 58);
+  kit::headTitle(g, cx_, 124, ic::Id::GearSmall, it ? "Impostazioni" : "Settings", kFTitle);
   static const char* const kBright[2][3] = {{"Bassa", "Media", "Alta"}, {"Low", "Medium", "High"}};
   static const char* const kLang[3] = {"IT", "EN", "IT+EN"};
   struct Row {
-    pa::Icon icon;
+    ic::Id icon;
     const char* label;
-  } rows[kSetRows] = {{pa::Icon::Speaker, "Audio"},
-                      {pa::Icon::Bright, it ? "Luminosità" : "Brightness"},
-                      {pa::Icon::Wifi, "Wi-Fi"},
-                      {pa::Icon::Globe, it ? "Lingua" : "Language"},
-                      {pa::Icon::Info, "Info"}};
+  } rows[kSetRows] = {{ic::Id::Speaker, "Audio"},
+                      {ic::Id::Bright, it ? "Luminosità" : "Brightness"},
+                      {ic::Id::Wifi, "Wi-Fi"},
+                      {ic::Id::Globe, it ? "Lingua" : "Language"},
+                      {ic::Id::Info, "Info"}};
+  auto chevron = [&](float x, float y) {
+    aa::line(x - 4, y - 7, x + 3, y, 2.6f, aa::rgb(230, 228, 236));
+    aa::line(x + 3, y, x - 4, y + 7, 2.6f, aa::rgb(230, 228, 236));
+  };
   for (int i = 0; i < kSetRows; ++i) {
     const int y = kSetY0 + i * kSetRowH;
-    const int half = min(160, kit::chord(222, cy_, y + 21) - 6);
-    kit::card(g, cx_ - half, y + 2, 2 * half, kSetRowH - 8, (kSetRowH - 8) / 2);
-    const int mid = y + 2 + (kSetRowH - 8) / 2;
-    pa::drawIcon(g, rows[i].icon, cx_ - half + 26, mid, 20, kWhite);
-    g->setFont(kFontSmallBold);
-    txt::draw(g, rows[i].label, cx_ - half + 46, mid + 6, kWhite);
-    const int rx = cx_ + half - 18;
+    const int h = kSetRowH - 10;
+    const int half = min(188, kit::chord(228, cy_, y + h / 2 + (i > 2 ? h / 2 : -h / 2)) - 8);
+    aa::rrect(cx_ - half, y, 2 * half, h, h / 2.0f, aa::rgb(48, 44, 56), aa::rgb(34, 32, 42));
+    aa::rrectStroke(cx_ - half, y, 2 * half, h, h / 2.0f, 1.2f, aa::rgb(78, 74, 88));
+    const int mid = y + h / 2;
+    ic::draw(rows[i].icon, cx_ - half + 28, mid);
+    g->setFont(kFBody);
+    txt::draw(g, rows[i].label, cx_ - half + 54, mid + 7, kWhite);
+    const int rx = cx_ + half - 22;
     char v[40];
     switch (i) {
-      case 0: kit::toggle(g, rx - 18, mid, !m.muted); break;
+      case 0: {   // purple toggle
+        const bool onA = !m.muted;
+        aa::rrect(rx - 40, mid - 13, 48, 26, 13, onA ? aa::rgb(150, 120, 240) : aa::rgb(80, 78, 88),
+                  onA ? aa::rgb(120, 90, 220) : aa::rgb(66, 64, 74));
+        aa::disc(onA ? rx - 3 : rx - 27, mid, 10, aa::rgb(255, 255, 255), aa::rgb(230, 230, 236));
+        break;
+      }
       case 1:
-        for (int k = 0; k < 3; ++k) g->fillCircle(rx - 70 + k * 12, mid, 4, k <= m.brightLevel ? kYellow : kFaint);
-        g->setFont(kFontTiny);
-        txt::draw(g, kBright[it ? 0 : 1][min<int>(2, m.brightLevel)], rx - 40, mid + 5, kDim);
+        g->setFont(kFTiny);
+        txt::draw(g, kBright[it ? 0 : 1][min<int>(2, m.brightLevel)], rx - 6 - txt::width(g, kBright[it ? 0 : 1][min<int>(2, m.brightLevel)]),
+                  mid + 5, kDim);
+        chevron(rx + 4, mid);
         break;
       case 2:
-        g->setFont(kFontTiny);
+        g->setFont(kFTiny);
         if (m.wifiOn) {
           char t[48];
           if (m.wifiKnown > 1) snprintf(t, sizeof(t), "%s +%u", m.wifiSsid, (unsigned)(m.wifiKnown - 1));
           else strlcpy(t, m.wifiSsid, sizeof(t));
-          fit(g, t, v, sizeof(v), half - 40);
+          fit(g, t, v, sizeof(v), half - 60);
         } else if (m.wifiKnown > 1) {
           char t[32];
           snprintf(t, sizeof(t), it ? "%u reti salvate" : "%u saved", (unsigned)m.wifiKnown);
-          fit(g, t, v, sizeof(v), half - 40);
+          fit(g, t, v, sizeof(v), half - 60);
         } else {
-          fit(g, it ? "non connesso" : "offline", v, sizeof(v), half - 40);
+          fit(g, it ? "non connesso" : "offline", v, sizeof(v), half - 60);
         }
-        txt::draw(g, v, rx - 6 - txt::width(g, v), mid + 5, m.wifiOn ? kDim : kRed);
-        g->fillTriangle(rx + 2, mid, rx - 4, mid - 6, rx - 4, mid + 6, kDim);
+        txt::draw(g, v, rx - 8 - txt::width(g, v), mid + 5, m.wifiOn ? kDim : kRed);
+        chevron(rx + 4, mid);
         break;
       case 3:
-        g->setFont(kFontSmallBold);
-        txt::draw(g, kLang[min<int>(2, m.langMode)], rx - 6 - txt::width(g, kLang[min<int>(2, m.langMode)]), mid + 6, kYellow);
-        g->fillTriangle(rx + 2, mid, rx - 4, mid - 6, rx - 4, mid + 6, kDim);
+        g->setFont(kFSmallB);
+        txt::draw(g, kLang[min<int>(2, m.langMode)], rx - 8 - txt::width(g, kLang[min<int>(2, m.langMode)]), mid + 6, kWhite);
+        chevron(rx + 4, mid);
         break;
       default:
         snprintf(v, sizeof(v), "v%s", FW_VERSION);
-        g->setFont(kFontTiny);
-        txt::draw(g, v, rx - txt::width(g, v), mid + 5, kDim);
+        g->setFont(kFTiny);
+        txt::draw(g, v, rx - 8 - txt::width(g, v), mid + 5, kDim);
+        chevron(rx + 4, mid);
         break;
     }
   }
-  g->setFont(kFontTiny);
-  char l[48];
-  if (m.wifiOn && m.ip[0]) snprintf(l, sizeof(l), it ? "Altro su caviebuddy.local (%s)" : "More at caviebuddy.local (%s)", m.ip);
-  else strlcpy(l, it ? "Wi-Fi: tocca per configurare" : "Wi-Fi: tap to set up", sizeof(l));
-  txt::drawCentered(g, l, cx_, 396, kDim);
   (void)now;
 }
 
-// Tricks: tap one and Pepita does it (or hold A and say it).
+// v3.8, mockup "Trucchi": status bar, title, round glass buttons with white
+// icons (the last one done glows yellow), hint to say them out loud.
 void UiRenderer::drawTricks(G* g, const PetState& s, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
-  kit::header(g, cx_, 96, pa::Icon::Paw, kPink, it ? "Trucchi" : "Tricks");
-  static const uint16_t kC[] = {kYellow, kPink, kOrange, kGreen, kBlue, kPurple, rgb(200, 196, 214)};
+  drawRoom(g, m, now, true);
+  shade(0, 0, w_, h_, 0, 150);
+  drawStatusBar(g, m, 58);
+  g->setFont(kFHead);
+  txt::drawCentered(g, it ? "Trucchi" : "Tricks", cx_, 128, kWhite);
+  static const ic::Id kIc[kTrickCount] = {ic::Id::TrkSit, ic::Id::TrkPaw, ic::Id::TrkRoll, ic::Id::TrkJump,
+                                          ic::Id::TrkBark, ic::Id::TrkSpin, ic::Id::TrkDead};
+  const int last = s.trick >= 1 && s.trick <= kTrickCount ? s.trick - 1 : 1;
   for (int i = 0; i < kTrickCount; ++i) {
     int bx, by;
     trickPos(i, cx_, bx, by);
-    kit::card(g, bx - kTrickW / 2, by - kTrickH / 2, kTrickW, kTrickH, kTrickH / 2);
-    g->fillCircle(bx - kTrickW / 2 + 22, by, 13, kit::scale(kC[i], 0.35f));
-    pa::drawIcon(g, pa::Icon::Paw, bx - kTrickW / 2 + 22, by, 16, kC[i]);
-    g->setFont(kFontSmallBold);
-    txt::draw(g, trickLabel(i + 1, it), bx - kTrickW / 2 + 42, by + 6, kWhite);
+    const float r = kTrickW / 2.0f;
+    if (i == last) {
+      aa::disc(bx, by, r + 6, aa::rgb(255, 210, 80), aa::rgb(255, 180, 40), 60);
+      aa::disc(bx, by, r, aa::rgb(62, 52, 40), aa::rgb(40, 34, 28), 235);
+      aa::ring(bx, by, r, 3.0f, aa::rgb(255, 214, 80));
+    } else {
+      aa::disc(bx, by, r, aa::rgb(66, 60, 74), aa::rgb(40, 36, 46), 225);
+      aa::ring(bx, by, r, 1.6f, aa::rgb(130, 124, 140), 200);
+    }
+    ic::draw(kIc[i], bx, by);
+    g->setFont(kFTiny);
+    txt::drawCentered(g, trickLabel(i + 1, it), bx, by + (int)r + 18, rgb(220, 216, 228));
   }
-  kit::gradDisc(g, cx_, 362, 26, rgb(150, 96, 230), rgb(80, 40, 140));
-  pa::drawIcon(g, pa::Icon::Mic, cx_, 362, 26, kWhite);
-  g->setFont(kFontTiny);
-  txt::drawCentered(g, it ? "oppure tieni premuto A e dillo!" : "or hold A and say it!", cx_, 408, kDim);
-  (void)s;
+  ic::draw(ic::Id::MicPink, cx_ - 92, 400);
+  g->setFont(kFSmall);
+  txt::draw(g, it ? "o tieni premuto A" : "or hold A", cx_ - 70, 406, rgb(220, 216, 228));
   (void)now;
 }
 
@@ -1305,9 +1361,9 @@ backdrop::Id UiRenderer::roomVariant(const UiModel& m) const {
   return backdrop::Id::RoomEve;   // lamp on before bedtime and at dawn
 }
 
-bool UiRenderer::drawRoom(G* g, const UiModel& m, uint32_t now) {
+bool UiRenderer::drawRoom(G* g, const UiModel& m, uint32_t now, bool bare) {
   if (!sprite_) return false;
-  const backdrop::Id id = roomVariant(m);
+  const backdrop::Id id = bare && !m.night && !m.dnd ? backdrop::Id::RoomScene : roomVariant(m);
   const int offX = (int)lroundf(parX_ * 10), offY = (int)lroundf(parY_ * 8);
   if (!backdrop::blit(id, (uint16_t*)sprite_->getBuffer(), w_, h_, offX, offY)) return false;
   const float hr = m.timeValid ? m.hour + m.minute / 60.0f : 12.0f;
@@ -1320,7 +1376,7 @@ bool UiRenderer::drawRoom(G* g, const UiModel& m, uint32_t now) {
     av::setLight(av::lightFor(0, true, false));
   } else {
     av::Light l;
-    const bool eve = id == backdrop::Id::RoomEve;
+    const bool eve = id == backdrop::Id::RoomEve || id == backdrop::Id::RoomScene;
     l.tr = 255, l.tg = eve ? 226 : 236, l.tb = eve ? 196 : 214;
     l.rr = 255, l.rg = eve ? 150 : 170, l.rb = eve ? 70 : 100;
     av::setLight(l);
@@ -1599,10 +1655,13 @@ void UiRenderer::drawWeatherBadge(G* g, int cx, int baseline) {
   if (!c_.wx.valid) return;
   char t[12];
   snprintf(t, sizeof(t), "%d°", (int)lroundf(c_.wx.temp));
-  g->setFont(kFontSmallBold);
+  g->setFont(kFBig);
   const int tw = txt::width(g, t);
-  pa::drawIcon(g, skyIcon(c_.wx.sky, c_.wx.isDay), cx - tw / 2 - 12, baseline - 6, 18, skyIconColor(c_.wx.sky));
-  txt::draw(g, t, cx - tw / 2 + 4, baseline, kWhite);
+  const int x0 = cx - (tw + 34) / 2 + 4;
+  const bool clear = c_.wx.sky == weather::Sky::Clear || c_.wx.sky == weather::Sky::Unknown;
+  if (clear) ic::draw(c_.wx.isDay ? ic::Id::SunSmall : ic::Id::MoonSmall, x0 + 13, baseline - 8);
+  else ic::draw(ic::Id::CloudSmall, x0 + 13, baseline - 8);
+  txt::draw(g, t, x0 + 34, baseline, kWhite);
 }
 
 // ---- Relax: sounds for sleeping and relaxing ------------------------------------------------
@@ -1720,43 +1779,78 @@ void UiRenderer::drawRelaxVisual(G* g, int snd, int cx, int cy, int r, bool on, 
   g->drawCircle(cx, cy, r, rgb(60, 54, 100));
 }
 
+// v3.8, mockup "Relax": title, round picture of the sound, name, play pill.
 void UiRenderer::drawRelax(G* g, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
-  drawNightSky(g, now);
-  kit::header(g, cx_, 92, pa::Icon::Moon, rgb(190, 180, 255), "Relax");
+  g->fillScreen(kBlack);
+  kit::headTitle(g, cx_, 72, ic::Id::MoonSmall, "Relax");
   const int sel = m.overlaySel % relax::kSoundCount;
   const bool same = (int)relax::sound() == sel;
   const bool on = same && relax::playing();
-  g->drawCircle(cx_, cy_ - 40, 86, rgb(90, 70, 130));
-  g->drawCircle(cx_, cy_ - 40, 87, rgb(60, 46, 90));
-  drawRelaxVisual(g, sel, cx_, cy_ - 40, 80, on || (same && relax::fadingOut()), now, it);
-  g->setFont(kFontMed);
-  txt::drawCentered(g, relax::name((relax::Sound)sel, it), cx_, cy_ + 76, kWhite);
-  const char* st;
-  if (on) st = it ? "Ferma" : "Stop";
-  else if (same && relax::fadingOut()) st = it ? "Sfuma piano..." : "Fading out...";
-  else st = it ? "Ascolta" : "Listen";
-  kit::pill(g, cx_, cy_ + 106, 130, 34, st, on ? rgb(110, 90, 200) : kit::kPinkBtn, on ? rgb(70, 54, 140) : kit::kPinkBtnLo);
+  const int dy = 196;
+  const bool live = on || (same && relax::fadingOut());
+  if (sel == (int)relax::Sound::Breath && !live) {
+    // mockup "Relax": sunset over the sea in the round picture
+    const int r = 86, hz = dy + 16;
+    for (int y = dy - r; y <= dy + r; ++y) {
+      const int half = (int)sqrtf((float)(r * r - (y - dy) * (y - dy)));
+      Rgb c;
+      if (y < hz) {
+        const float t = (float)(y - (dy - r)) / (hz - (dy - r));
+        c = t < 0.6f ? mix(Rgb{58, 52, 128}, Rgb{196, 110, 150}, t / 0.6f) : mix(Rgb{196, 110, 150}, Rgb{255, 170, 100}, (t - 0.6f) / 0.4f);
+      } else {
+        c = mix(Rgb{60, 56, 110}, Rgb{16, 18, 44}, (float)(y - hz) / (dy + r - hz));
+      }
+      g->drawFastHLine(cx_ - half, y, 2 * half + 1, rgb(c.r, c.g, c.b));
+    }
+    av::glow(cx_, hz, 70, 255, 190, 110, 130);
+    aa::disc(cx_, hz, 30, aa::rgb(255, 236, 140), aa::rgb(255, 170, 70));
+    for (int y = hz; y <= dy + r; ++y) {   // the sea covers the lower half of the sun
+      const int half = (int)sqrtf((float)(r * r - (y - dy) * (y - dy)));
+      const Rgb c = mix(Rgb{60, 56, 110}, Rgb{16, 18, 44}, (float)(y - hz) / (dy + r - hz));
+      g->drawFastHLine(cx_ - half, y, 2 * half + 1, rgb(c.r, c.g, c.b));
+    }
+    for (int i = 0; i < 6; ++i) {   // reflection
+      const float w = 54 - i * 8, y = hz + 5 + i * 7;
+      aa::line(cx_ - w / 2, y, cx_ + w / 2, y, 2.6f, aa::rgb(255, 190, 110), (uint8_t)(230 - i * 30));
+    }
+  } else {
+    drawRelaxVisual(g, sel, cx_, dy, 86, live, now, it);
+  }
+  aa::ring(cx_, dy, 87, 2.0f, aa::rgb(120, 100, 150), 200);
+  g->setFont(kFBig);
+  char l1[48], l2[48];
+  const int nl = kit::split2(g, relax::name((relax::Sound)sel, it), l1, l2, sizeof(l1), 300);
+  txt::drawCentered(g, l1, cx_, nl == 2 ? 312 : 322, kWhite);
+  if (nl == 2) txt::drawCentered(g, l2, cx_, 338, kWhite);
+  if (on) {   // pink pill with pause bars / play triangle
+    const int w = 110, h = 46;
+    aa::rrect(cx_ - w / 2, kRelaxPillY - h / 2, w, h, h / 2, aa::rgb(238, 132, 166), aa::rgb(196, 76, 116));
+    aa::rrect(cx_ - 11, kRelaxPillY - 12, 8, 24, 2, aa::rgb(255, 255, 255), aa::rgb(255, 255, 255));
+    aa::rrect(cx_ + 3, kRelaxPillY - 12, 8, 24, 2, aa::rgb(255, 255, 255), aa::rgb(255, 255, 255));
+  } else {
+    kit::pinkPill(g, cx_, kRelaxPillY, nullptr, 46, 110);
+  }
   // chips: sleep timer and volume
   char a[32];
   const uint16_t tm = relax::timerMin();
-  if (!tm) {
-    strlcpy(a, it ? "Timer: no" : "Timer: off", sizeof(a));
-  } else if (relax::playing()) {
+  if (!tm) strlcpy(a, it ? "Timer: no" : "Timer: off", sizeof(a));
+  else if (relax::playing()) {
     const uint32_t r = relax::remainingS(now);
-    snprintf(a, sizeof(a), "Timer %u:%02u", (unsigned)(r / 60), (unsigned)(r % 60));
-  } else {
-    snprintf(a, sizeof(a), "Timer %u min", tm);
+    snprintf(a, sizeof(a), "%u:%02u", (unsigned)(r / 60), (unsigned)(r % 60));
+  } else snprintf(a, sizeof(a), "%u min", tm);
+  for (int k = 0; k < 2; ++k) {
+    const float x = cx_ + (k ? 8 : -118);
+    aa::rrect(x, kRelaxChipY - 16, 110, 32, 16, aa::rgb(44, 40, 52), aa::rgb(32, 30, 40));
+    aa::rrectStroke(x, kRelaxChipY - 16, 110, 32, 16, 1.2f, k == 0 && tm ? aa::rgb(242, 204, 64) : aa::rgb(76, 72, 86));
   }
-  kit::chip(g, cx_ - 76, kRelaxChipY, 140, 38, a, tm ? kYellow : kit::kGlassEdge, tm ? kYellow : kDim);
-  kit::chip(g, cx_ + 76, kRelaxChipY, 140, 38, "", kit::kGlassEdge, kDim);
-  g->setFont(kFontSmallBold);
-  txt::drawCentered(g, "Vol", cx_ + 42, kRelaxChipY + 6, kDim);
-  for (int i = 0; i < 3; ++i) {
-    g->fillCircle(cx_ + 78 + i * 16, kRelaxChipY, 5, i < relax::volume() ? kWhite : kFaint);
-  }
-  kit::arrows(g, cx_, cy_ - 40, 186, rgb(200, 180, 230));
-  kit::dots(g, cx_, 426, relax::kSoundCount, sel, rgb(190, 180, 255));
+  g->setFont(kFTiny);
+  txt::drawCentered(g, a, cx_ - 63, kRelaxChipY + 5, tm ? rgb(250, 214, 72) : kDim);
+  txt::draw(g, "Vol", cx_ + 24, kRelaxChipY + 5, kDim);
+  for (int i = 0; i < 3; ++i)
+    aa::disc(cx_ + 72 + i * 14, kRelaxChipY, 4.5f, i < relax::volume() ? aa::rgb(255, 255, 255) : aa::rgb(80, 78, 88),
+             i < relax::volume() ? aa::rgb(230, 230, 236) : aa::rgb(70, 68, 78));
+  kit::arrows(g, cx_, dy, 196, rgb(230, 220, 240));
 }
 
 // ---- Seasonal events --------------------------------------------------------------------------

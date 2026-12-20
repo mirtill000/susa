@@ -90,6 +90,40 @@ void pageDots(G* g, int cx, int y, int n, int sel) {
   (void)g;
 }
 
+int pinkPill(G* g, int cx, int cy, const char* text, int h, int minW, const lgfx::IFont* font) {
+  g->setFont(font ? font : kFTitle);
+  const int tw = text ? txt::width(g, text) : 36;
+  const int w = std::max(minW, tw + 76);
+  const float x = cx - w / 2.0f, y = cy - h / 2.0f;
+  aa::shadow(cx, cy + h / 2.0f, w / 2.0f - 6, 8, 120);
+  aa::rrect(x, y, w, h, h / 2.0f, aa::rgb(238, 132, 166), aa::rgb(196, 76, 116));
+  aa::rrect(x + 4, y + 3, w - 8, h * 0.42f, h * 0.21f, aa::rgb(255, 196, 214), aa::rgb(244, 150, 182), 110);
+  aa::rrectStroke(x, y, w, h, h / 2.0f, 1.8f, aa::rgb(255, 178, 204), 200);
+  if (text) {
+    txt::drawCentered(g, text, cx, cy + 10, rgb(255, 240, 246));
+  } else {
+    aa::tri(cx - 11, cy - 15, cx - 11, cy + 15, cx + 16, cy, aa::rgb(255, 255, 255));
+  }
+  return w;
+}
+
+void sceneDots(int cx, int y, int n, int sel) {
+  const int gap = 25, x0 = cx - (n - 1) * gap / 2;
+  for (int i = 0; i < n; ++i) {
+    if (i == sel) aa::disc(x0 + i * gap, y, 5.5f, aa::rgb(255, 255, 255), aa::rgb(230, 230, 236));
+    else aa::disc(x0 + i * gap, y, 5.0f, aa::rgb(96, 94, 104), aa::rgb(80, 78, 88));
+  }
+}
+
+void headTitle(G* g, int cx, int baseline, ic::Id icon, const char* text, const lgfx::IFont* font) {
+  g->setFont(font ? font : kFHead);
+  const int tw = txt::width(g, text), iw = ic::width(icon), gap = 14;
+  const int x0 = cx - (tw + iw + gap) / 2;
+  ic::draw(icon, x0 + iw / 2, baseline - 12);
+  txt::draw(g, text, x0 + iw + gap + 1, baseline + 2, 0x0000);   // soft drop shadow (bright backdrops)
+  txt::draw(g, text, x0 + iw + gap, baseline, 0xFFFF);
+}
+
 int split2(G* g, const char* src, char* l1, char* l2, size_t n, int maxW) {
   l2[0] = 0;
   if (txt::width(g, src) <= maxW) {
@@ -247,8 +281,11 @@ int chord(int r, int cy, int y) {
 }
 
 void arrows(G* g, int cx, int cy, int dx, uint16_t color) {
-  g->fillTriangle(cx - dx, cy, cx - dx + 18, cy - 15, cx - dx + 18, cy + 15, color);
-  g->fillTriangle(cx + dx, cy, cx + dx - 18, cy - 15, cx + dx - 18, cy + 15, color);
+  // v3.8: anti-aliased, as in the mockups
+  const uint32_t c = aa::rgb((color >> 11 & 31) * 255 / 31, (color >> 5 & 63) * 255 / 63, (color & 31) * 255 / 31);
+  aa::tri(cx - dx, cy, cx - dx + 20, cy - 17, cx - dx + 20, cy + 17, c);
+  aa::tri(cx + dx, cy, cx + dx - 20, cy - 17, cx + dx - 20, cy + 17, c);
+  (void)g;
 }
 
 }  // namespace kit

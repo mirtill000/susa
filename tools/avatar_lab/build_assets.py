@@ -847,6 +847,8 @@ def main():
     with open(OUT_PACK, "wb") as fp:
         fp.write(head + table + blobs)
     print(f"wrote {OUT_PACK}: {len(entries)} layers, {(len(head) + len(table) + len(blobs)) / 1024:.0f} KB")
+    import pack_z   # v3.8: the firmware embeds the pack zlib-compressed
+    pack_z.main()
 
     if "--preview" in sys.argv:
         os.makedirs(OUT_DIR, exist_ok=True)

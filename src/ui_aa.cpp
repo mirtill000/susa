@@ -281,7 +281,12 @@ void shadow(float cx, float cy, float rx, float ry, uint8_t strength) {
 namespace ic {
 namespace {
 
-uint8_t* gPix = nullptr;   // RGBA, kAtlasW x kAtlasH
+// The atlas is a 256-colour PNG: kept as palette indices (1 byte/pixel) plus
+// the RGBA palette, a quarter of the PSRAM a decoded RGBA image would take.
+uint8_t* gIdx = nullptr;   // kAtlasW x kAtlasH
+uint8_t gPal[256][4];      // r, g, b, a
+int gPalN = 0;
+uint16_t gHash[512];       // RGBA -> index + 1 (0 = empty)
 bool gTried = false;
 
 struct Reader {
@@ -298,39 +303,95 @@ uint32_t readCb(void* user, uint8_t* buf, uint32_t len) {
   return len;
 }
 
+inline uint32_t be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+inline uint32_t key(const uint8_t* rgba) { return (uint32_t)rgba[0] << 24 | rgba[1] << 16 | rgba[2] << 8 | rgba[3]; }
+inline uint32_t slot(uint32_t k) { return (k * 2654435761u) >> 23; }   // 9 bits
+
+// Reads PLTE / tRNS straight from the PNG chunks.
+bool readPalette(const uint8_t* png, size_t n) {
+  size_t o = 8;
+  gPalN = 0;
+  while (o + 12 <= n) {
+    const uint32_t len = be32(png + o);
+    const uint8_t* type = png + o + 4;
+    const uint8_t* d = png + o + 8;
+    if (o + 12 + len > n) break;
+    if (!memcmp(type, "PLTE", 4)) {
+      gPalN = (int)(len / 3);
+      if (gPalN > 256) gPalN = 256;
+      for (int i = 0; i < gPalN; ++i) {
+        gPal[i][0] = d[i * 3];
+        gPal[i][1] = d[i * 3 + 1];
+        gPal[i][2] = d[i * 3 + 2];
+        gPal[i][3] = 255;
+      }
+    } else if (!memcmp(type, "tRNS", 4)) {
+      for (uint32_t i = 0; i < len && (int)i < gPalN; ++i) gPal[i][3] = d[i];
+    } else if (!memcmp(type, "IDAT", 4)) {
+      break;
+    }
+    o += 12 + len;
+  }
+  if (!gPalN) return false;
+  memset(gHash, 0, sizeof(gHash));
+  for (int i = 0; i < gPalN; ++i) {
+    uint32_t h = slot(key(gPal[i]));
+    while (gHash[h]) h = (h + 1) & 511;
+    gHash[h] = (uint16_t)(i + 1);
+  }
+  return true;
+}
+
+uint8_t lookup(const uint8_t* rgba) {
+  const uint32_t k = key(rgba);
+  uint32_t h = slot(k);
+  for (int n = 0; n < 512 && gHash[h]; ++n, h = (h + 1) & 511) {
+    const int i = gHash[h] - 1;
+    if (key(gPal[i]) == k) return (uint8_t)i;
+  }
+  return 0;
+}
+
 void drawCb(void* user, uint32_t x, uint32_t y, uint_fast8_t divX, size_t len, const uint8_t* argb) {
   (void)user;
+  uint8_t rgba[4];
   for (size_t i = 0; i < len; ++i, x += divX, argb += 4) {
     if (x >= (uint32_t)kAtlasW || y >= (uint32_t)kAtlasH) continue;
-    uint8_t* o = gPix + ((size_t)y * kAtlasW + x) * 4;
-    o[0] = argb[1];
-    o[1] = argb[2];
-    o[2] = argb[3];
-    o[3] = argb[0];
+    rgba[0] = argb[1];
+    rgba[1] = argb[2];
+    rgba[2] = argb[3];
+    rgba[3] = argb[0];
+    gIdx[(size_t)y * kAtlasW + x] = lookup(rgba);
   }
 }
 
 }  // namespace
 
 bool begin() {
-  if (gTried) return gPix != nullptr;
+  if (gTried) return gIdx != nullptr;
   gTried = true;
-  const size_t n = (size_t)kAtlasW * kAtlasH * 4;
+  const uint8_t* png = _binary_assets_icons_png_start;
+  const size_t pngN = (size_t)(_binary_assets_icons_png_end - _binary_assets_icons_png_start);
+  if (!readPalette(png, pngN)) {
+    Serial.printf("[ui] icon atlas: no palette\n");
+    return false;
+  }
+  const size_t n = (size_t)kAtlasW * kAtlasH;
 #ifdef ARDUINO
-  gPix = (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  gIdx = (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 #else
-  gPix = (uint8_t*)malloc(n);
+  gIdx = (uint8_t*)malloc(n);
 #endif
-  if (!gPix) return false;
-  memset(gPix, 0, n);
+  if (!gIdx) return false;
+  memset(gIdx, 0, n);
   pngle_t* p = lgfx_pngle_new();
-  Reader rd{_binary_assets_icons_png_start, (size_t)(_binary_assets_icons_png_end - _binary_assets_icons_png_start)};
+  Reader rd{png, pngN};
   bool ok = p && lgfx_pngle_prepare(p, readCb, &rd) >= 0 && lgfx_pngle_decomp(p, drawCb) >= 0;
   if (p) lgfx_pngle_destroy(p);
-  Serial.printf("[ui] icon atlas %s\n", ok ? "ok" : "FAILED");
+  Serial.printf("[ui] icon atlas %s (%dx%d, %d colours)\n", ok ? "ok" : "FAILED", kAtlasW, kAtlasH, gPalN);
   if (!ok) {
-    free(gPix);
-    gPix = nullptr;
+    free(gIdx);
+    gIdx = nullptr;
   }
   return ok;
 }
@@ -340,18 +401,19 @@ int height(Id id) { return kRects[(int)id].h; }
 
 void draw(Id id, int cx, int cy, uint8_t alpha) {
   using namespace aa;
-  if (!gPix || !gBuf || id >= Id::Count) return;
+  if (!gIdx || !gBuf || id >= Id::Count) return;
   const Rect& rc = kRects[(int)id];
   const int x0 = cx - rc.w / 2, y0 = cy - rc.h / 2;
   for (int j = 0; j < rc.h; ++j) {
     const int y = y0 + j;
     if (y < 0 || y >= gH) continue;
-    const uint8_t* s = gPix + ((size_t)(rc.y + j) * kAtlasW + rc.x) * 4;
-    for (int i = 0; i < rc.w; ++i, s += 4) {
+    const uint8_t* s = gIdx + (size_t)(rc.y + j) * kAtlasW + rc.x;
+    for (int i = 0; i < rc.w; ++i, ++s) {
+      const uint8_t* c = gPal[*s];
       const int x = x0 + i;
-      if (!s[3] || x < 0 || x >= gW) continue;
-      const int a = s[3] * alpha / 255;
-      put(x, y, s[0], s[1], s[2], a == 255 ? 256 : a);
+      if (!c[3] || x < 0 || x >= gW) continue;
+      const int a = c[3] * alpha / 255;
+      put(x, y, c[0], c[1], c[2], a == 255 ? 256 : a);
     }
   }
 }

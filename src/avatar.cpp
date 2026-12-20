@@ -7,6 +7,8 @@
 // -----------------------------------------------------------------------------
 #include "avatar.h"
 
+#include "lgfx/utility/lgfx_miniz.h"
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -466,7 +468,30 @@ bool begin() {
     gGlowLut[i] = (uint8_t)(v * 255.0f + 0.5f);
   }
   const uint8_t* base = _binary_assets_pepita_avp_start;
-  const size_t size = (size_t)(_binary_assets_pepita_avp_end - _binary_assets_pepita_avp_start);
+  size_t size = (size_t)(_binary_assets_pepita_avp_end - _binary_assets_pepita_avp_start);
+  // v3.8: the pack is stored zlib-compressed ("AVPZ" + raw size + zlib stream,
+  // tools/avatar_lab/pack_z.py): inflate it once into PSRAM, freed below.
+  uint8_t* raw = nullptr;
+  if (size >= 8 && memcmp(base, "AVPZ", 4) == 0) {
+    const size_t rawN = rd32(base + 4);
+#ifdef ARDUINO
+    raw = (uint8_t*)heap_caps_malloc(rawN, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#else
+    raw = (uint8_t*)malloc(rawN);
+#endif
+    if (!raw) return false;
+    const size_t got = lgfx_tinfl_decompress_mem_to_mem(raw, rawN, base + 8, size - 8, TINFL_FLAG_PARSE_ZLIB_HEADER);
+    if (got != rawN) {
+      free(raw);
+      return false;
+    }
+    base = raw;
+    size = rawN;
+  }
+  struct RawFree {   // gives the inflated copy back on every return path
+    uint8_t* p;
+    ~RawFree() { free(p); }
+  } rawFree{raw};
   if (size < 8 || memcmp(base, "AVP3", 4) != 0) return false;
   const int n = rd16(base + 4);
   if (n > kMaxLayers || 8 + (size_t)n * 32 > size) return false;

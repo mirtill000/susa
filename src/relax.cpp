@@ -554,7 +554,7 @@ const char* name(Sound s, bool it) {
     case Sound::Noise: return it ? "Rumore rosa" : "Pink noise";
     case Sound::Fire: return it ? "Camino" : "Fireplace";
     case Sound::Lullaby: return it ? "Ninna nanna" : "Lullaby";
-    case Sound::Breath: return it ? "Respiro 4-7-8" : "Breathing 4-7-8";
+    case Sound::Breath: return it ? "Respira con Pepita 4-7-8" : "Breathe with Pepita 4-7-8";
     default: return "";
   }
 }
