@@ -77,6 +77,25 @@ const uint8_t* pixels(int f) {
   return buf;
 }
 
+// ---- backgrounds ("BGS1", see tools/anim_gallery/pack_bg.py) ------------------
+struct Bg {
+  char id[16], name[32];
+  uint32_t off, size;
+  int16_t ground;
+  uint16_t w, h, pad;
+};
+static_assert(sizeof(Bg) == 64, "backgrounds.bin entry");
+const uint8_t* gBgData = nullptr;
+size_t gBgLen = 0;
+int gBgs = 0;
+int gBg = -1;                       // shown background, -1 = none
+int gBgDecoded = -1;                // what gBgSpr holds
+LGFX_Sprite* gBgSpr = nullptr;      // the decoded background, canvas-sized (PSRAM)
+const Bg* bgAt(int i) { return (const Bg*)(gBgData + 8) + i; }
+constexpr uint32_t kToastMs = 1500;  // background name after a change
+uint32_t gToastT0 = 0;
+bool gToast = false, gToastShown = false;
+
 // ---- state --------------------------------------------------------------------
 // Canvas size and row stride, read from the canvas in render(): never assume
 // 466, the panel's canvas can be wider than what is visible (row padding).
@@ -97,6 +116,8 @@ uint32_t gPausedAt = 0;
 float gOff = 0;
 bool gDragging = false;
 int gDownX = 0, gDownY = 0, gLastX = 0;
+int gDownRawX = 0;         // where the finger went down
+bool gVertical = false;    // this drag is a vertical swipe (background), not a page swipe
 uint32_t gDownMs = 0, gLastMs = 0;
 float gVel = 0;            // px/ms at release
 // transition: from gFrom to gTo (px) between gSlideT0 and +kSlideMs
@@ -166,8 +187,10 @@ void unionBox(const Anim* an, int& x0, int& y0, int& x1, int& y1) {
 }
 
 // One frame, bilinear: the animation's common box centred on (cx, cy), fitted
-// in kBoxW x kBoxH (never above kMaxScale).
-void drawFrame(int f, const Anim* an, int cx, int cy) {
+// in kBoxW x kBoxH (never above kMaxScale). With ground >= 0 the box stands on
+// that row instead (Pepita on the background's rug), its top kept below the texts.
+constexpr int kTopY = 128;
+void drawFrame(int f, const Anim* an, int cx, int cy, int ground = -1) {
   const Frame* fr = frame(f);
   const uint8_t* px = pixels(f);
   if (!px) return;
@@ -175,10 +198,12 @@ void drawFrame(int f, const Anim* an, int cx, int cy) {
   unionBox(an, ux0, uy0, ux1, uy1);
   float scale = kMaxScale;
   if ((ux1 - ux0) * scale > kBoxW) scale = (float)kBoxW / (ux1 - ux0);
-  if ((uy1 - uy0) * scale > kBoxH) scale = (float)kBoxH / (uy1 - uy0);
+  const int boxH = ground >= 0 ? ground - kTopY : kBoxH;
+  if ((uy1 - uy0) * scale > boxH) scale = (float)boxH / (uy1 - uy0);
   const uint8_t* pal = gData + fr->off;
   const float left = cx - (ux0 + ux1) * 0.5f * scale + fr->x * scale;
-  const float top = cy - (uy0 + uy1) * 0.5f * scale + fr->y * scale;
+  const float top = ground >= 0 ? ground - uy1 * scale + fr->y * scale
+                                : cy - (uy0 + uy1) * 0.5f * scale + fr->y * scale;
   const int ow = (int)ceilf(fr->w * scale), oh = (int)ceilf(fr->h * scale);
   const int x0 = (int)floorf(left), y0 = (int)floorf(top);
   const float inv = 1.0f / scale;
@@ -215,6 +240,45 @@ void drawFrame(int f, const Anim* an, int cx, int cy) {
       blend(x, y, r, g, b, al >= 255 ? 256 : al);
     }
   }
+}
+
+// Darkens a rounded rectangle to k/256 (pills behind the texts on a background).
+void shade(int x0, int y0, int x1, int y1, int r, int k) {
+  if (x0 < 0) x0 = 0;
+  if (y0 < 0) y0 = 0;
+  if (x1 > gW) x1 = gW;
+  if (y1 > gH) y1 = gH;
+  const int h = y1 - y0;
+  for (int y = y0; y < y1; ++y) {
+    int in = 0;   // rounded corners: rows near the top / bottom start further in
+    const int dy = y - y0 < r ? r - (y - y0) : (y1 - 1 - y < r ? r - (y1 - 1 - y) : 0);
+    if (dy > 0 && h > 2 * r - 1) in = r - (int)sqrtf((float)(r * r - dy * dy));
+    uint16_t* row = gBuf + y * gStride;
+    for (int x = x0 + in; x < x1 - in; ++x) {
+      const uint16_t v = (uint16_t)((row[x] >> 8) | (row[x] << 8));
+      const int rr = (((v >> 11) & 31) * k) >> 8, gg = (((v >> 5) & 63) * k) >> 8, bb = ((v & 31) * k) >> 8;
+      const uint16_t c = (uint16_t)(rr << 11 | gg << 5 | bb);
+      row[x] = (uint16_t)((c >> 8) | (c << 8));
+    }
+  }
+}
+
+// The current background decoded into a canvas-sized sprite (once per change).
+bool backgroundReady() {
+  if (gBg < 0 || !gBgData) return false;
+  if (gBgSpr && gBgDecoded == gBg && gBgSpr->width() == gW && gBgSpr->height() == gH) return true;
+  if (!gBgSpr || gBgSpr->width() != gW || gBgSpr->height() != gH) {
+    if (!gBgSpr) gBgSpr = new LGFX_Sprite();
+    gBgSpr->deleteSprite();
+    gBgSpr->setColorDepth(16);
+    gBgSpr->setPsram(true);
+    if (!gBgSpr->createSprite(gW, gH)) return false;
+  }
+  const Bg* b = bgAt(gBg);
+  gBgSpr->fillScreen(TFT_BLACK);
+  gBgSpr->drawJpg(gBgData + b->off, b->size, (gW - b->w) / 2, (gH - b->h) / 2);
+  gBgDecoded = gBg;
+  return true;
 }
 
 const uint32_t kWhite = 0xFFFFFFu, kDim = 0x9A93A8u, kPink = 0xF27BA6u, kGold = 0xF5C542u, kLine = 0x3A3446u;
@@ -262,24 +326,41 @@ int paragraph(LGFX_Sprite* c, const char* s, int cx, int y, int width, int lineH
 }
 
 // One page (the animation or its placeholder) shifted by `dx`.
-void drawPage(LGFX_Sprite* c, int a, int dx, uint32_t now) {
+// A dark pill behind a line of text, on a background only.
+void pill(LGFX_Sprite* c, const lgfx::IFont* f, const char* s, int cx, int cy, int h, bool on) {
+  if (!on) return;
+  c->setFont(f ? f : (const lgfx::IFont*)&fonts::Font2);
+  const int w = c->textWidth(s) + h;
+  shade(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, h / 2, 90);
+}
+
+void drawPage(LGFX_Sprite* c, int a, int dx, uint32_t now, bool bg) {
   const Anim* an = anim(a);
   const int cx = gCx + dx;
   char buf[96];
+  const int ground = bg ? bgAt(gBg)->ground + (gH - bgAt(gBg)->h) / 2 : -1;
+  if (bg && !an->frames) shade(cx - 205, 140, cx + 205, 404, 40, 70);   // placeholder: a dark card
   // the name in the big font when it fits the top of the round panel
   c->setFont(gTitle ? gTitle : (const lgfx::IFont*)&fonts::Font4);
-  text(c, c->textWidth(an->name) <= 320 ? gTitle : gText, an->name, cx, 70, kWhite);
+  const lgfx::IFont* tf = c->textWidth(an->name) <= 320 ? gTitle : gText;
   snprintf(buf, sizeof(buf), "%s  \xC2\xB7  %d / %d", an->group, a + 1, gAnims);
+  if (an->frames) {   // the dog first, the texts on top
+    const int f = frameAt(a, now);
+    drawFrame(an->first + f, an, cx, kBoxCy, ground);
+  }
+  pill(c, tf, an->name, cx, 70, 44, bg);
+  text(c, tf, an->name, cx, 70, kWhite);
+  pill(c, gInfo, buf, cx, 106, 28, bg);
   text(c, gInfo, buf, cx, 106, kPink);
   if (an->frames) {
     const int f = frameAt(a, now);
-    drawFrame(an->first + f, an, cx, kBoxCy);
     char mode[24];
     if (!(an->flags & 1)) snprintf(mode, sizeof(mode), "una volta");
     else if (an->loopFrom && an->loopFrom < an->frames) snprintf(mode, sizeof(mode), "loop da %d", an->loopFrom + 1);
     else snprintf(mode, sizeof(mode), "loop");
     snprintf(buf, sizeof(buf), "frame %d/%d  \xC2\xB7  %d fps  \xC2\xB7  %s", f + 1, an->frames, an->fps, mode);
-    text(c, gInfo, buf, cx, 398, kDim);
+    pill(c, gInfo, buf, cx, 400, 28, bg);
+    text(c, gInfo, buf, cx, 398, bg ? 0xD8D2E2u : kDim);
   } else {
     // placeholder: dashed ring, what is planned, the description
     for (int i = 0; i < 48; i += 2) {
@@ -369,17 +450,25 @@ void togglePause(uint32_t now) {
 
 void touchDown(int x, int y, uint32_t now) {
   gDragging = true;
-  gDownX = gLastX = x;
+  gDownX = gLastX = gDownRawX = x;
   gDownY = y;
   gDownMs = gLastMs = now;
   gVel = 0;
+  gVertical = false;
   gSliding = false;          // a page caught mid-transition stays under the finger
   gDownX -= (int)gOff;
 }
 
 void touchMove(int x, int y, uint32_t now) {
-  (void)y;
   if (!gDragging || gAnims < 2) return;
+  // a drag that goes up / down more than sideways changes background: the page stays
+  if (!gVertical && abs(y - gDownY) > 24 && abs(y - gDownY) > abs(x - gDownRawX) * 1.2f &&
+      fabsf(gOff) < 24)
+    gVertical = true;
+  if (gVertical) {
+    if (gOff != 0) gOff = 0, gDirty = true;
+    return;
+  }
   if (now != gLastMs) gVel = (float)(x - gLastX) / (float)(now - gLastMs);
   gLastX = x;
   gLastMs = now;
@@ -397,6 +486,12 @@ void touchUp(int x, int y, uint32_t now) {
   if (tap) {
     gOff = 0;
     togglePause(now);
+    return;
+  }
+  if (gVertical || (abs(y - gDownY) > 70 && fabsf(gOff) < 40)) {
+    gOff = 0;
+    if (abs(y - gDownY) > 50) nextBackground(y < gDownY ? 1 : -1, now);
+    gDirty = true;
     return;
   }
   if (gAnims < 2) return;
@@ -425,7 +520,8 @@ bool update(uint32_t now) {
     return true;
   }
   const int f = frameAt(gCur, now);
-  const bool changed = gDirty || f != gShownFrame || gCur != gShownCur || gOff != gShownOff || gPaused != gShownPaused;
+  if (gToast && now - gToastT0 >= kToastMs) gToast = false;
+  const bool changed = gToastShown != gToast || gDirty || f != gShownFrame || gCur != gShownCur || gOff != gShownOff || gPaused != gShownPaused;
   return changed;
 }
 
@@ -435,32 +531,78 @@ void render(LGFX_Sprite* c, uint32_t now) {
   gH = c->height();
   gCx = gW / 2;
   gStride = gH > 0 && c->bufferLength() >= (uint32_t)gW * gH * 2 ? (int)(c->bufferLength() / 2 / gH) : gW;
-  c->fillScreen(TFT_BLACK);
+  const bool bg = backgroundReady();
+  if (bg) memcpy(gBuf, gBgSpr->getBuffer(), c->bufferLength() < gBgSpr->bufferLength() ? c->bufferLength() : gBgSpr->bufferLength());
+  else c->fillScreen(TFT_BLACK);
   if (!gAnims) {
     text(c, gTitle, "gallery.bin mancante", gCx, 233, kWhite);
     return;
   }
   const int off = (int)lroundf(gOff);
-  drawPage(c, gCur, off, now);
-  if (off > 0) drawPage(c, wrap(gCur - 1), off - gW, now);
-  if (off < 0) drawPage(c, wrap(gCur + 1), off + gW, now);
+  drawPage(c, gCur, off, now, bg);
+  if (off > 0) drawPage(c, wrap(gCur - 1), off - gW, now, bg);
+  if (off < 0) drawPage(c, wrap(gCur + 1), off + gW, now, bg);
 
   // page dots (fixed), the current one wider
   const int n = gAnims, gap = n > 30 ? 6 : 9, w = (n - 1) * gap;
+  if (bg) shade(gCx - w / 2 - 10, 422, gCx + w / 2 + 11, 438, 8, 90);
   for (int i = 0; i < n; ++i) {
     const int x = gCx - w / 2 + i * gap;
     if (i == gCur) c->fillRoundRect(x - 4, 428, 9, 4, 2, kPink);
     else c->fillCircle(x, 430, 1, anim(i)->frames ? kWhite : kLine);
   }
   if (gPaused) {   // pause sign
+    if (bg) shade(gCx - 24, 341, gCx + 24, 389, 24, 110);
     c->fillRoundRect(gCx - 12, 352, 8, 26, 2, kWhite);
     c->fillRoundRect(gCx + 4, 352, 8, 26, 2, kWhite);
+  }
+  gToastShown = gToast && now - gToastT0 < kToastMs;
+  if (gToastShown) {   // the background's name, for a moment after a change
+    const char* nm = gBg >= 0 ? bgAt(gBg)->name : "Nessuno sfondo";
+    c->setFont(gText ? gText : (const lgfx::IFont*)&fonts::Font2);
+    const int tw = c->textWidth(nm) + 40;
+    if (bg) shade(gCx - tw / 2, 132, gCx + tw / 2, 168, 18, 70);
+    else c->fillRoundRect(gCx - tw / 2, 132, tw, 36, 18, 0x2A2533u);
+    text(c, gText, nm, gCx, 150, kWhite);
   }
   gShownCur = gCur;
   gShownFrame = frameAt(gCur, now);
   gShownOff = gOff;
   gShownPaused = gPaused;
   gDirty = false;
+}
+
+bool setBackgrounds(const uint8_t* data, size_t len) {
+  if (!data || len < 8 || memcmp(data, "BGS1", 4) != 0) return false;
+  const int n = data[4] | data[5] << 8;
+  if (8 + (size_t)n * sizeof(Bg) > len) return false;
+  gBgData = data, gBgLen = len, gBgs = n;
+  for (int i = 0; i < n; ++i)
+    if (bgAt(i)->off + bgAt(i)->size > len) return gBgData = nullptr, gBgs = 0, false;
+  gBg = n ? 0 : -1;
+  gBgDecoded = -1;
+  gDirty = true;
+  return true;
+}
+
+int backgroundCount() { return gBgs; }
+int background() { return gBg; }
+const char* backgroundName(int i) { return i >= 0 && i < gBgs ? bgAt(i)->name : ""; }
+
+void setBackground(int i, uint32_t now) {
+  gBg = i >= 0 && i < gBgs ? i : -1;
+  gToast = true;
+  gToastT0 = now;
+  gDirty = true;
+}
+
+void nextBackground(int dir, uint32_t now) {
+  if (!gBgs) return;
+  // order: 0 .. n-1, none, 0 ...
+  int i = gBg + (dir >= 0 ? 1 : -1);
+  if (i >= gBgs) i = -1;
+  else if (i < -1) i = gBgs - 1;
+  setBackground(i, now);
 }
 
 void stats(int& slots, int& used, size_t& bytes) {

@@ -3,9 +3,12 @@
 //
 //  Shows Pepita's animations one per page:
 //    swipe left / right  : next / previous animation (wraps around)
+//    swipe up / down     : next / previous background (or none)
 //    tap                 : pause / play
 //    BtnA / BtnB         : previous / next          BtnPWR : pause / play
-//  Serial: "status" prints fps, frame time and memory; "go N" jumps to page N.
+//    hold BtnA / BtnB    : previous / next background
+//  Serial: "status" prints fps, frame time and memory; "go N" jumps to page N;
+//  "bg N" shows background N (0 = none).
 //
 //  The complete pet firmware is still in src/ (env "pet").
 // -----------------------------------------------------------------------------
@@ -17,6 +20,8 @@
 
 extern "C" const uint8_t _binary_assets_gallery_bin_start[];
 extern "C" const uint8_t _binary_assets_gallery_bin_end[];
+extern "C" const uint8_t _binary_assets_backgrounds_bin_start[];
+extern "C" const uint8_t _binary_assets_backgrounds_bin_end[];
 #define FONT_BIN(n)                                                  \
   extern "C" const uint8_t _binary_assets_fonts_##n##_vlw_start[]; \
   extern "C" const uint8_t _binary_assets_fonts_##n##_vlw_end[];
@@ -55,14 +60,19 @@ void console() {
       gal::stats(slots, used, bytes);
       Serial.printf("Gallery : page %d/%d%s, %.1f fps drawn, last frame %lu us\n", gal::current() + 1, gal::count(),
                     gal::paused() ? " (paused)" : "", gFps, (unsigned long)gLastUs);
+      Serial.printf("Backgr. : %d/%d %s\n", gal::background() + 1, gal::backgroundCount(),
+                    gal::background() >= 0 ? gal::backgroundName(gal::background()) : "(none)");
       Serial.printf("Frames  : %d/%d decoded, cache %u KB, canvas %u KB, PSRAM free %u KB, heap free %u KB\n", used,
                     slots, (unsigned)(bytes / 1024), (unsigned)(466 * 466 * 2 / 1024),
                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
                     (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
     } else if (gLine.startsWith("go ")) {
       gal::go(gLine.substring(3).toInt() - 1, millis());
+    } else if (gLine.startsWith("bg ")) {
+      gal::setBackground(gLine.substring(3).toInt() - 1, millis());
+      Serial.printf("Background: %s\n", gal::background() >= 0 ? gal::backgroundName(gal::background()) : "none");
     } else if (gLine.length()) {
-      Serial.println("commands: status, go N");
+      Serial.println("commands: status, go N, bg N (0 = none)");
     }
     gLine = "";
   }
@@ -93,6 +103,10 @@ void setup() {
   const bool ok = gal::begin(_binary_assets_gallery_bin_start, len);
   Serial.printf("[gallery] %s: %d animations, %u KB, fonts %s\n", ok ? "ok" : "BAD PACK", gal::count(),
                 (unsigned)(len / 1024), fonts ? "ok" : "FAILED");
+  const size_t bgLen = (size_t)(_binary_assets_backgrounds_bin_end - _binary_assets_backgrounds_bin_start);
+  const bool bgOk = gal::setBackgrounds(_binary_assets_backgrounds_bin_start, bgLen);
+  Serial.printf("[gallery] backgrounds %s: %d, %u KB\n", bgOk ? "ok" : "BAD PACK", gal::backgroundCount(),
+                (unsigned)(bgLen / 1024));
   gal::go(0, millis());
   gFpsT0 = millis();
 }
@@ -109,6 +123,8 @@ void loop() {
   }
   if (M5.BtnA.wasClicked()) gal::prev(now);
   if (M5.BtnB.wasClicked()) gal::next(now);
+  if (M5.BtnA.wasHold()) gal::nextBackground(-1, now);
+  if (M5.BtnB.wasHold()) gal::nextBackground(1, now);
   if (M5.BtnPWR.wasClicked()) gal::togglePause(now);
   console();
 

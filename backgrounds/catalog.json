@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "note": "Sfondi a schermo pieno per la galleria. Ogni set e' la cartella di uno zip, copiata cosi' com'e'. terra_y = riga (0..465) dove poggiano le zampe di Pepita: il centro del tappetino. qualita = JPEG nel firmware.",
+ "qualita": 85,
+ "terra_y": 378,
+ "sfondi": [
+  {"id": "living_room", "nome": "Soggiorno", "set": "caviebuddy_backgrounds", "file": "individual/bg_living_room_466.png"},
+  {"id": "playroom", "nome": "Cameretta", "set": "caviebuddy_backgrounds", "file": "individual/bg_playroom_466.png"},
+  {"id": "spring_park", "nome": "Parco in primavera", "set": "caviebuddy_backgrounds", "file": "individual/bg_spring_park_466.png"},
+  {"id": "beach", "nome": "Spiaggia", "set": "caviebuddy_backgrounds", "file": "individual/bg_beach_466.png"},
+  {"id": "autumn_park", "nome": "Parco in autunno", "set": "caviebuddy_backgrounds", "file": "individual/bg_autumn_park_466.png"},
+  {"id": "snowy_evening", "nome": "Sera di neve", "set": "caviebuddy_backgrounds", "file": "individual/bg_snowy_evening_466.png"},
+  {"id": "christmas_home", "nome": "Natale in casa", "set": "caviebuddy_backgrounds", "file": "individual/bg_christmas_home_466.png"},
+  {"id": "japanese_garden", "nome": "Giardino giapponese", "set": "caviebuddy_backgrounds", "file": "individual/bg_japanese_garden_466.png"}
+ ]
+}

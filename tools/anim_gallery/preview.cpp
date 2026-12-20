@@ -6,6 +6,7 @@
 #include "gallery.h"
 
 extern "C" const uint8_t _binary_assets_gallery_bin_start[], _binary_assets_gallery_bin_end[];
+extern "C" const uint8_t _binary_assets_backgrounds_bin_start[], _binary_assets_backgrounds_bin_end[];
 extern "C" const uint8_t _binary_assets_fonts_head_vlw_start[], _binary_assets_fonts_head_vlw_end[];
 extern "C" const uint8_t _binary_assets_fonts_small_vlw_start[], _binary_assets_fonts_small_vlw_end[];
 extern "C" const uint8_t _binary_assets_fonts_body_vlw_start[], _binary_assets_fonts_body_vlw_end[];
@@ -49,6 +50,8 @@ int main() {
     printf("bad pack\n");
     return 1;
   }
+  gal::setBackgrounds(_binary_assets_backgrounds_bin_start,
+                      _binary_assets_backgrounds_bin_end - _binary_assets_backgrounds_bin_start);
   uint32_t t = 1000;
   char nm[48];
   gal::go(0, t);
@@ -74,6 +77,25 @@ int main() {
     save(nm);
   }
   save("06_pagina_2");
+  // every background with a few pages on it (s_<n> -> docs/sfondi.png), then none
+  static const int pages[] = {1, 3, 13, 18, 20, 25, 29, 34};
+  for (int b = 0; b < gal::backgroundCount(); ++b) {
+    gal::setBackground(b, t);
+    gal::go(pages[b % 8], t);
+    t += 2000;   // toast gone, a few frames in
+    gal::update(t);
+    gal::render(&gC, t);
+    snprintf(nm, sizeof(nm), "s_%02d", b);
+    save(nm);
+  }
+  gal::setBackground(0, t);
+  gal::render(&gC, t);
+  save("07_sfondo_nome");
+  gal::setBackground(-1, t);
+  t += 2000;
+  gal::update(t);
+  gal::render(&gC, t);
+  save("08_senza_sfondo");
   printf("%d animations\n", gal::count());
   return 0;
 }

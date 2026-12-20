@@ -1,0 +1,76 @@
+{
+  "asset_pack": "caviebuddy_backgrounds",
+  "display": {
+    "width": 466,
+    "height": 466,
+    "shape": "round AMOLED"
+  },
+  "format": "PNG RGB",
+  "background_transparency": "not applicable; these are full-screen backgrounds",
+  "count": 8,
+  "backgrounds": [
+    {
+      "id": "living_room",
+      "file": "individual/bg_living_room_466.png",
+      "width": 466,
+      "height": 466,
+      "description": "Cozy living room with fireplace and paw rug"
+    },
+    {
+      "id": "playroom",
+      "file": "individual/bg_playroom_466.png",
+      "width": 466,
+      "height": 466,
+      "description": "Warm playful bedroom with dog bed and toys"
+    },
+    {
+      "id": "spring_park",
+      "file": "individual/bg_spring_park_466.png",
+      "width": 466,
+      "height": 466,
+      "description": "Spring park under cherry blossoms"
+    },
+    {
+      "id": "beach",
+      "file": "individual/bg_beach_466.png",
+      "width": 466,
+      "height": 466,
+      "description": "Sunny beach with striped parasol and paw rug"
+    },
+    {
+      "id": "autumn_park",
+      "file": "individual/bg_autumn_park_466.png",
+      "width": 466,
+      "height": 466,
+      "description": "Autumn park with golden leaves"
+    },
+    {
+      "id": "snowy_evening",
+      "file": "individual/bg_snowy_evening_466.png",
+      "width": 466,
+      "height": 466,
+      "description": "Snowy evening garden with glowing lantern"
+    },
+    {
+      "id": "christmas_home",
+      "file": "individual/bg_christmas_home_466.png",
+      "width": 466,
+      "height": 466,
+      "description": "Christmas living room with tree and fireplace"
+    },
+    {
+      "id": "japanese_garden",
+      "file": "individual/bg_japanese_garden_466.png",
+      "width": 466,
+      "height": 466,
+      "description": "Japanese garden with red bridge and pond"
+    }
+  ],
+  "notes": [
+    "Backgrounds are opaque full-screen RGB images, not transparent sprites.",
+    "Render Pepita and UI as separate transparent layers above the background.",
+    "Clip rendering to the circular display area.",
+    "Keep Pepita in the lower central foreground, using the rug as the placement anchor.",
+    "The generated scenes are resized to 466x466 for the target display."
+  ]
+}

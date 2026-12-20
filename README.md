@@ -107,6 +107,15 @@ PC preview: `bash tools/anim_gallery/preview.sh`.
 
 ![gallery](docs/galleria.png)
 
+Backgrounds: the animations play over a full-screen scene, Pepita standing on
+its rug. Swipe up / down (or hold BtnA / BtnB) to change it; after the last
+one comes "none" (black). The sets live in `backgrounds/<set>/` exactly as
+zipped, listed with their Italian names in `backgrounds/catalog.json`
+(`terra_y` = the row Pepita's paws stand on); `tools/anim_gallery/pack_bg.py`
+makes `assets/backgrounds.bin` (JPEG, decoded once per change into PSRAM).
+
+![backgrounds](docs/sfondi.png)
+
 **3.10 – asset pack, phase 1: animations.** The boards of the "CavieBuddy 3.3
 Asset Pack" are in `assets_src/boards/`, described by `assets_manifest.json`.
 `tools/asset_pipeline/` cuts the frames out of them (RGBA PNG originals +

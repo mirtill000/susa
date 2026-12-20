@@ -30,7 +30,8 @@ void prev(uint32_t nowMs);
 void togglePause(uint32_t nowMs);
 bool paused();
 
-// Touch: press, drag and release. A short tap toggles pause.
+// Touch: press, drag and release. A short tap toggles pause, a horizontal
+// swipe changes page, a vertical one changes background.
 void touchDown(int x, int y, uint32_t nowMs);
 void touchMove(int x, int y, uint32_t nowMs);
 void touchUp(int x, int y, uint32_t nowMs);
@@ -39,6 +40,15 @@ void touchUp(int x, int y, uint32_t nowMs);
 bool update(uint32_t nowMs);
 // Draws the whole screen into `c` (466 x 466, RGB565).
 void render(LGFX_Sprite* c, uint32_t nowMs);
+
+// Backgrounds (assets/backgrounds.bin, tools/anim_gallery/pack_bg.py): full-screen
+// JPEGs behind the animations, Pepita standing on the rug. -1 = none (black).
+bool setBackgrounds(const uint8_t* data, size_t len);
+int backgroundCount();
+int background();
+const char* backgroundName(int index);   // "" for -1
+void setBackground(int index, uint32_t nowMs);
+void nextBackground(int dir, uint32_t nowMs);   // +1 / -1, through "none"
 
 // Decode cache, for the serial console.
 void stats(int& slots, int& used, size_t& bytes);
