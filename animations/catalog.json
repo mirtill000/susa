@@ -65,11 +65,11 @@
    "frames": 8,
    "fps": 10,
    "loop": true,
-   "vista": "3/4 frontale, seduta",
-   "descrizione": "Seduta, coda che va a destra e sinistra, testa leggermente inclinata, espressione contenta.",
+   "vista": "3/4 frontale, in piedi",
+   "descrizione": "In piedi, coda alta che va avanti e indietro, testa leggermente inclinata, espressione contenta.",
    "stato": "pronta",
    "cartella": "animations/scodinzola",
-   "pulisci_bordo": true
+   "allinea_su": [40, 205, 200, 245]
   },
   {
    "id": "cammina",

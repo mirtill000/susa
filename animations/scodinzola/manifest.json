@@ -1,43 +1,47 @@
 {
-  "name": "Pepita Wag",
-  "animation": "wag",
+  "asset": "pepita_wag_centered",
+  "action": "wag",
   "frame_count": 8,
-  "frame_width": 256,
-  "frame_height": 256,
-  "grid_4x2": {
-    "columns": 4,
-    "rows": 2,
-    "width": 1024,
-    "height": 512
-  },
-  "grid_8x1": {
-    "columns": 8,
-    "rows": 1,
-    "width": 2048,
-    "height": 256
-  },
-  "format": "PNG RGBA",
-  "loop": true,
-  "recommended_fps": 10,
-  "fps_range": [
-    8,
-    12
+  "frame_size": [
+    256,
+    256
   ],
-  "files": {
-    "individual": [
-      "pepita_wag_01.png",
-      "pepita_wag_02.png",
-      "pepita_wag_03.png",
-      "pepita_wag_04.png",
-      "pepita_wag_05.png",
-      "pepita_wag_06.png",
-      "pepita_wag_07.png",
-      "pepita_wag_08.png"
-    ],
-    "spritesheets": [
-      "spritesheets/pepita_wag_4x2.png",
-      "spritesheets/pepita_wag_8x1.png"
-    ]
+  "format": "PNG RGBA",
+  "background": "transparent",
+  "spritesheets": {
+    "4x2": {
+      "file": "spritesheets/pepita_wag_4x2.png",
+      "size": [
+        1024,
+        512
+      ],
+      "order": "left-to-right, top-to-bottom"
+    },
+    "8x1": {
+      "file": "spritesheets/pepita_wag_8x1.png",
+      "size": [
+        2048,
+        256
+      ],
+      "order": "left-to-right"
+    }
   },
-  "notes": "Generated from an 4x2 source contact sheet. White background removed by edge-connected flood fill; inspect alpha edges and frame continuity on device."
+  "individual_frames": [
+    "individual/pepita_wag_01.png",
+    "individual/pepita_wag_02.png",
+    "individual/pepita_wag_03.png",
+    "individual/pepita_wag_04.png",
+    "individual/pepita_wag_05.png",
+    "individual/pepita_wag_06.png",
+    "individual/pepita_wag_07.png",
+    "individual/pepita_wag_08.png"
+  ],
+  "recommended_fps": 8,
+  "playback": "loop",
+  "alignment": "Each complete frame is centered in a fixed 256x256 transparent canvas.",
+  "notes": [
+    "Keep the sprite destination rectangle fixed across frames.",
+    "Tail motion marks are part of the generated artwork in some frames.",
+    "Verify transparent edges and visual center on the 466x466 AMOLED display."
+  ]
 }
