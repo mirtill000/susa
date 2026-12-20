@@ -95,9 +95,51 @@ and gyroscope (auto-detected by M5Unified; see [Motion sensor](#motion-sensor)).
 - **Fix:** the seasonal note no longer overwrote the event field sent to
   Claude. It is now called `festivity`.
 
-**Now: the animation gallery (default build).** While Pepita's animations
-are redone, `pio run -t upload` flashes a small firmware (`src/gallery/`, env
-`gallery`) that shows them one per page: swipe left / right (or BtnA / BtnB) to
+**Now: Pepita, the pet companion (default build).** `pio run -t upload`
+flashes `src/pepita/` (env `pepita`): a tamagotchi made only of the delivered
+animations and backgrounds (the same `assets/gallery.bin` and
+`assets/backgrounds.bin` as the gallery).
+
+- **Needs:** Pappa, Gioia, Energia, Igiene (0–100). They drop with real time,
+  also while the watch is off (the RTC keeps UTC, Italian time zone), more
+  slowly while she sleeps, when Energia comes back. State saved in NVS
+  (`Preferences`, namespace `pepita`) every 5 minutes and after each action.
+- **Home:** her scene (the living room, Christmas at home in December), the
+  time and date, a bubble with what she needs most, four bars at the bottom.
+  She rests breathing; she looks hungry under 25 Pappa and sad under 25 Gioia.
+  Every few seconds she does a small gesture (blinks, wags her tail, looks
+  curious, cheers). Under 8 Energia she falls asleep by herself and wakes up
+  rested, never at night (22–7).
+- **Menu** (swipe up or BtnB), a ring of 8 buttons:
+
+  | Button | Animation | Scene / effect |
+  |---|---|---|
+  | Pappa | mangia | home |
+  | Bagnetto | bagnetto | home |
+  | Gioca | pallina | playroom |
+  | Passeggio | cammina → corri → scodinzola | season: spring park or Japanese garden, beach, autumn park, snowy evening |
+  | Nanna | dorme | playroom |
+  | Trucchi | seduta, zampa, abbaia, salta | home |
+  | Sfondo | – | home scene: automatic or one of the 8 |
+  | Stato | – | needs, days together, counters, time and date |
+
+  She may say no ("Non ho fame!", "Sono troppo stanca...", "Non mi va...")
+  with a reaction animation.
+- **Controls:**
+  - tap Pepita: cuddles, or wakes her if she sleeps;
+  - swipe left or BtnA: Stato; BtnA goes back elsewhere;
+  - BtnPWR: screen off / on (it dims after 20 s and goes off after 45 s);
+  - if the RTC was never set, the Ora e data screen opens at start.
+- **Serial:** `status`, `act pappa|bagnetto|gioca|passeggio|nanna|seduta|zampa|abbaia|salta`,
+  `time YYYY-MM-DD HH:MM`, `reset`.
+- **PC preview:** `bash tools/pepita_preview/preview.sh` (writes `docs/pepita.png`
+  and `docs/pepita.gif`).
+
+![pepita](docs/pepita.png)
+
+**The animation gallery** is still there: `pio run -e gallery -t upload`
+(`src/gallery/`, env `gallery`). It shows the animations one per page: swipe
+left / right (or BtnA / BtnB) to
 browse, tap (or BtnPWR) to pause. The list, with what each animation must show,
 is [docs/ANIMAZIONI.md](docs/ANIMAZIONI.md) (from `animations/catalog.json`);
 delivered animations live in `animations/<id>/` exactly as zipped, and
