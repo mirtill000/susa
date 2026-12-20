@@ -166,6 +166,25 @@ def align_offsets(files, rect):
     return out
 
 
+def drop_far(im, max_dist=30):
+    """Drops pieces lying farther than `max_dist` px from the dog (bits of a
+    decoration cut by the frame edge), keeping marks drawn next to it. Packed copy only."""
+    import cv2
+    import numpy as np
+    from scipy import ndimage
+    a = np.array(im)
+    lab, n = ndimage.label(a[..., 3] > 0)
+    if n > 1:
+        sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))
+        main = lab == (np.argmax(sizes) + 1)
+        dist = cv2.distanceTransform((~main).astype(np.uint8), cv2.DIST_L2, 3)
+        for i in range(1, n + 1):
+            m = lab == i
+            if dist[m].min() > max_dist:
+                a[..., 3][m] = 0
+    return Image.fromarray(a, "RGBA")
+
+
 def fixed(s, n):
     b = s.encode("utf-8")[:n - 1]
     return b + b"\0" * (n - len(b))
@@ -227,6 +246,8 @@ def main():
                     im = close_holes(im)
                 if a.get("togli_puntini"):   # stray specks / baked-in decorations
                     im = drop_specks(im)
+                if a.get("togli_isolati"):   # far-away bits of a cut decoration
+                    im = drop_far(im, a["togli_isolati"])
                 if a.get("togli_sfondo_bianco"):   # white background patches left in the frame
                     im = drop_white_bg(im)
                 if a.get("pulisci_bordo"):   # white rim from a flood-filled background

@@ -415,7 +415,10 @@
    "loop": false,
    "vista": "3/4 frontale, seduta",
    "descrizione": "Alza la zampa destra verso la camera e la tiene su (ultimo frame tenuto).",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/zampa",
+   "allinea_su": [20, 150, 90, 245],
+   "togli_isolati": 30
   },
   {
    "id": "rotola",
