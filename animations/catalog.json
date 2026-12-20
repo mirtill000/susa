@@ -352,7 +352,8 @@
    "loop": true,
    "vista": "3/4 frontale",
    "descrizione": "Pallina da tennis gialla tra le zampe: la spinge e la rincorre sul posto.",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/pallina"
   },
   {
    "id": "riporta",

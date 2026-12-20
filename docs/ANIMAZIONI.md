@@ -45,7 +45,7 @@ Priorità: 1 = serve subito (Home, cure base, trucchi principali), 2 = poi, 3 = 
 | 23 | `gratta` | Si gratta | Cura | 3 | 8 | 12 | loop | di lato, seduta | Si gratta dietro l'orecchio con la zampa posteriore. | **da creare** |
 | 24 | `coccole` | Coccole | Cura | 2 | 6 | 6 | loop | 3/4 frontale, seduta | Occhi chiusi, testa inclinata come se ricevesse una carezza, espressione beata. | **da creare** |
 | 25 | `veterinario` | Dal veterinario | Cura | 3 | 6 | 6 | loop | 3/4 frontale, seduta | Cerotto o benda, cuffietta da infermiera, sguardo un po' preoccupato poi sereno. | **da creare** |
-| 26 | `pallina` | Gioca con la pallina | Gioco | 1 | 8 | 10 | loop | 3/4 frontale | Pallina da tennis gialla tra le zampe: la spinge e la rincorre sul posto. | **da creare** |
+| 26 | `pallina` | Gioca con la pallina | Gioco | 1 | 8 | 10 | loop | 3/4 frontale | Pallina da tennis gialla tra le zampe: la spinge e la rincorre sul posto. | **pronta** |
 | 27 | `riporta` | Riporta la pallina | Gioco | 2 | 8 | 10 | loop | di lato, verso destra | Corre con la pallina in bocca. | **da creare** |
 | 28 | `frisbee` | Prende il frisbee | Gioco | 2 | 10 | 12 | una volta | di lato, verso destra | Salto in alto e presa del frisbee rosa al volo, atterraggio. | **da creare** |
 | 29 | `scava` | Scava | Gioco | 3 | 8 | 12 | loop | di lato | Scava una buca con le zampe anteriori, terra che vola. | **da creare** |

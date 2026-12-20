@@ -1,0 +1,46 @@
+{
+  "asset": "pepita_ballplay",
+  "action": "ballplay",
+  "frame_count": 8,
+  "frame_size": [
+    256,
+    256
+  ],
+  "format": "PNG RGBA",
+  "background": "transparent",
+  "spritesheets": {
+    "4x2": {
+      "file": "spritesheets/pepita_ballplay_4x2.png",
+      "size": [
+        1024,
+        512
+      ],
+      "order": "left-to-right, top-to-bottom"
+    },
+    "8x1": {
+      "file": "spritesheets/pepita_ballplay_8x1.png",
+      "size": [
+        2048,
+        256
+      ],
+      "order": "left-to-right"
+    }
+  },
+  "individual_frames": [
+    "individual/pepita_ballplay_01.png",
+    "individual/pepita_ballplay_02.png",
+    "individual/pepita_ballplay_03.png",
+    "individual/pepita_ballplay_04.png",
+    "individual/pepita_ballplay_05.png",
+    "individual/pepita_ballplay_06.png",
+    "individual/pepita_ballplay_07.png",
+    "individual/pepita_ballplay_08.png"
+  ],
+  "recommended_fps": 8,
+  "playback": "loop",
+  "notes": [
+    "Red ball is included in each frame.",
+    "Keep the same anchor and scale across frames.",
+    "Check transparent edges on target hardware."
+  ]
+}
