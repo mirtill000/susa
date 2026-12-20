@@ -71,6 +71,7 @@ uint32_t gTick = 0;
 
 uint16_t* gBuf = nullptr;
 int gW = 0, gH = 0;
+int gClipTop = 0;   // rows above this are left untouched (setClipTop)
 Light gLight;
 uint8_t gGlowLut[256];
 
@@ -346,7 +347,7 @@ void blitCopy(const Level& C, int x, int y, bool flipX, bool flipY, int bwK, int
   const int baseY = flipY ? y + bhK - 1 - C.orgY : y + C.orgY;
   for (int j = 0; j < C.h; ++j) {
     const int dy = flipY ? baseY - j : baseY + j;
-    if (dy < 0 || dy >= gH) continue;
+    if (dy < gClipTop || dy >= gH) continue;
     int i0 = C.x0[j], i1 = C.x1[j];
     if (i0 > i1) continue;
     // keep 0 <= dx < gW
@@ -402,7 +403,7 @@ void blitBilinear(const Level& L, float f, int ox, int oy, const Place& p) {
   }
   int dx0 = (int)floorf(bx0), dx1 = (int)ceilf(bx1), dy0 = (int)floorf(by0), dy1 = (int)ceilf(by1);
   if (dx0 < 0) dx0 = 0;
-  if (dy0 < 0) dy0 = 0;
+  if (dy0 < gClipTop) dy0 = gClipTop;
   if (dx1 > gW) dx1 = gW;
   if (dy1 > gH) dy1 = gH;
   if (dx0 >= dx1 || dy0 >= dy1) return;
@@ -587,6 +588,8 @@ void draw(int id, const Place& p) {
   const bool half = p.k * fmaxf(p.sx, p.sy) < 0.62f && L.half.px;
   blitBilinear(half ? L.half : L.full, half ? 2.0f : 1.0f, L.ox, L.oy, p);
 }
+
+void setClipTop(int y) { gClipTop = y < 0 ? 0 : y; }
 
 void drawLayer(int id, float x, float y, float k, int bw, int bh, bool flipX, bool flipY, uint8_t opacity) {
   Place p;

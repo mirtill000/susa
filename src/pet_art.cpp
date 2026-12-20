@@ -183,7 +183,10 @@ void drawSprite(lgfx::LGFXBase* g, const art::Sprite& sp, int x, int y, int s, b
 
 void drawRun(lgfx::LGFXBase* g, int x, int y, int s, int frame, bool flip, bool upsideDown) {
   if (realistic()) {
+    // Belly up, the painted ground shadow would float above her: clip it off.
+    if (upsideDown) av::setClipTop(y + s * 5 / 2);
     av::drawLayer(ids().run[frame & 3], x, y, s / 8.0f, av::kRunW, av::kRunH, flip, upsideDown);
+    if (upsideDown) av::setClipTop(0);
     return;
   }
   // Frames 1 and 3 mix the body/tail of one sprite with the legs of the other:

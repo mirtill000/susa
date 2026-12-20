@@ -1,4 +1,4 @@
-# CavieBuddy 3.5 – recap di funzionalità e schermate
+# CavieBuddy 3.6 – recap di funzionalità e schermate
 
 Questo documento descrive **ogni schermata** dell'orologio, cosa contiene, da
 dove si apre, gli stati possibili e le interazioni. Tra parentesi quadre c'è il
@@ -6,6 +6,31 @@ nome dell'anteprima corrispondente in `tools/screen_preview/shots/` (la si
 rigenera con `tools/screen_preview/build.sh`).
 
 ---
+
+## Novità 3.6 – la nuova Home
+
+La prima schermata segue il mockup della Home.
+
+- **Stanza accogliente:**
+  - pareti prugna, una tenda scura e un parquet scuro;
+  - a sinistra una pianta in controluce, una credenza e un pouf;
+  - a destra una lampada da tavolo, calda di giorno e la sera, spenta di
+    notte (al suo posto la luce blu della luna);
+  - al centro un tappeto rotondo a righe rosse e crema.
+
+  Non c'è più la finestra con il cielo.
+- **Pepita grande** (scala 8 da adulta, 7 da giovane, 6 da cucciola), seduta
+  sul tappeto con una morbida ombra sotto e la luce della lampada addosso.
+- **In alto solo Wi-Fi e ora**, sotto il meteo compatto ("☀ 18°").
+  - La batteria compare solo se è scarica (< 20 %) o in carica [120].
+  - Nome, livello, cuori e pallini pagina non sono più sulla Home: nome e
+    livello restano nella pagina *Stato*, i pallini nelle altre pagine.
+- **Scene ridimensionate:**
+  - vasca di porcellana con piedini dorati e schiuma;
+  - ciotola sul tappeto accanto alle zampe;
+  - corsa, rotolata e "fai il morto" appoggiate al tappeto;
+  - la didascalia della scena è sotto il tappeto, così non copre le zampe;
+  - nella conversazione Pepita è seduta sul tappeto sotto il fumetto.
 
 ## Novità 3.4 – grafica dai mockup
 
@@ -123,16 +148,14 @@ FreeSans 9 pt (piccolo), FreeSans Bold 9 / 12 / 18 / 24 pt (piccolo grassetto,
 medio, grande, enorme). L'ora del quadrante usa il 24 pt ingrandito ×2.
 
 ### Componenti ricorrenti
-- **Barra di stato** (solo Home), a y ≈ 62: icona Wi-Fi a sinistra (tre archi,
-  attenuata offline), ora al centro, batteria a destra. Di notte compare una
-  piccola luna a sinistra del Wi-Fi.
-- **Meteo compatto**, sotto la barra (y ≈ 96): icona del cielo + temperatura
+- **Barra di stato** (solo Home), a y ≈ 58: icona Wi-Fi a sinistra dell'ora
+  (tre archi, attenuata offline), ora al centro. La batteria compare a destra
+  solo se è sotto il 20 % o in carica. Di notte compare una piccola luna a
+  sinistra del Wi-Fi.
+- **Meteo compatto**, sotto la barra (y ≈ 92): icona del cielo + temperatura
   ("☀ 14°").
-- **Riga nome**, a y ≈ 375: "Pepita ♥ Lv.5" (nome bianco grande, cuore rosa,
-  livello giallo).
-- **Cuori del benessere**, a y ≈ 404: 5 cuori rosa pieni o vuoti = media dei
-  bisogni.
-- **Pallini pagina** in basso (y ≈ 430): 7 pallini, quello attivo bianco.
+- **Pallini pagina** in basso (y ≈ 430), quello attivo bianco. Nascosti sulla
+  Home (v3.6).
 - **Frecce carosello**: triangoli lilla a sinistra e a destra, a metà altezza
   (Sala giochi, Negozio, Relax, Stile).
 - **Chip**: pillole arrotondate (Card con testo giallo o bianco), es. "Timer
@@ -198,20 +221,18 @@ lucidi), seduta su un cuscino o un tappeto rosa a righe. Taglia per stadio:
 
 ---
 
-## 2. Home [01–22, 63–68, 76–81, 96–99]
+## 2. Home [01–22, 63–68, 76–81, 96–99, 104–105, 119–120]
 
-Pagina 1 di 7. Dall'alto in basso:
-1. **Cielo** che segue l'ora:
-   - alba violetta-rossa, giorno blu scuro, tramonto arancio, sera viola;
-   - notte nera con stelle, luna con alone e lucciole;
-   - il **sole** si muove su un arco da sinistra (6:00) a destra (20:00);
-   - meteo reale: nuvole, pioggia, neve, nebbia, lampi del temporale;
-   - stagioni: foglie in autunno, fiori in primavera, farfalle/lucciole
-     d'estate.
-2. Barra di stato + meteo compatto.
-3. **Pepita** al centro (y ≈ 238) sul cuscino o tappeto, con gli oggetti del
-   negozio intorno (cuccia a sinistra, osso a destra, tappeto sotto).
-4. Riga nome + 5 cuori + pallini pagina.
+Pagina 1 di 8. Dall'alto in basso:
+1. **Stanza dipinta** (v3.6): pianta in controluce, credenza e pouf a
+   sinistra, lampada su un tavolino a destra, parquet scuro, tappeto a righe
+   al centro. La lampada è accesa di giorno e la sera, spenta di notte (luce
+   blu della luna). Si sposta leggermente con l'inclinazione (parallasse).
+   Senza avatar realistico (pixel art) resta il cielo animato [119].
+2. Barra di stato (Wi-Fi + ora) e, sotto, il meteo compatto.
+3. **Pepita** grande, seduta sul tappeto (piedi a y ≈ 388) con un'ombra
+   morbida, e gli oggetti del negozio intorno (osso a destra).
+4. Nessun nome, cuore o pallino: la parte bassa resta libera per la stanza.
 
 **Varianti**:
 - tramonto con Pepita affamata [03];
@@ -241,7 +262,7 @@ Si apre quando arriva una risposta di Pepita (o mentre "pensa").
 - In alto, in grigio: "Tu: <quello che hai detto>" (2 righe al massimo).
 - **Fumetto** grande bianco-lilla con il testo di Pepita (effetto macchina da
   scrivere), con la punta verso il cane.
-- Pepita piccola sotto il fumetto, in basso una forma d'onda viola.
+- Pepita seduta sul tappeto sotto il fumetto, sotto una forma d'onda viola.
 - Mentre attende: "Ci penso..." con tre puntini animati.
 
 ### 2b. Durante una scena

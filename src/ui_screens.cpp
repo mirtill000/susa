@@ -1025,7 +1025,7 @@ void UiRenderer::drawSceneHeader(G* g, const PetState& s, const UiModel& m, uint
     txt::draw(g, title, cx_ - tw / 2 + 9, 108, kBlack);
     txt::draw(g, title, cx_ - tw / 2 + 8, 107, kWhite);
   }
-  kit::pillAuto(g, cx_, 394, caption, 150, 40);
+  kit::pillAuto(g, cx_, 430, caption, 150, 38);   // under the rug, clear of her paws
 }
 
 // "Level Up!" celebration: rays, arched title, Pepita, ribbon with the level.
@@ -1301,19 +1301,19 @@ bool UiRenderer::drawRoom(G* g, const UiModel& m, uint32_t now) {
   const float hr = m.timeValid ? m.hour + m.minute / 60.0f : 12.0f;
   const bool grey = c_.wx.valid && (c_.wx.sky == weather::Sky::Cloudy || c_.wx.sky == weather::Sky::Rain ||
                                     c_.wx.sky == weather::Sky::Fog || c_.wx.sky == weather::Sky::Storm);
-  // Light on Pepita: daylight from the window, the warm table lamp, moonlight.
+  // Light on Pepita: the warm table lamp (day and evening), moonlight at night.
+  (void)hr;
+  (void)grey;
   if (id == backdrop::Id::RoomNight) {
     av::setLight(av::lightFor(0, true, false));
-  } else if (id == backdrop::Id::RoomEve) {
-    av::Light l;
-    l.tr = 255, l.tg = 226, l.tb = 196;
-    l.rr = 255, l.rg = 150, l.rb = 70;
-    av::setLight(l);
   } else {
-    av::setLight(av::lightFor(hr, false, grey));
+    av::Light l;
+    const bool eve = id == backdrop::Id::RoomEve;
+    l.tr = 255, l.tg = eve ? 226 : 236, l.tb = eve ? 196 : 214;
+    l.rr = 255, l.rg = eve ? 150 : 170, l.rb = eve ? 70 : 100;
+    av::setLight(l);
   }
-  drawWindow(g, m, -offX, -offY, now);
-  return true;
+  return true;   // v3.6: no window in the room (the weather is in the status bar)
 }
 
 // The real sky of the moment through the window: time of day, sun or moon,

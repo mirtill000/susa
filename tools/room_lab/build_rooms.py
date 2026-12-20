@@ -34,7 +34,7 @@ SIZE = 466 + 2 * MARGIN
 N = SIZE * SS
 # Window pane in screen coordinates (keep in sync with ui_screens.cpp kWin*).
 WIN = (270, 104, 364, 188)
-FLOOR_Y = 300      # wall / floor line on screen
+FLOOR_Y = 318      # wall / floor line on screen
 RNG = np.random.default_rng(7)
 
 yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
@@ -79,227 +79,183 @@ def noise(scale, seed, octaves=3):
 
 
 # ----------------------------------------------------------------------------- the room
-def room_albedo():
+# ----------------------------------------------------------------------------- the room
+# v3.6 (home mockup): a dark, cosy living room with shallow depth of field.
+# A backlit plant and a sideboard on the left, a side table with a glowing lamp
+# on the right, a dark wooden floor and a round red / cream striped rug in the
+# middle, where Pepita sits. No window: the weather is in the status bar.
+RUG = (233, 376, 178, 42)   # centre x, centre y, radius x, radius y (keep in sync with ui_screens.cpp)
+LAMP = (412, 252)            # centre of the lamp shade
+
+
+def leaf_mask(cx, cy, ln, wd, a, blur=0.35):
+    def leaf(d, p, s):
+        pts = []
+        for k in range(41):
+            u = k / 40.0
+            yv = -ln / 2 + ln * u
+            w = wd * math.sin(math.pi * u) ** 0.8
+            pts.append((w, yv))
+        pts += [(-w, yv) for (w, yv) in reversed(pts)]
+        ca, sa = math.cos(a), math.sin(a)
+        d.polygon([p(cx + x * ca - y * sa, cy + x * sa + y * ca) for x, y in pts], fill=255)
+    return mask_from(leaf, blur)
+
+
+def room_back():
+    """Everything behind the rug (blurred later)."""
     img = np.zeros((N, N, 3), np.float32)
-    # Wall: warm taupe with a soft damask-like stripe, darker wainscot below.
-    stripes = 0.5 + 0.5 * np.sin(X / 9.0)
-    wall = col(118, 86, 72) * (0.94 + 0.06 * stripes[..., None])
-    wall = wall * (0.92 + 0.08 * noise(30, 1)[..., None])
-    img[:] = wall
-    wains = (Y > 222) & (Y < FLOOR_Y)
-    panel = col(92, 60, 48) * (0.95 + 0.05 * noise(8, 2)[..., None])
-    img[wains] = panel[wains]
-    for yy0 in (222,):
-        paint(img, smooth(yy0 - 3, yy0 - 1, Y) * (1 - smooth(yy0 + 2, yy0 + 4, Y)), col(150, 112, 88))
-    # wainscot panels (vertical grooves)
-    for gx in range(-10, 486, 62):
-        paint(img, (np.abs(X - gx) < 1.2) & wains, col(70, 44, 36))
-    # Floor: warm oak planks in perspective toward a vanishing point above.
-    vp = (233.0, 120.0)
-    fl = Y >= FLOOR_Y
-    t = np.clip((Y - FLOOR_Y) / (466 + MARGIN - FLOOR_Y), 0, 1)
+    # wall: plum-brown, a little lighter in the middle behind Pepita
+    t = np.clip(Y / FLOOR_Y, 0, 1)[..., None]
+    img[:] = col(40, 28, 40) * (1 - t) + col(66, 44, 52) * t
+    mid = np.exp(-(((X - 233) / 170) ** 2 + ((Y - 220) / 140) ** 2))
+    img += col(40, 22, 40) * (0.8 * mid)[..., None]
+    img *= (0.96 + 0.04 * noise(30, 1)[..., None])
+    # a tall dark curtain / doorway behind the lamp
+    paint(img, smooth(14, 10, np.abs(X - 420)) * (Y < FLOOR_Y), col(30, 22, 30))
+    # floor: dark warm wood planks in perspective
+    vp = (233.0, 60.0)
+    fl = smooth(FLOOR_Y - 1, FLOOR_Y + 2, Y)
     ang = np.arctan2(X - vp[0], np.maximum(Y - vp[1], 1))
-    plank = np.floor(ang / 0.075)
+    plank = np.floor(ang / 0.06)
     pr = np.random.default_rng(3).random(400).astype(np.float32)
     shade = pr[(plank.astype(int) % 400)]
-    grain = noise(3, 4, 2)
-    wood = col(132, 80, 44) * (0.82 + 0.22 * shade[..., None]) * (0.93 + 0.07 * grain[..., None])
-    seam = np.abs((ang / 0.075) - np.round(ang / 0.075)) < 0.05
-    wood[seam] *= 0.62
-    img[fl] = wood[fl]
-    # baseboard
-    paint(img, (Y > FLOOR_Y - 10) & (Y < FLOOR_Y), col(64, 40, 32))
-    paint(img, (Y > FLOOR_Y - 10) & (Y < FLOOR_Y - 8), col(140, 104, 80))
+    wood = col(70, 44, 30) * (0.85 + 0.2 * shade[..., None]) * (0.93 + 0.07 * noise(3, 4, 2)[..., None])
+    seam = np.abs((ang / 0.06) - np.round(ang / 0.06)) < 0.05
+    wood[seam] *= 0.7
+    img[:] = img * (1 - fl[..., None]) + wood * fl[..., None]
+    # skirting board
+    paint(img, (Y > FLOOR_Y - 8) & (Y < FLOOR_Y), col(36, 24, 26))
 
-    # ---- Bookshelf (left) ----
-    sx0, sx1, sy0, sy1 = -12, 108, 92, FLOOR_Y
-    frame = (X > sx0) & (X < sx1) & (Y > sy0) & (Y < sy1)
-    paint(img, frame, col(70, 42, 28))
-    inner = (X > sx0 + 8) & (X < sx1 - 8) & (Y > sy0 + 8) & (Y < sy1 - 6)
-    paint(img, inner, col(36, 22, 16))
-    shelves = [sy0 + 8, 146, 200, 254]
-    book_cols = [(150, 52, 48), (48, 82, 120), (200, 160, 80), (70, 110, 70), (120, 70, 120),
-                 (210, 200, 180), (170, 90, 50), (60, 60, 80), (180, 120, 140)]
-    r = np.random.default_rng(11)
-    for i in range(len(shelves) - 1):
-        top, bot = shelves[i], shelves[i + 1]
-        paint(img, (X > sx0 + 6) & (X < sx1 - 6) & (Y > bot - 6) & (Y < bot), col(88, 54, 36))
-        x = sx0 + 10
-        while x < sx1 - 14:
-            w = r.integers(6, 13)
-            h = r.integers(int((bot - top) * 0.55), int((bot - top) * 0.85))
-            c = np.array(book_cols[r.integers(0, len(book_cols))], np.float32)
-            if r.random() < 0.12 and x < sx1 - 30:   # a leaning book
-                def lean(d, p, s, x=x, bot=bot, h=h, w=w):
-                    pts = [p(x, bot - 6), p(x + w, bot - 6), p(x + w + h * 0.35, bot - 6 - h * 0.95),
-                           p(x + h * 0.35, bot - 6 - h)]
-                    d.polygon(pts, fill=255)
-                paint(img, mask_from(lean, 0.3), c / 255.0)
-                x += w + int(h * 0.35) + 3
-                continue
-            b = (X > x) & (X < x + w) & (Y > bot - 6 - h) & (Y < bot - 6)
-            paint(img, b, c / 255.0 * (0.85 + 0.15 * r.random()))
-            paint(img, (X > x + 1) & (X < x + w - 1) & (np.abs(Y - (bot - 6 - h * 0.7)) < 1.0), c / 255.0 * 1.25)
-            x += w + 1
-    # ---- Picture frame with a paw (left of the window) ----
-    fx0, fy0, fx1, fy1 = 150, 108, 206, 168
-    paint(img, (X > fx0) & (X < fx1) & (Y > fy0) & (Y < fy1), col(190, 150, 90))
-    paint(img, (X > fx0 + 6) & (X < fx1 - 6) & (Y > fy0 + 6) & (Y < fy1 - 6), col(236, 222, 200))
-    pcx, pcy = (fx0 + fx1) / 2, (fy0 + fy1) / 2 + 4
-
-    def paw(d, p, s):
-        def ell(cx, cy, rx, ry):
-            a, b = p(cx - rx, cy - ry), p(cx + rx, cy + ry)
-            d.ellipse([a, b], fill=255)
-        ell(pcx, pcy + 4, 9, 7)
-        for dx, dy in ((-12, -6), (-5, -13), (5, -13), (12, -6)):
-            ell(pcx + dx, pcy + dy, 3.6, 4.4)
-    paint(img, mask_from(paw, 0.3), col(232, 96, 140))
-    # ---- Window frame + curtains ----
-    x0, y0, x1, y1 = WIN
-    paint(img, (X > x0 - 9) & (X < x1 + 9) & (Y > y0 - 9) & (Y < y1 + 12), col(232, 220, 200))
-    paint(img, (X > x0 - 3) & (X < x1 + 3) & (Y > y0 - 3) & (Y < y1 + 3), col(160, 140, 120))
-    paint(img, (X >= x0) & (X <= x1) & (Y >= y0) & (Y <= y1), col(60, 80, 110))   # replaced at run time
-    paint(img, (X > x0 - 14) & (X < x1 + 14) & (Y > y1 + 10) & (Y < y1 + 17), col(220, 206, 186))  # sill
-
-    def curtain(left):
-        def f(d, p, s):
-            if left:
-                pts = [p(x0 - 22, y0 - 18), p(x0 + 6, y0 - 18), p(x0 - 2, y1 - 20), p(x0 + 4, y1 + 22),
-                       p(x0 - 26, y1 + 28)]
-            else:
-                pts = [p(x1 - 6, y0 - 18), p(x1 + 22, y0 - 18), p(x1 + 26, y1 + 28), p(x1 - 4, y1 + 22),
-                       p(x1 + 2, y1 - 20)]
-            d.polygon(pts, fill=255)
-        return f
-    for left in (True, False):
-        m = mask_from(curtain(left), 0.5)
-        fold = 0.85 + 0.15 * np.sin(X / 3.2)
-        paint(img, m, col(196, 120, 128))
-        img[:] = img * (1 - m[..., None] * (1 - fold[..., None]) * 0.6)
-    paint(img, (X > x0 - 28) & (X < x1 + 28) & (np.abs(Y - (y0 - 18)) < 2.2), col(150, 110, 70))  # rod
-
-    # ---- Side table + lamp (right) ----
-    tx, ttop = 392, 292
-
-    def table(d, p, s):
-        d.ellipse([p(tx - 52, ttop - 9), p(tx + 52, ttop + 9)], fill=255)
-        d.rectangle([p(tx - 46, ttop), p(tx + 46, ttop + 14)], fill=255)
-        for lx in (tx - 38, tx + 34):
-            d.polygon([p(lx, ttop + 12), p(lx + 6, ttop + 12), p(lx + 4 + (lx - tx) * 0.08, 372),
-                       p(lx + (lx - tx) * 0.08, 372)], fill=255)
-    paint(img, mask_from(table, 0.4), col(96, 58, 36))
-    paint(img, (np.abs(Y - ttop) < 3) & (np.abs(X - tx) < 48), col(150, 100, 64))
-    # lamp base (ceramic) + brass stem
-    def base(d, p, s):
-        d.ellipse([p(tx - 17, ttop - 50), p(tx + 17, ttop - 4)], fill=255)
-        d.rectangle([p(tx - 10, ttop - 8), p(tx + 10, ttop - 1)], fill=255)
-    paint(img, mask_from(base, 0.3), col(200, 186, 160))
-    paint(img, (np.abs(X - tx) < 2.2) & (Y > ttop - 74) & (Y < ttop - 46), col(200, 160, 80))
-
-    def shade(d, p, s):
-        d.polygon([p(tx - 22, ttop - 112), p(tx + 22, ttop - 112), p(tx + 40, ttop - 70), p(tx - 40, ttop - 70)],
-                  fill=255)
-    paint(img, mask_from(shade, 0.4), col(240, 226, 196))
-    # a few books on the table
-    paint(img, (X > tx + 18) & (X < tx + 46) & (Y > ttop - 12) & (Y < ttop - 6), col(60, 90, 130))
-    paint(img, (X > tx + 20) & (X < tx + 44) & (Y > ttop - 18) & (Y < ttop - 12), col(170, 60, 60))
-
-    # ---- Plant (front left): terracotta pot + big leaves ----
-    px, ptop = 74, 318
-
+    # ---- left: sideboard with a plant on it, a low pouf in front ----
+    sx0, sx1, sy0 = -12, 92, 214
+    paint(img, (X > sx0) & (X < sx1) & (Y > sy0) & (Y < FLOOR_Y + 6), col(58, 38, 30))
+    paint(img, (X > sx0) & (X < sx1 + 4) & (Y > sy0 - 6) & (Y < sy0), col(92, 62, 44))
+    for dy in (250, 286):   # drawer lines + knobs
+        paint(img, (X > sx0 + 4) & (X < sx1 - 4) & (np.abs(Y - dy) < 0.8), col(36, 24, 20))
+        paint(img, smooth(2.2, 1.0, np.sqrt((X - (sx1 - 22)) ** 2 + (Y - (dy + 16)) ** 2)), col(200, 160, 90))
+    # pouf
+    def pouf(d, p, s):
+        d.rounded_rectangle([p(96, 276), p(160, FLOOR_Y + 14)], radius=10 * s, fill=255)
+    paint(img, mask_from(pouf, 0.5), col(96, 70, 66))
+    paint(img, (X > 100) & (X < 156) & (np.abs(Y - 279) < 2), col(140, 110, 100))
+    # pot on the sideboard
+    px, ptop = 46, 176
     def pot(d, p, s):
-        d.polygon([p(px - 34, ptop), p(px + 34, ptop), p(px + 26, ptop + 58), p(px - 26, ptop + 58)], fill=255)
-        d.rectangle([p(px - 38, ptop - 10), p(px + 38, ptop + 4)], fill=255)
-    paint(img, mask_from(pot, 0.4), col(186, 104, 70))
-    paint(img, (np.abs(Y - (ptop + 4)) < 1.5) & (np.abs(X - px) < 36), col(120, 64, 44))
-    leaves = [(-40, 200, 70, 22, -0.9), (10, 150, 80, 24, -0.25), (40, 205, 64, 20, 0.7),
-              (-60, 255, 56, 18, -1.25), (60, 262, 52, 17, 1.1), (-10, 228, 60, 20, -0.5),
-              (25, 180, 66, 20, 0.25), (-30, 130, 54, 18, -0.6), (75, 225, 46, 15, 0.95),
-              (-75, 205, 44, 15, -1.0)]
-    greens = [(64, 120, 64), (52, 104, 56), (80, 138, 70), (44, 92, 50)]
+        d.polygon([p(px - 24, ptop), p(px + 24, ptop), p(px + 18, sy0 - 6), p(px - 18, sy0 - 6)], fill=255)
+    paint(img, mask_from(pot, 0.4), col(150, 104, 80))
+    # big leaves, backlit (yellow-green at the edges)
+    leaves = [(-30, 120, 74, 24, -0.5), (20, 96, 80, 26, 0.15), (60, 130, 64, 20, 0.8),
+              (-10, 70, 66, 22, -0.2), (40, 60, 58, 19, 0.45), (-50, 160, 56, 18, -1.0),
+              (80, 92, 52, 17, 0.9), (0, 140, 60, 20, -0.6), (95, 150, 44, 15, 1.2)]
     for i, (dx, cy, ln, wd, a) in enumerate(leaves):
-        cxl = px + dx
-        stem = (px + dx * 0.15, ptop - 6)
-
-        def leaf(d, p, s, cxl=cxl, cy=cy, ln=ln, wd=wd, a=a):
-            pts = []
-            for k in range(41):
-                u = k / 40.0
-                yv = -ln / 2 + ln * u
-                w = wd * math.sin(math.pi * u) ** 0.8
-                pts.append((w, yv))
-            pts += [(-w, yv) for (w, yv) in reversed(pts)]
+        m = leaf_mask(px + dx, cy, ln, wd, a)
+        base = col(70, 96, 40) if i % 2 else col(92, 120, 44)
+        rim = np.clip(gaussian_filter(m, 2.5 * SS), 0, 1)
+        edge = np.clip(m - rim * 0.85, 0, 1)
+        paint(img, m, base)
+        img += col(200, 210, 90) * (0.55 * edge)[..., None]
+        def rib(d, p, s, cx=px + dx, cy=cy, ln=ln, a=a):
             ca, sa = math.cos(a), math.sin(a)
-            d.polygon([p(cxl + x * ca - y * sa, cy + x * sa + y * ca) for x, y in pts], fill=255)
-        m = mask_from(leaf, 0.35)
-        g = np.array(greens[i % len(greens)], np.float32) / 255.0
-        lit = 0.85 + 0.3 * smooth(-60, 40, (X - cxl) * math.cos(a) + (Y - cy) * math.sin(a))
-
-        def stemf(d, p, s, cxl=cxl, cy=cy, ln=ln, a=a, stem=stem):
-            ex = cxl - math.sin(a) * (-ln / 2) * -1
-            ey = cy + math.cos(a) * (ln / 2)
-            d.line([p(*stem), p(ex, ey)], fill=255, width=int(3 * s))
-        paint(img, mask_from(stemf, 0.3), col(60, 100, 50))
-        paint(img, m, g)
-        img[:] = img * (1 - m[..., None]) + img * m[..., None] * lit[..., None]
-        # midrib
-        def rib(d, p, s, cxl=cxl, cy=cy, ln=ln, a=a):
-            ca, sa = math.cos(a), math.sin(a)
-            d.line([p(cxl + (ln / 2) * sa, cy - (ln / 2) * ca), p(cxl - (ln / 2) * sa, cy + (ln / 2) * ca)],
+            d.line([p(cx + (ln / 2) * sa, cy - (ln / 2) * ca), p(cx - (ln / 2) * sa, cy + (ln / 2) * ca)],
                    fill=255, width=max(1, int(1.2 * s)))
-        paint(img, mask_from(rib, 0.2) * m, col(150, 190, 120))
+        paint(img, mask_from(rib, 0.2) * m, col(170, 190, 90))
+
+    # ---- right: side table with the lamp ----
+    tx, ttop = LAMP[0], 296
+    def table(d, p, s):
+        d.ellipse([p(tx - 56, ttop - 8), p(tx + 56, ttop + 8)], fill=255)
+        d.rectangle([p(tx - 50, ttop), p(tx + 50, ttop + 12)], fill=255)
+        for lx in (tx - 40, tx + 36):
+            d.polygon([p(lx, ttop + 10), p(lx + 6, ttop + 10), p(lx + 4 + (lx - tx) * 0.08, 360),
+                       p(lx + (lx - tx) * 0.08, 360)], fill=255)
+    paint(img, mask_from(table, 0.4), col(80, 50, 34))
+    paint(img, (np.abs(Y - (ttop - 1)) < 2.5) & (np.abs(X - tx) < 52), col(150, 100, 64))
+    def lbase(d, p, s):
+        d.ellipse([p(tx - 13, ttop - 34), p(tx + 13, ttop - 2)], fill=255)
+    paint(img, mask_from(lbase, 0.3), col(170, 140, 100))
+    paint(img, (np.abs(X - tx) < 2) & (Y > LAMP[1] + 18) & (Y < ttop - 30), col(190, 150, 80))
+    def shade_(d, p, s):
+        d.polygon([p(tx - 22, LAMP[1] - 24), p(tx + 22, LAMP[1] - 24), p(tx + 38, LAMP[1] + 20),
+                   p(tx - 38, LAMP[1] + 20)], fill=255)
+    paint(img, mask_from(shade_, 0.4), col(236, 200, 150))
+    # a small candle and a frame on the sideboard catch the light
+    paint(img, smooth(4, 2, np.sqrt((X - 78) ** 2 + ((Y - 206) * 0.6) ** 2)), col(230, 220, 200))
     return img
 
 
+def rug_layer():
+    """The round striped rug: colour, alpha mask."""
+    cx, cy, rx, ry = RUG
+    d = np.sqrt(((X - cx) / rx) ** 2 + ((Y - cy) / ry) ** 2)
+    mask = smooth(1.0, 0.985, d)
+    rings = np.floor(d * 15.0)
+    red = col(176, 50, 60)
+    cream = col(226, 204, 186)
+    pink = col(206, 112, 116)
+    k = (rings % 4)[..., None]
+    ring_col = np.where(k == 0, cream, np.where(k == 1, red, np.where(k == 2, pink, red)))
+    ring_col = np.where((d < 0.14)[..., None], red, ring_col)
+    # woven texture: radial fibres + noise
+    ang = np.arctan2((Y - cy) / ry, (X - cx) / rx)
+    weave = 0.9 + 0.1 * np.sin(ang * 160) * np.sin(d * 15 * math.pi * 2)
+    tex = 0.94 + 0.06 * noise(0.6, 81, 2)
+    col_ = ring_col * (weave * tex)[..., None]
+    # thickness: darker rim at the front edge
+    rim = smooth(0.92, 1.0, d) * smooth(cy - 10, cy + 30, Y)
+    col_ = col_ * (1 - 0.35 * rim)[..., None]
+    # the rug's own soft shadow on the floor
+    sh = smooth(1.08, 0.95, np.sqrt(((X - cx) / (rx + 6)) ** 2 + ((Y - cy - 6) / (ry + 4)) ** 2))
+    return col_, mask, sh
+
+
 def room_light(kind):
-    """Returns (multiplier map HxWx3, additive glow HxWx3)."""
-    lamp = (392, 205)
-    x0, y0, x1, y1 = WIN
-    wc = ((x0 + x1) / 2, (y0 + y1) / 2)
-    d_l = np.sqrt((X - lamp[0]) ** 2 + ((Y - lamp[1]) * 1.15) ** 2)
-    # light falling from the window onto the floor: a soft trapezoid
-    fall = smooth(0, 1, 1 - np.abs((X - (wc[0] - (Y - y1) * 0.35)) / np.maximum(60 + (Y - y1) * 0.5, 1)))
-    fall *= (Y > y1) * smooth(y1, y1 + 30, Y) * (1 - smooth(380, 466, Y))
-    d_w = np.sqrt((X - wc[0]) ** 2 + (Y - wc[1]) ** 2)
-    vign = 1 - 0.55 * smooth(150, 300, np.sqrt((X - 233) ** 2 + (Y - 240) ** 2))
+    """Multiplier map and additive glow for day / eve / night."""
+    lx, ly = LAMP
+    d_l = np.sqrt((X - lx) ** 2 + ((Y - ly) * 1.1) ** 2)
+    vign = 1 - 0.65 * smooth(140, 300, np.sqrt((X - 233) ** 2 + (Y - 250) ** 2))
     add = np.zeros((N, N, 3), np.float32)
-    if kind == "day":
-        amb = col(205, 200, 196) * 0.92
+    shade = np.exp(-(((X - lx) / 30) ** 2 + ((Y - ly) / 20) ** 2))
+    if kind in ("day", "eve"):
+        k = 1.0 if kind == "day" else 0.8
+        amb = col(200, 180, 190) * (0.78 * k)
         L = amb[None, None, :] * np.ones((N, N, 1), np.float32)
-        L += col(255, 246, 230)[None, None, :] * (0.55 * np.exp(-(d_w / 140) ** 2))[..., None]
-        L += col(255, 240, 210)[None, None, :] * (0.45 * fall)[..., None]
-        L *= (0.75 + 0.25 * vign)[..., None]
-        add += col(255, 250, 235)[None, None, :] * (0.05 * np.exp(-(d_w / 90) ** 2))[..., None]
-    elif kind == "eve":
-        amb = col(120, 92, 92) * 0.55
-        L = amb[None, None, :] * np.ones((N, N, 1), np.float32)
-        lampk = np.exp(-(d_l / 170) ** 2) * 1.25 + np.exp(-(d_l / 60) ** 2) * 0.6
-        L += col(255, 196, 130)[None, None, :] * lampk[..., None]
-        # warm pool on the floor in front of the dog
-        pool = np.exp(-(((X - 300) / 170) ** 2 + ((Y - 340) / 60) ** 2))
-        L += col(255, 190, 120)[None, None, :] * (0.45 * pool)[..., None]
-        L += col(120, 140, 200)[None, None, :] * (0.25 * fall)[..., None]
+        lamp = np.exp(-(d_l / 160) ** 2) * 1.1 + np.exp(-(d_l / 55) ** 2) * 0.6
+        L += col(255, 190, 120)[None, None, :] * lamp[..., None]
+        # warm light behind the plant (backlight) and a pool on the floor
+        L += col(255, 210, 140)[None, None, :] * (0.5 * np.exp(-(((X - 60) / 90) ** 2 + ((Y - 150) / 90) ** 2)))[..., None]
+        pool = np.exp(-(((X - 290) / 200) ** 2 + ((Y - 360) / 70) ** 2))
+        L += col(255, 190, 130)[None, None, :] * (0.45 * pool)[..., None]
         L *= vign[..., None]
-        # glowing shade + bloom
-        shade = (np.abs(Y - (292 - 91)) < 21) & (np.abs(X - lamp[0]) < 22 + (Y - (292 - 112)) * 0.43)
-        add += col(255, 214, 150)[None, None, :] * (0.55 * gaussian_filter(shade.astype(np.float32), 1.0 * SS))[..., None]
-        add += col(255, 170, 90)[None, None, :] * (0.35 * np.exp(-(d_l / 80) ** 2))[..., None]
-        add += col(255, 150, 70)[None, None, :] * (0.12 * np.exp(-(d_l / 190) ** 2))[..., None]
-    else:  # night
-        amb = col(70, 70, 104) * 0.45
+        add += col(255, 214, 150) * (0.65 * shade)[..., None]
+        add += col(255, 160, 80) * (0.30 * np.exp(-(d_l / 70) ** 2))[..., None]
+        add += col(255, 140, 70) * (0.10 * np.exp(-(d_l / 180) ** 2))[..., None]
+    else:  # night: lamp off, blue moonlight from the top left
+        amb = col(90, 96, 140) * 0.45
         L = amb[None, None, :] * np.ones((N, N, 1), np.float32)
-        L += col(150, 170, 230)[None, None, :] * (0.55 * fall + 0.35 * np.exp(-(d_w / 110) ** 2))[..., None]
+        L += col(130, 150, 220)[None, None, :] * (0.35 * np.exp(-(((X - 120) / 220) ** 2 + ((Y - 200) / 200) ** 2)))[..., None]
         L *= vign[..., None]
+        add += col(80, 70, 50) * (0.10 * shade)[..., None]
     return L, add
 
 
-def build_room(kind, albedo):
+def build_room(kind, back=None):
+    if back is None:
+        back = room_back()
     L, add = room_light(kind)
-    img = albedo * L + add
-    # shallow depth of field: the room is a little out of focus behind Pepita
+    img = back * L + add
+    # shallow depth of field: the room is out of focus behind Pepita
     for c in range(3):
-        img[..., c] = gaussian_filter(img[..., c], 0.9 * SS)
+        img[..., c] = gaussian_filter(img[..., c], 1.6 * SS)
+    # rug (in focus), lit by the same light
+    rc, rm, sh = rug_layer()
+    img *= (1 - 0.45 * sh * (1 - rm))[..., None]
+    rug = rc * gaussian_filter(L, 4 * SS) * 1.05
+    if kind != "night":
+        rug += col(255, 170, 90) * (0.06 * np.exp(-(((X - LAMP[0]) / 160) ** 2)))[..., None]
+    img = img * (1 - rm[..., None]) + rug * rm[..., None]
+    for c in range(3):
+        img[..., c] = gaussian_filter(img[..., c], 0.4 * SS)
     img = np.clip(img, 0, 1)
     im = Image.fromarray((img * 255 + 0.5).astype(np.uint8), "RGB").resize((SIZE, SIZE), Image.LANCZOS)
     return im
@@ -374,10 +330,10 @@ def build_park():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    alb = room_albedo()
+    back = room_back()
     sizes = {}
     for kind in ("day", "eve", "night"):
-        im = build_room(kind, alb)
+        im = build_room(kind, back)
         path = os.path.join(ASSETS, f"room_{kind}.jpg")
         im.save(path, quality=86, optimize=True, progressive=False, subsampling=0)
         sizes[path] = os.path.getsize(path)

@@ -171,8 +171,8 @@ int UiRenderer::noticeButtonAt(int x, int y) const {
 }
 
 bool UiRenderer::dogAt(int x, int y, const PetState& s) const {
-  const int half = 16 * dogScale(s) + 10;
-  return abs(x - cx_) < half && abs(y - kDogCY) < half;
+  const int half = 16 * dogScale(s) - 6;
+  return abs(x - cx_) < half && abs(y - homeDogCY(s)) < half;
 }
 
 int UiRenderer::styleArrowAt(int x, int y) const {
@@ -199,13 +199,17 @@ const char* UiRenderer::menuLabel(int i, bool it) {
   return it ? kMenu[i].it : kMenu[i].en;
 }
 
+// v3.6 home mockup: a big Pepita sitting on the rug (8 = the artwork's native size).
 int UiRenderer::dogScale(const PetState& s) const {
   switch (stageForLevel(levelForXp(s.xp))) {
-    case Stage::Puppy: return 4;
-    case Stage::Young: return 5;
-    default: return 6;
+    case Stage::Puppy: return 6;
+    case Stage::Young: return 7;
+    default: return 8;
   }
 }
+
+// Centre of the dog box on the home: her paws rest on the middle of the rug.
+int UiRenderer::homeDogCY(const PetState& s) const { return kHomeDogFeetY - 16 * dogScale(s); }
 
 void UiRenderer::yawn(uint32_t now) {
   a_.quirk = Quirk::Yawn;
@@ -327,7 +331,7 @@ void UiRenderer::render(const PetState& s, const UiModel& m, uint32_t now) {
       case Page::Weather: drawWeather(g, m, now); break;
       default: break;
     }
-    if (!talking) drawPageDots(g, m);
+    if (!talking && m.page != Page::Home) drawPageDots(g, m);
     if (s.notice.kind != NoticeKind::None) drawNotice(g, s, now);
   }
   if (now - a_.confettiMs < kConfettiMs && a_.confettiMs && !m.watchFace) drawConfetti(g, now);
@@ -342,7 +346,7 @@ void UiRenderer::render(const PetState& s, const UiModel& m, uint32_t now) {
 // ---- Status bar: wifi, clock, battery ----------------------------------------------------
 void UiRenderer::drawStatusBar(G* g, const UiModel& m, int y) {
   // Wi-Fi: three arcs, dim when offline.
-  const int wx = cx_ - 92, wy = y + 2;
+  const int wx = cx_ - 80, wy = y + 2;
   const uint16_t wc = m.wifiOn ? kWhite : kFaint;
   for (int i = 0; i < 3; ++i) g->drawArc(wx, wy, 6 + i * 6, 4 + i * 6, 225, 315, wc);
   g->fillCircle(wx, wy - 1, 2, wc);
@@ -359,8 +363,16 @@ void UiRenderer::drawStatusBar(G* g, const UiModel& m, int y) {
   else strcpy(hm, "--:--");
   txt::drawCentered(g, hm, cx_, y + 4, kWhite);
 
-  // Battery
+  // Battery: only when it matters (low or charging), like the home mockup.
+  const bool showBatt = m.battery < 0 || m.battery < 20 || m.charging || m.page != Page::Home;
   const int bx = cx_ + 70, by = y - 11, bw = 34, bh = 16;
+  if (!showBatt) {
+    if (m.muted) {
+      g->setFont(kFontSmall);
+      txt::draw(g, "x", bx + 8, by + 13, kDim);
+    }
+    return;
+  }
   g->drawRoundRect(bx, by, bw, bh, 3, kWhite);
   g->fillRect(bx + bw, by + 5, 3, 6, kWhite);
   if (m.battery >= 0) {
@@ -505,7 +517,9 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
 
   // ---- Sleeping on the cushion (night, or napping) ----
   if (act == Activity::None && (s.asleep || m.dnd || (m.night && s.mood == Mood::Sleepy))) {
+    sc = min(sc, 5);   // curled up she is long: keep her on the rug
     const int w = 36 * sc, h = 18 * sc;
+    cy = ground - h / 2 - 2 * sc;
     pa::drawCushion(g, cx, cy + h / 2 - sc, w + 30, h / 2 + 34, pg.cushion);
     pa::drawSleeping(g, cx - w / 2, cy - h / 2 + bob / 2, sc);
     g->setFont(kFontBig);
@@ -533,7 +547,7 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
     }
     const int frame = (int)(now / (walk ? 130 : 90));
     const int hop = walk ? 0 : (int)(fabsf(sinf(now / 140.0f)) * -10);
-    const int x = cx - w / 2, y = cy - h / 2 + hop;
+    const int x = cx - w / 2, y = (inPark ? cy - h / 2 : ground - h) + hop;   // paws on the rug
     pa::drawRun(g, x, y, sc, frame);
     if (walk) {  // leash from the collar to the top right
       const int lx = x + 24 * sc, ly = y + 11 * sc;
@@ -552,7 +566,7 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
     const int w = 36 * sc, h = 24 * sc;
     const Trick tr = (Trick)s.trick;
     if (tr == Trick::Roll || tr == Trick::Spin || tr == Trick::PlayDead) {
-      const int x = cx - w / 2, y = cy - h / 2;
+      const int x = cx - w / 2, y = ground - h - 2 * sc;
       if (tr == Trick::Roll) {
         const int ph = (int)(since / 260) % 4;  // side, belly up, side flipped, belly up
         pa::drawRun(g, x, y + (ph & 1 ? 8 : 0), sc, 0, ph >= 2, ph & 1);
@@ -584,7 +598,8 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
     } else if (tr == Trick::Jump) {
       const float p = (since % 800) / 800.0f;
       lift = sinf(p * kPi) * 70;
-      g->fillEllipse(cx, ground + 4, size / 3 - (int)lift / 4, 6, kFaint);
+      if (m.pixelArt) g->fillEllipse(cx, ground + 4, size / 3 - (int)lift / 4, 6, kFaint);
+      else av::shadow(cx, ground - 4, size / 3 - (int)lift / 3, 10, (uint8_t)(170 - lift));
     } else if (tr == Trick::Bark) {
       const bool open = (since / 250) & 1;
       mo = open ? pa::Mouth::Open : pa::Mouth::Smile;
@@ -750,21 +765,33 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
   }
 
   // ---- Scene props in front / around ----
-  if (act == Activity::Eat) {
-    pa::drawIcon(g, pa::Icon::Bowl, cx, y + size - 4, 15 * sc, kRed);
-  } else if (act == Activity::Bath) {
-    const int tubTop = y + size * 5 / 8;
-    g->fillRoundRect(cx - size / 2 - 20, tubTop, size + 40, size * 3 / 8 + 14, 18, rgb(200, 205, 215));
-    g->fillRect(cx - size / 2 - 26, tubTop - 4, size + 52, 12, rgb(235, 238, 245));
+  if (act == Activity::Eat) {   // bowl on the rug, at her front paws
+    const int bw = 9 * sc;
+    if (!m.pixelArt) av::shadow(cx + size / 2 - bw / 3, ground - 2, bw * 2 / 3, bw / 6 + 2, 140);
+    pa::drawIcon(g, pa::Icon::Bowl, cx + size / 2 - bw / 3, ground - bw / 3, bw, kRed);
+  } else if (act == Activity::Bath) {   // porcelain tub with gold feet and foam
+    const int tw = size + 36, tx = cx - tw / 2;
+    const int tubTop = y + size * 5 / 8, tubBot = ground - 4;
+    for (int sx : {-1, 1}) g->fillRoundRect(cx + sx * (tw / 2 - 26) - 9, tubBot - 6, 18, 14, 6, rgb(214, 170, 80));
+    kit::gradRect(g, tx, tubTop, tw, tubBot - tubTop, 30, rgb(246, 247, 252), rgb(158, 172, 196));
+    g->fillRect(tx, tubTop, tw, 20, rgb(246, 247, 252));
+    g->fillRoundRect(tx - 8, tubTop - 6, tw + 16, 16, 8, kWhite);   // rim
+    g->drawFastHLine(tx - 2, tubTop + 9, tw + 4, rgb(190, 198, 214));
+    g->fillRoundRect(tx + 16, tubTop + 22, 10, tubBot - tubTop - 44, 5, rgb(255, 255, 255));   // gloss
+    for (int i = 0; i < 9; ++i) {   // foam along the rim
+      const int fx = tx + 6 + i * (tw - 12) / 8;
+      const int fr = 9 + ((i * 7) % 5) * 2;
+      g->fillCircle(fx, tubTop - 6 - (i & 1) * 4, fr, rgb(250, 252, 255));
+      g->drawCircle(fx, tubTop - 6 - (i & 1) * 4, fr, rgb(214, 226, 244));
+    }
     for (int i = 0; i < 7; ++i) {  // bubbles rising
       const float t = ((now + i * 377) % 2000) / 2000.0f;
       const int bx = cx - size / 2 + (i * 53) % (size + 10);
-      const int byy = tubTop - (int)(t * 120);
-      g->drawCircle(bx, byy, 5 + i % 3 * 3, rgb(190, 225, 255));
+      const int byy = tubTop - 10 - (int)(t * 140);
+      const int br = 5 + i % 3 * 3;
+      g->drawCircle(bx, byy, br, rgb(190, 225, 255));
+      g->drawPixel(bx - br / 2, byy - br / 2, kWhite);
     }
-    g->fillCircle(cx - size / 3, tubTop + 2, 12, kWhite);
-    g->fillCircle(cx + size / 4, tubTop - 2, 15, kWhite);
-    g->fillCircle(cx, tubTop + 4, 10, kWhite);
   } else if (act == Activity::Vet) {
     pa::drawIcon(g, pa::Icon::Medic, cx - size / 2 - 22, y + 30, 40, kRed);
     if (since > 3000) {  // all better
@@ -820,25 +847,26 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
 
 // ---- Screens ---------------------------------------------------------------------------------
 void UiRenderer::drawHome(G* g, const PetState& s, const UiModel& m, uint32_t now) {
-  drawStatusBar(g, m, 62);
+  drawStatusBar(g, m, 58);
   const bool scene = s.activity != Activity::None && s.activity != Activity::Talk;
   const bool bubble = scene && now - a_.replyShownMs < kReplyFreshMs && a_.replySeq != 0;
-  if (!m.night && !scene) drawWeatherBadge(g, cx_, 96);
+  if (!m.night && !scene) drawWeatherBadge(g, cx_, 92);
   if (!scene && drawClipIfAny(g, s.mood, now)) {
     // MJPEG clip replaces the dog
   } else {
-    drawDogScene(g, s, m, cx_ + (int)lroundf(parX_ * 6), kDogCY + (int)lroundf(parY_ * 4), dogScale(s), now, true);
+    const int dx = cx_ + (int)lroundf(parX_ * 6), dy = homeDogCY(s) + (int)lroundf(parY_ * 4);
+    if (!m.pixelArt && sprite_ && s.activity == Activity::None) {   // soft contact shadow on the rug
+      av::shadow(dx, kHomeDogFeetY - 4, 13 * dogScale(s), 3 * dogScale(s) / 2 + 4, 150);
+    }
+    drawDogScene(g, s, m, dx, dy, dogScale(s), now, true);
   }
   if (m.pixelArt) drawWeatherFx(g, m, now);   // the room shows the weather through its window
   if (bubble) {
     drawBubble(g, s.last_reply, 84, 2, a_.replyShownMs, now, true);
   }
-  if (scene) {
-    drawSceneHeader(g, s, m, now);
-  } else {
-    drawNameLine(g, s, m, 376);
-    drawHearts(g, s, 404);
-  }
+  // The home is just the room and Pepita (mockup): name, level and wellbeing
+  // live on the Stato page. Scenes get their header.
+  if (scene) drawSceneHeader(g, s, m, now);
 }
 
 void UiRenderer::drawConversation(G* g, const PetState& s, const UiModel& m, uint32_t now) {
@@ -858,11 +886,11 @@ void UiRenderer::drawConversation(G* g, const PetState& s, const UiModel& m, uin
   }
   pa::Eyes e = s.thinking ? pa::Eyes::Big : pa::Eyes::Happy;
   const bool typing = !s.thinking && (now - a_.replyShownMs) * kTypeCharsPerSec / 1000 < strlen(s.last_reply);
-  const int sc = 4, size = 32 * sc, cy = 300;
+  const int sc = 4, size = 32 * sc, cy = kHomeDogFeetY - 16 * sc + 4;   // sitting on the rug
   pa::drawSitting(g, cx_ - size / 2, cy - size / 2, sc, e,
                   typing && ((now / 160) & 1) ? pa::Mouth::Open : pa::Mouth::Smile, m.accessory,
                   stageForLevel(levelForXp(s.xp)) == Stage::Champion);
-  drawWaveform(g, 400, typing ? 0.5f + 0.5f * sinf(now / 90.0f) : 0.05f, typing || s.thinking, now);
+  drawWaveform(g, 424, typing ? 0.5f + 0.5f * sinf(now / 90.0f) : 0.05f, typing || s.thinking, now);
 }
 
 void UiRenderer::bar(G* g, int x, int y, int w, int h, uint8_t v, uint16_t c) {

@@ -95,6 +95,37 @@ and gyroscope (auto-detected by M5Unified; see [Motion sensor](#motion-sensor)).
 - **Fix:** the seasonal note no longer overwrote the event field sent to
   Claude. It is now called `festivity`.
 
+**3.6 – the new Home.** The first screen now follows the Home mockup.
+
+![3.6: the new Home, cosy room with Pepita on the rug](docs/novita_3_6.png)
+
+- **A cosy room** (`tools/room_lab/build_rooms.py`):
+  - plum walls, a dark curtain and a dark wood floor;
+  - on the left a backlit plant, a sideboard and a pouf;
+  - on the right a table lamp that glows warm by day and in the evening and
+    is off at night (blue moonlight instead);
+  - a round red and cream striped rug in the middle.
+
+  The window with the live sky is gone from Home.
+- **Pepita is much bigger** (scale 8 for an adult, 7 young, 6 puppy). She sits
+  on the rug with a soft contact shadow, lit by the lamp.
+- **Lighter top bar:**
+  - Wi-Fi and the time, with the compact weather ("☀ 18°") underneath;
+  - the battery shows up only when it is low (< 20 %) or charging;
+  - name, level, the 5 hearts and the page dots are no longer on Home.
+    Name and level are still on the *Stato* page, and the dots appear on the
+    other pages.
+- **Scenes resized for the bigger dog:**
+  - a porcelain tub with gold feet and foam for the bath;
+  - the bowl on the rug next to her paws;
+  - the running, rolling and play-dead poses touch the rug;
+  - the curled-up sleep on the cushion fits the rug;
+  - the scene caption moved under the rug so it does not cover her paws;
+  - a soft shadow under the jump;
+  - in the conversation she sits on the rug under the speech bubble.
+- New previews: `119_home_pixel_art`, `120_home_low_battery`
+  (`105_home_rain_window` is now `105_home_rain`).
+
 **3.5.1 – more Wi-Fi networks.** You can save up to **5 Wi-Fi networks**
 (home, office, phone hotspot...) in the setup page or in the web panel
 (*Impostazioni → Reti Wi-Fi*).

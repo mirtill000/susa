@@ -240,6 +240,7 @@ class UiRenderer {
   void bar(G* g, int x, int y, int w, int h, uint8_t value, uint16_t color);
 
   int dogScale(const PetState& s) const;
+  int homeDogCY(const PetState& s) const;
   void updateAnim(const PetState& s, const UiModel& m, uint32_t now);
   // Smooth blink: 0 open, 1 = lids at 1/3, 2 = at 2/3, 3 = closed.
   uint8_t blinkStage(uint32_t now) const;

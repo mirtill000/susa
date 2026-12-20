@@ -339,9 +339,11 @@ int main() {
   shot("103_briefing_steps", s, m);
   // v3.4: glass look, room by time of day, new screens
   m = model(); m.hour = 21; m.minute = 10; shot("104_home_evening_lamp", base(), m);
-  m = model(); m.hour = 13; m.minute = 0; preview::wx.sky = weather::Sky::Rain; shot("105_home_rain_window", base(), m);
+  m = model(); m.hour = 13; m.minute = 0; preview::wx.sky = weather::Sky::Rain; shot("105_home_rain", base(), m);
   preview::wx.sky = weather::Sky::Clear;
   m = model(); m.page = Page::Weather; shot("106_weather_page", base(), m);
+  m = model(); m.pixelArt = true; shot("119_home_pixel_art", base(), m);
+  m = model(); m.battery = 12; shot("120_home_low_battery", base(), m);
   m.hour = 19; m.minute = 30; shot("107_weather_sunset", base(), m);
   m = model(); m.overlay = Overlay::Settings; m.wifiOn = true; strcpy(m.wifiSsid, "Casa-WiFi"); m.wifiKnown = 3; strcpy(m.ip, "192.168.1.42");
   shot("108_settings", base(), m);

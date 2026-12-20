@@ -46,6 +46,7 @@ constexpr uint32_t kTypeCharsPerSec = 40;
 constexpr uint32_t kConfettiMs = 3500;
 
 constexpr int kDogCY = 238;
+constexpr int kHomeDogFeetY = 388;   // v3.6: Pepita's paws on the rug (room RUG in build_rooms.py)
 
 inline float frand() { return (float)esp_random() / (float)UINT32_MAX; }
 

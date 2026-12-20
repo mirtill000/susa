@@ -67,6 +67,8 @@ struct Place {
   bool filter = false;  // force bilinear sampling (layers that animate continuously)
 };
 void draw(int id, const Place& p);
+// Layers leave the rows above y untouched (0 = no clip).
+void setClipTop(int y);
 
 // Shortcut: layer `id` with its box top-left at (x, y), scaled by k.
 void drawLayer(int id, float x, float y, float k, int bw, int bh, bool flipX = false, bool flipY = false,
