@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Packs the animation catalog into assets/gallery.bin for the gallery firmware.
+
+    python3 tools/anim_gallery/pack.py
+
+Reads animations/catalog.json (the list, in display order) and, for every
+animation whose "stato" is "pronta", the folder given in "cartella" exactly as
+it comes from the zip: assets_manifest.json (fps, loop, frame size) and
+individual/*.png (frames, sorted by name). Animations still "da creare" are
+packed as placeholders (name, plan, description, no frames).
+
+Format "GAL1" (little endian)
+  0    char[4] "GAL1", u16 animations A, u16 frames F
+  8    A x 256-byte entries:
+         char id[16], char name[40], char group[16], char desc[160]  (UTF-8, NUL padded)
+         u16 first frame, u16 frames (0 = placeholder), u16 cell w, u16 cell h,
+         u16 planned frames, u8 fps, u8 flags (1 loop, 2 ready), u8 priority, u8 pad[11]
+  8+256A  F x 20-byte frames:
+         i16 x, i16 y (top-left inside the cell), u16 w, u16 h,
+         u32 offset, u32 size, u16 colours, u16 pad
+  data: palette (colours x RGBA) + zlib(palette indices), one per frame.
+Frames are cropped to their visible pixels and keep their place in the cell,
+so the registration of the zip is preserved exactly.
+"""
+import glob
+import json
+import os
+import struct
+import zlib
+
+from PIL import Image
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+OUT = os.path.join(ROOT, "assets", "gallery.bin")
+
+
+def quantize(im):
+    try:
+        import imagequant
+        return imagequant.quantize_pil_image(im, dithering_level=1.0, max_colors=256)
+    except ImportError:
+        return im.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.FLOYDSTEINBERG)
+
+
+def encode(im):
+    q = quantize(im)
+    ncol = len(q.getpalette()[:768]) // 3
+    idx = q.tobytes()
+    back = q.convert("RGBA").tobytes()   # palette alpha as imagequant left it
+    seen = {}
+    for i, p in enumerate(idx):
+        if p not in seen:
+            seen[p] = back[i * 4:i * 4 + 4]
+            if len(seen) == ncol:
+                break
+    pal = b"".join(seen.get(i, b"\0\0\0\0") for i in range(ncol))
+    return ncol, pal + zlib.compress(idx, 9)
+
+
+def fixed(s, n):
+    b = s.encode("utf-8")[:n - 1]
+    return b + b"\0" * (n - len(b))
+
+
+def write_list(cat):
+    """docs/ANIMAZIONI.md: the list to create, from the catalog."""
+    sp = cat["spec"]
+    L = ["# Animazioni di Pepita - elenco e specifiche", "",
+         "Generato da `animations/catalog.json` con `python3 tools/anim_gallery/pack.py`.", "",
+         "Stato: **pronta** = nello zip e nel firmware galleria; **da creare** = segnaposto nella galleria.",
+         "Priorità: 1 = serve subito (Home, cure base, trucchi principali), 2 = poi, 3 = extra.", "",
+         "## Specifiche comuni (per ogni zip)", "",
+         f"- Frame {sp['frame_size_px'][0]}×{sp['frame_size_px'][1]} px, {sp['format']}.",
+         f"- Linea di terra fissa: le zampe appoggiate stanno a y = {sp['ground_line_y']} px in ogni frame."]
+    L += [f"- {r}" for r in sp["rules"]]
+    L += ["", "## Elenco", "",
+          "| # | id (nome file) | Animazione | Gruppo | Priorità | Frame | fps | Tipo | Vista | Cosa succede | Stato |",
+          "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for i, a in enumerate(cat["animations"], 1):
+        L.append(f"| {i} | `{a['id']}` | {a['nome']} | {a['gruppo']} | {a['priorita']} | {a['frames']} | {a['fps']} | "
+                 f"{'loop' if a['loop'] else 'una volta'} | {a['vista']} | {a['descrizione']} | **{a['stato']}** |")
+    L += ["", "## Come consegnarle", "",
+          "Uno zip per animazione, con la stessa struttura di quello di `corri`:", "", "```",
+          "individual/pepita_<id>_01.png ... _NN.png",
+          "spritesheets/pepita_<id>_<colonne>x<righe>.png   (facoltativo)",
+          "assets_manifest.json   (action, frame_count, frame_size_px, suggested_fps, loop)", "```", "",
+          "Io lo metto in `animations/<id>/`, porto lo stato a \"pronta\" nel catalogo, rigenero",
+          "`assets/gallery.bin` e la galleria la mostra al suo posto.", ""]
+    open(os.path.join(ROOT, "docs", "ANIMAZIONI.md"), "w").write("\n".join(L))
+
+
+def main():
+    cat = json.load(open(os.path.join(ROOT, "animations", "catalog.json")))
+    write_list(cat)
+    anims, frames = [], []   # frames: (x, y, image)
+    for a in cat["animations"]:
+        first, cw, ch, fps, loop, cnt = len(frames), 0, 0, a["fps"], a["loop"], 0
+        if a.get("stato") == "pronta":
+            d = os.path.join(ROOT, a["cartella"])
+            man = json.load(open(os.path.join(d, "assets_manifest.json")))
+            fps = man.get("suggested_fps", fps)
+            loop = man.get("loop", loop)
+            files = sorted(glob.glob(os.path.join(d, "individual", "*.png")))
+            if not files:
+                raise SystemExit(f"{a['id']}: no frames in {d}/individual")
+            for f in files:
+                im = Image.open(f).convert("RGBA")
+                cw, ch = max(cw, im.width), max(ch, im.height)
+                bb = im.getchannel("A").point(lambda v: 255 if v > 3 else 0).getbbox()
+                if not bb:
+                    bb = (0, 0, 1, 1)
+                frames.append((bb[0], bb[1], im.crop(bb)))
+            cnt = len(files)
+        flags = (1 if loop else 0) | (2 if cnt else 0)
+        anims.append(fixed(a["id"], 16) + fixed(a["nome"], 40) + fixed(a.get("gruppo", ""), 16) +
+                     fixed(a.get("descrizione", ""), 160) +
+                     struct.pack("<HHHHHBBB11x", first, cnt, cw, ch, a["frames"], fps, flags, a.get("priorita", 3)))
+        print(f"{a['id']:12s} {'%d frame %dx%d' % (cnt, cw, ch) if cnt else 'da creare'}")
+    head = b"GAL1" + struct.pack("<HH", len(anims), len(frames))
+    base = len(head) + 256 * len(anims) + 20 * len(frames)
+    table, body = b"", b""
+    for x, y, im in frames:
+        ncol, data = encode(im)
+        table += struct.pack("<hhHHIIHH", x, y, im.width, im.height, base + len(body), len(data), ncol, 0)
+        body += data
+    with open(OUT, "wb") as f:
+        f.write(head + b"".join(anims) + table + body)
+    print(f"gallery.bin {(base + len(body)) // 1024} KB, {len(anims)} animations, {len(frames)} frames")
+
+
+if __name__ == "__main__":
+    main()

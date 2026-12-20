@@ -95,6 +95,18 @@ and gyroscope (auto-detected by M5Unified; see [Motion sensor](#motion-sensor)).
 - **Fix:** the seasonal note no longer overwrote the event field sent to
   Claude. It is now called `festivity`.
 
+**Now: the animation gallery (default build).** While Pepita's animations
+are redone, `pio run -t upload` flashes a small firmware (`src/gallery/`, env
+`gallery`) that shows them one per page: swipe left / right (or BtnA / BtnB) to
+browse, tap (or BtnPWR) to pause. The list, with what each animation must show,
+is [docs/ANIMAZIONI.md](docs/ANIMAZIONI.md) (from `animations/catalog.json`);
+delivered animations live in `animations/<id>/` exactly as zipped, and
+`tools/anim_gallery/pack.py` packs them into `assets/gallery.bin`. The
+complete pet firmware is untouched: `pio run -e m5stopwatch -t upload`.
+PC preview: `bash tools/anim_gallery/preview.sh`.
+
+![gallery](docs/galleria.png)
+
 **3.10 – asset pack, phase 1: animations.** The boards of the "CavieBuddy 3.3
 Asset Pack" are in `assets_src/boards/`, described by `assets_manifest.json`.
 `tools/asset_pipeline/` cuts the frames out of them (RGBA PNG originals +

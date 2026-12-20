@@ -1,0 +1,20 @@
+{
+  "name": "Pepita Run Cycle",
+  "action": "corri",
+  "frame_count": 8,
+  "frame_size_px": [
+    256,
+    256
+  ],
+  "format": "PNG RGBA",
+  "transparent_background": true,
+  "suggested_fps": 10,
+  "loop": true,
+  "order": "row-major, left-to-right",
+  "files": {
+    "individual": "individual/pepita_run_01.png ... pepita_run_08.png",
+    "spritesheet_4x2": "spritesheets/pepita_run_4x2.png",
+    "spritesheet_8x1": "spritesheets/pepita_run_8x1.png"
+  },
+  "notes": "Each individual frame is cropped from a genuine-alpha generated sprite sheet and centered in a 256x256 transparent canvas. Check frame timing and visual registration on hardware."
+}
