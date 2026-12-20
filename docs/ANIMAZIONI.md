@@ -21,7 +21,7 @@ Priorità: 1 = serve subito (Home, cure base, trucchi principali), 2 = poi, 3 = 
 | # | id (nome file) | Animazione | Gruppo | Priorità | Frame | fps | Tipo | Vista | Cosa succede | Stato |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | `corri` | Corri | Movimento | 1 | 8 | 10 | loop | di lato, verso destra | Corsa al galoppo, orecchie e coda al vento, lingua fuori. | **pronta** |
-| 2 | `respira` | Respira | Base | 1 | 8 | 6 | loop | 3/4 frontale, seduta | Seduta tranquilla sul posto: il petto si alza e si abbassa, piccolo movimento delle orecchie. È la posa della Home. | **pronta** |
+| 2 | `respira` | Respira | Base | 1 | 12 | 4 | loop | 3/4 frontale, seduta | Seduta tranquilla sul posto, respiro lento (3 s): il petto si alza e si abbassa, la testa si inclina un poco e socchiude gli occhi. È la posa della Home. | **pronta** |
 | 3 | `palpebre` | Sbatte le palpebre | Base | 1 | 6 | 12 | una volta | 3/4 frontale, seduta | Stessa posa e stessa posizione di 'Respira' frame 1: chiude e riapre gli occhi (aperti, socchiusi, chiusi, chiusi, socchiusi, aperti). | **pronta** |
 | 4 | `scodinzola` | Scodinzola | Base | 1 | 8 | 10 | loop | 3/4 frontale, in piedi | In piedi, coda alta che va avanti e indietro, testa leggermente inclinata, espressione contenta. | **pronta** |
 | 5 | `cammina` | Cammina | Movimento | 1 | 8 | 8 | loop | di lato, verso destra | Passo tranquillo, testa alta, coda alta che ondeggia. | **pronta** |

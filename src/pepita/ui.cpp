@@ -589,6 +589,7 @@ void begin(const lgfx::IFont* title, const lgfx::IFont* info, const lgfx::IFont*
   gTitle = title, gInfo = info, gText = txt;
   for (int k = 0; k < A_COUNT; ++k) gA[k] = spr::find(kAnimId[k]);
   spr::prefetch(anim(A_RESPIRA));
+  gNextFidget = 6000;   // the first gesture after a few breaths
   gDirty = true;
 }
 

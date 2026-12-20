@@ -222,6 +222,39 @@ def write_list(cat):
     open(os.path.join(ROOT, "docs", "ANIMAZIONI.md"), "w").write("\n".join(L))
 
 
+def normalize(ims, target=None):
+    """Same size and footing for frames drawn at different scales ("normalizza").
+
+    Each frame is scaled so that sqrt(visible area) matches the median frame,
+    then placed with its lowest row (the paws) on the median baseline and its
+    alpha centroid on the median centroid. Resampled with LANCZOS (Pillow
+    premultiplies alpha), on the same cell. With `target` (a number) the
+    size becomes that sqrt(area) in pixels, to match the other animations
+    (palpebre ~180, felice ~165): then the paws go 12 px above the cell's
+    bottom, centred."""
+    import numpy as np
+    stats = []
+    for im in ims:
+        al = np.asarray(im.getchannel("A"), dtype=np.float64) / 255.0
+        ys, xs = np.nonzero(al > 0.08)
+        stats.append((np.sqrt(al.sum()), ys.max(), (al.sum(axis=0) * np.arange(al.shape[1])).sum() / al.sum()))
+    size = float(np.median([s[0] for s in stats]))
+    base = float(np.median([s[1] for s in stats]))
+    cx = float(np.median([s[2] for s in stats]))
+    if target:
+        size, base, cx = float(target), ims[0].height - 13.0, ims[0].width / 2.0
+    out = []
+    for im, (sz, bot, mx) in zip(ims, stats):
+        k = size / sz
+        w, h = max(1, round(im.width * k)), max(1, round(im.height * k))
+        sc = im.resize((w, h), Image.LANCZOS)
+        cell = Image.new("RGBA", im.size, (0, 0, 0, 0))
+        ox, oy = round(cx - mx * k), round(base - bot * k)
+        cell.alpha_composite(sc, (max(0, ox), max(0, oy)), (max(0, -ox), max(0, -oy)))
+        out.append(cell)
+    return out
+
+
 def main():
     cat = json.load(open(os.path.join(ROOT, "animations", "catalog.json")))
     write_list(cat)
@@ -247,8 +280,11 @@ def main():
             if not files:
                 raise SystemExit(f"{a['id']}: no frames in {d}/individual")
             shift = align_offsets(files, a["allinea_su"]) if a.get("allinea_su") else [(0, 0)] * len(files)
-            for f, (dx, dy) in zip(files, shift):
-                im = Image.open(f).convert("RGBA")
+            ims = [Image.open(f).convert("RGBA") for f in files]
+            if a.get("normalizza"):   # frames drawn at different scales / places
+                n = a["normalizza"]
+                ims = normalize(ims, None if n is True else float(n))
+            for im, (dx, dy) in zip(ims, shift):
                 if a.get("chiudi_buchi"):   # pupils / nose keyed out as background
                     im = close_holes(im)
                 if a.get("togli_puntini"):   # stray specks / baked-in decorations

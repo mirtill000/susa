@@ -35,13 +35,14 @@
    "nome": "Respira",
    "gruppo": "Base",
    "priorita": 1,
-   "frames": 8,
-   "fps": 6,
+   "frames": 12,
+   "fps": 4,
    "loop": true,
    "vista": "3/4 frontale, seduta",
-   "descrizione": "Seduta tranquilla sul posto: il petto si alza e si abbassa, piccolo movimento delle orecchie. È la posa della Home.",
+   "descrizione": "Seduta tranquilla sul posto, respiro lento (3 s): il petto si alza e si abbassa, la testa si inclina un poco e socchiude gli occhi. È la posa della Home.",
    "stato": "pronta",
-   "cartella": "animations/respira"
+   "cartella": "animations/respira",
+   "normalizza": 172
   },
   {
    "id": "palpebre",

@@ -1,23 +1,54 @@
 {
-  "animation": "breathe",
-  "alias": "respira",
-  "frames": 8,
-  "columns": 4,
-  "rows": 2,
-  "frame_width": 256,
-  "frame_height": 256,
-  "recommended_fps": 10,
-  "loop": true,
-  "format": "PNG RGBA",
-  "files": [
-    "pepita_breathe_01.png",
-    "pepita_breathe_02.png",
-    "pepita_breathe_03.png",
-    "pepita_breathe_04.png",
-    "pepita_breathe_05.png",
-    "pepita_breathe_06.png",
-    "pepita_breathe_07.png",
-    "pepita_breathe_08.png"
+  "asset": "pepita_breathe_slow",
+  "action": "breathe",
+  "frame_count": 12,
+  "frame_size": [
+    256,
+    256
   ],
-  "notes": "Generated from an 8-pose reference strip; inspect alpha edges and frame alignment on target display before production."
+  "format": "PNG RGBA",
+  "background": "transparent",
+  "spritesheets": {
+    "4x3": {
+      "file": "spritesheets/pepita_breathe_4x3.png",
+      "size": [
+        1024,
+        768
+      ],
+      "order": "left-to-right, top-to-bottom"
+    },
+    "12x1": {
+      "file": "spritesheets/pepita_breathe_12x1.png",
+      "size": [
+        3072,
+        256
+      ],
+      "order": "left-to-right"
+    }
+  },
+  "individual_frames": [
+    "individual/pepita_breathe_01.png",
+    "individual/pepita_breathe_02.png",
+    "individual/pepita_breathe_03.png",
+    "individual/pepita_breathe_04.png",
+    "individual/pepita_breathe_05.png",
+    "individual/pepita_breathe_06.png",
+    "individual/pepita_breathe_07.png",
+    "individual/pepita_breathe_08.png",
+    "individual/pepita_breathe_09.png",
+    "individual/pepita_breathe_10.png",
+    "individual/pepita_breathe_11.png",
+    "individual/pepita_breathe_12.png"
+  ],
+  "recommended_fps": 4,
+  "frame_duration_ms": 250,
+  "loop_duration_ms": 3000,
+  "playback": "loop",
+  "alignment": "Every full character frame is centered on a fixed 256x256 transparent canvas.",
+  "notes": [
+    "Slow breathing loop: 12 frames at 4 FPS, approximately 3 seconds per cycle.",
+    "Use a fixed destination rectangle; do not auto-crop frames at runtime.",
+    "For an even calmer effect, configure a longer frame hold (e.g. 300 ms) in the animation engine.",
+    "Keep the sprite centered and preserve alpha."
+  ]
 }
