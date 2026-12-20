@@ -480,8 +480,22 @@ bool begin() {
     raw = (uint8_t*)malloc(rawN);
 #endif
     if (!raw) return false;
-    const size_t got = lgfx_tinfl_decompress_mem_to_mem(raw, rawN, base + 8, size - 8, TINFL_FLAG_PARSE_ZLIB_HEADER);
-    if (got != rawN) {
+    // The ~11 KB decompressor state goes on the heap: on the stack
+    // (tinfl_decompress_mem_to_mem) it overflowed the 8 KB loop task at boot.
+    auto* dec = (lgfx_tinfl_decompressor*)malloc(sizeof(lgfx_tinfl_decompressor));
+    if (!dec) {
+      free(raw);
+      return false;
+    }
+    lgfx_tinfl_init(dec);
+    size_t inN = size - 8, got = rawN;
+    const lgfx_tinfl_status st = lgfx_tinfl_decompress(dec, base + 8, &inN, raw, raw, &got,
+                                                       TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+    free(dec);
+    if (st != TINFL_STATUS_DONE || got != rawN) {
+#ifdef ARDUINO
+      Serial.printf("[avatar] pack inflate failed (%d)\n", (int)st);
+#endif
       free(raw);
       return false;
     }
