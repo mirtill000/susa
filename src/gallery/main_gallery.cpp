@@ -81,6 +81,8 @@ void setup() {
   gCanvas.setPsram(true);
   if (!gCanvas.createSprite(M5.Display.width(), M5.Display.height()))
     Serial.println("[gallery] canvas: out of memory");
+  Serial.printf("[gallery] display %dx%d, canvas %dx%d, %u bytes\n", M5.Display.width(), M5.Display.height(),
+                gCanvas.width(), gCanvas.height(), (unsigned)gCanvas.bufferLength());
 
   const bool fonts = loadFont(gHead, gWrap[0], _binary_assets_fonts_head_vlw_start, _binary_assets_fonts_head_vlw_end) &&
                      loadFont(gSmall, gWrap[1], _binary_assets_fonts_small_vlw_start, _binary_assets_fonts_small_vlw_end) &&

@@ -78,7 +78,9 @@ const uint8_t* pixels(int f) {
 }
 
 // ---- state --------------------------------------------------------------------
-constexpr int kW = 466, kH = 466, kCx = 233;
+// Canvas size and row stride, read from the canvas in render(): never assume
+// 466, the panel's canvas can be wider than what is visible (row padding).
+int gW = 466, gH = 466, gCx = 233, gStride = 466;
 constexpr float kScale = 1.4f;       // 256 px frames -> ~358 px on the 466 px panel
 constexpr int kAnimCy = 262;         // centre of the animation cell on screen
 constexpr uint32_t kSlideMs = 240;   // page transition
@@ -131,7 +133,7 @@ void prefetch(int a) {
 uint16_t* gBuf = nullptr;
 
 inline void blend(int x, int y, int r, int g, int b, int a) {   // a 0..256
-  uint16_t& d = gBuf[y * kW + x];
+  uint16_t& d = gBuf[y * gStride + x];
   if (a >= 256) {
     const uint16_t c = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
     d = (uint16_t)((c >> 8) | (c << 8));
@@ -157,7 +159,7 @@ void drawFrame(int f, const Anim* an, int cx, int cy, float scale) {
   const float inv = 1.0f / scale;
   for (int j = 0; j < oh; ++j) {
     const int y = y0 + j;
-    if (y < 0 || y >= kH) continue;
+    if (y < 0 || y >= gH) continue;
     const float sy = (y + 0.5f - top) * inv - 0.5f;
     if (sy < -0.5f || sy > fr->h - 0.5f) continue;
     const int ya = sy < 0 ? 0 : (int)sy, yb = ya + 1 < fr->h ? ya + 1 : fr->h - 1;
@@ -166,7 +168,7 @@ void drawFrame(int f, const Anim* an, int cx, int cy, float scale) {
     const uint8_t* rb = px + yb * fr->w;
     for (int k = 0; k < ow; ++k) {
       const int x = x0 + k;
-      if (x < 0 || x >= kW) continue;
+      if (x < 0 || x >= gW) continue;
       const float sx = (x + 0.5f - left) * inv - 0.5f;
       if (sx < -0.5f || sx > fr->w - 0.5f) continue;
       const int xa = sx < 0 ? 0 : (int)sx, xb = xa + 1 < fr->w ? xa + 1 : fr->w - 1;
@@ -237,7 +239,7 @@ int paragraph(LGFX_Sprite* c, const char* s, int cx, int y, int width, int lineH
 // One page (the animation or its placeholder) shifted by `dx`.
 void drawPage(LGFX_Sprite* c, int a, int dx, uint32_t now) {
   const Anim* an = anim(a);
-  const int cx = kCx + dx;
+  const int cx = gCx + dx;
   char buf[96];
   // the name in the big font when it fits the top of the round panel
   c->setFont(gTitle ? gTitle : (const lgfx::IFont*)&fonts::Font4);
@@ -324,10 +326,10 @@ static void slideTo(float to, uint32_t now) {
 }
 
 void next(uint32_t now) {
-  if (gAnims > 1) slideTo(-kW, now);
+  if (gAnims > 1) slideTo(-gW, now);
 }
 void prev(uint32_t now) {
-  if (gAnims > 1) slideTo(kW, now);
+  if (gAnims > 1) slideTo(gW, now);
 }
 
 void togglePause(uint32_t now) {
@@ -354,8 +356,8 @@ void touchMove(int x, int y, uint32_t now) {
   gLastX = x;
   gLastMs = now;
   gOff = (float)(x - gDownX);
-  if (gOff > kW) gOff = kW;
-  if (gOff < -kW) gOff = -kW;
+  if (gOff > gW) gOff = gW;
+  if (gOff < -gW) gOff = -gW;
   gDirty = true;
 }
 
@@ -371,8 +373,8 @@ void touchUp(int x, int y, uint32_t now) {
   }
   if (gAnims < 2) return;
   const bool fast = fabsf(gVel) > 0.6f;
-  if (gOff < -90 || (fast && gVel < 0 && gOff < -20)) slideTo(-kW, now);
-  else if (gOff > 90 || (fast && gVel > 0 && gOff > 20)) slideTo(kW, now);
+  if (gOff < -90 || (fast && gVel < 0 && gOff < -20)) slideTo(-gW, now);
+  else if (gOff > 90 || (fast && gVel > 0 && gOff > 20)) slideTo(gW, now);
   else slideTo(0, now);
 }
 
@@ -401,26 +403,30 @@ bool update(uint32_t now) {
 
 void render(LGFX_Sprite* c, uint32_t now) {
   gBuf = (uint16_t*)c->getBuffer();
+  gW = c->width();
+  gH = c->height();
+  gCx = gW / 2;
+  gStride = gH > 0 && c->bufferLength() >= (uint32_t)gW * gH * 2 ? (int)(c->bufferLength() / 2 / gH) : gW;
   c->fillScreen(TFT_BLACK);
   if (!gAnims) {
-    text(c, gTitle, "gallery.bin mancante", kCx, 233, kWhite);
+    text(c, gTitle, "gallery.bin mancante", gCx, 233, kWhite);
     return;
   }
   const int off = (int)lroundf(gOff);
   drawPage(c, gCur, off, now);
-  if (off > 0) drawPage(c, wrap(gCur - 1), off - kW, now);
-  if (off < 0) drawPage(c, wrap(gCur + 1), off + kW, now);
+  if (off > 0) drawPage(c, wrap(gCur - 1), off - gW, now);
+  if (off < 0) drawPage(c, wrap(gCur + 1), off + gW, now);
 
   // page dots (fixed), the current one wider
   const int n = gAnims, gap = n > 30 ? 6 : 9, w = (n - 1) * gap;
   for (int i = 0; i < n; ++i) {
-    const int x = kCx - w / 2 + i * gap;
+    const int x = gCx - w / 2 + i * gap;
     if (i == gCur) c->fillRoundRect(x - 4, 428, 9, 4, 2, kPink);
     else c->fillCircle(x, 430, 1, anim(i)->frames ? kWhite : kLine);
   }
   if (gPaused) {   // pause sign
-    c->fillRoundRect(kCx - 12, 352, 8, 26, 2, kWhite);
-    c->fillRoundRect(kCx + 4, 352, 8, 26, 2, kWhite);
+    c->fillRoundRect(gCx - 12, 352, 8, 26, 2, kWhite);
+    c->fillRoundRect(gCx + 4, 352, 8, 26, 2, kWhite);
   }
   gShownCur = gCur;
   gShownFrame = frameAt(gCur, now);
