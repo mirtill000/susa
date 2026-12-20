@@ -1,0 +1,35 @@
+{
+  "animation": "happy",
+  "description": "Pepita happy expression cycle",
+  "frame_count": 8,
+  "frame_width": 256,
+  "frame_height": 256,
+  "grid_4x2": {
+    "columns": 4,
+    "rows": 2
+  },
+  "grid_8x1": {
+    "columns": 8,
+    "rows": 1
+  },
+  "fps_recommended": 8,
+  "playback": "loop",
+  "format": "PNG RGBA",
+  "transparent_background": true,
+  "files": {
+    "individual": [
+      "pepita_happy_01.png",
+      "pepita_happy_02.png",
+      "pepita_happy_03.png",
+      "pepita_happy_04.png",
+      "pepita_happy_05.png",
+      "pepita_happy_06.png",
+      "pepita_happy_07.png",
+      "pepita_happy_08.png"
+    ],
+    "spritesheets": [
+      "pepita_happy_4x2.png",
+      "pepita_happy_8x1.png"
+    ]
+  }
+}

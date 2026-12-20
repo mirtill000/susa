@@ -109,7 +109,8 @@
    "loop": true,
    "vista": "3/4 frontale",
    "descrizione": "Saltella sul posto con le zampe anteriori, lingua fuori, occhi socchiusi dalla gioia.",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/felice"
   },
   {
    "id": "curiosa",
