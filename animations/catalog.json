@@ -461,7 +461,9 @@
    "loop": false,
    "vista": "3/4 frontale, seduta",
    "descrizione": "Due 'bau' con la bocca aperta e la testa che scatta in avanti.",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/abbaia",
+   "allinea_su": [80, 215, 180, 245]
   },
   {
    "id": "balla",

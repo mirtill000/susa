@@ -54,7 +54,7 @@ Priorità: 1 = serve subito (Home, cure base, trucchi principali), 2 = poi, 3 = 
 | 32 | `rotola` | Rotola | Trucchi | 2 | 8 | 12 | una volta | di lato | Si sdraia e fa un giro completo sulla schiena. | **da creare** |
 | 33 | `gira` | Gira su se stessa | Trucchi | 2 | 8 | 12 | una volta | vista dall'alto 3/4 | Gira un giro completo inseguendo la coda. | **da creare** |
 | 34 | `morto` | Fa il morto | Trucchi | 2 | 8 | 10 | una volta | di lato | Si lascia cadere a pancia in su con le zampe in aria (ultimo frame tenuto). | **da creare** |
-| 35 | `abbaia` | Abbaia | Trucchi | 1 | 6 | 12 | una volta | 3/4 frontale, seduta | Due 'bau' con la bocca aperta e la testa che scatta in avanti. | **da creare** |
+| 35 | `abbaia` | Abbaia | Trucchi | 1 | 6 | 12 | una volta | 3/4 frontale, seduta | Due 'bau' con la bocca aperta e la testa che scatta in avanti. | **pronta** |
 | 36 | `balla` | Balla su due zampe | Trucchi | 3 | 8 | 10 | loop | 3/4 frontale | In piedi sulle zampe posteriori, zampe anteriori piegate, gira un po'. | **da creare** |
 | 37 | `bentornato` | Bentornato | Eventi | 2 | 8 | 12 | una volta | frontale | Corre verso la camera scodinzolando e si ferma felice. | **da creare** |
 | 38 | `regalo` | Apre un regalo | Eventi | 3 | 8 | 8 | una volta | 3/4 frontale | Pacco azzurro con fiocco rosa: tira il fiocco con i denti e il pacco si apre. | **da creare** |

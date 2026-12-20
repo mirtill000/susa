@@ -1,0 +1,46 @@
+{
+  "asset": "pepita_bark",
+  "action": "bark",
+  "frame_count": 8,
+  "frame_size": [
+    256,
+    256
+  ],
+  "format": "PNG RGBA",
+  "background": "transparent",
+  "spritesheets": {
+    "4x2": {
+      "file": "spritesheets/pepita_bark_4x2.png",
+      "size": [
+        1024,
+        512
+      ],
+      "order": "left-to-right, top-to-bottom"
+    },
+    "8x1": {
+      "file": "spritesheets/pepita_bark_8x1.png",
+      "size": [
+        2048,
+        256
+      ],
+      "order": "left-to-right"
+    }
+  },
+  "individual_frames": [
+    "individual/pepita_bark_01.png",
+    "individual/pepita_bark_02.png",
+    "individual/pepita_bark_03.png",
+    "individual/pepita_bark_04.png",
+    "individual/pepita_bark_05.png",
+    "individual/pepita_bark_06.png",
+    "individual/pepita_bark_07.png",
+    "individual/pepita_bark_08.png"
+  ],
+  "recommended_fps": 8,
+  "playback": "one-shot",
+  "notes": [
+    "Sound marks are included in some frames; remove or separate them if the UI uses its own audio visualization.",
+    "Keep the same anchor and scale across frames.",
+    "Check transparent edges on target hardware."
+  ]
+}
