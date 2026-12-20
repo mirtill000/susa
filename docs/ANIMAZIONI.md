@@ -29,7 +29,7 @@ Priorità: 1 = serve subito (Home, cure base, trucchi principali), 2 = poi, 3 = 
 | 7 | `felice` | Felice | Emozioni | 1 | 8 | 10 | loop | 3/4 frontale | Saltella sul posto con le zampe anteriori, lingua fuori, occhi socchiusi dalla gioia. | **pronta** |
 | 8 | `curiosa` | Curiosa | Emozioni | 1 | 6 | 8 | una volta | 3/4 frontale, seduta | Inclina la testa di lato e alza un orecchio, poi resta in posa (l'ultimo frame viene tenuto). | **da creare** |
 | 9 | `allerta` | Allerta / Sorpresa | Emozioni | 2 | 6 | 12 | una volta | 3/4 frontale, seduta | Scatta con orecchie su e occhi grandi, corpo un po' indietro. | **da creare** |
-| 10 | `triste` | Triste | Emozioni | 2 | 6 | 6 | loop | 3/4 frontale, sdraiata | Muso appoggiato sulle zampe, orecchie basse, sguardo verso l'alto, sospiro. | **da creare** |
+| 10 | `triste` | Triste | Emozioni | 2 | 6 | 6 | loop | 3/4 frontale, sdraiata | Muso appoggiato sulle zampe, orecchie basse, sguardo verso l'alto, sospiro. | **pronta** |
 | 11 | `affamata` | Affamata | Emozioni | 1 | 6 | 6 | loop | 3/4 frontale, seduta davanti alla ciotola vuota | Guarda la ciotola e poi la camera, si lecca il muso. | **da creare** |
 | 12 | `sbadiglia` | Sbadiglia | Sonno | 2 | 8 | 10 | una volta | 3/4 frontale, seduta | Grande sbadiglio con occhi chiusi, poi si rilassa. | **da creare** |
 | 13 | `addormenta` | Si addormenta | Sonno | 2 | 8 | 8 | una volta | 3/4 frontale | Da seduta si accuccia sul cuscino e chiude gli occhi (finisce nella posa di 'Dorme'). | **da creare** |

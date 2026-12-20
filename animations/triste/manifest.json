@@ -1,0 +1,32 @@
+{
+  "name": "Pepita Sad",
+  "animation": "sad",
+  "frame_count": 8,
+  "frame_width": 256,
+  "frame_height": 256,
+  "format": "PNG RGBA",
+  "alpha": "transparent",
+  "layout_4x2": {
+    "columns": 4,
+    "rows": 2,
+    "file": "spritesheets/pepita_sad_4x2.png"
+  },
+  "layout_8x1": {
+    "columns": 8,
+    "rows": 1,
+    "file": "spritesheets/pepita_sad_8x1.png"
+  },
+  "individual_frames": [
+    "individual/pepita_sad_01.png",
+    "individual/pepita_sad_02.png",
+    "individual/pepita_sad_03.png",
+    "individual/pepita_sad_04.png",
+    "individual/pepita_sad_05.png",
+    "individual/pepita_sad_06.png",
+    "individual/pepita_sad_07.png",
+    "individual/pepita_sad_08.png"
+  ],
+  "recommended_fps": 8,
+  "playback": "loop_or_one_shot",
+  "notes": "Frames depict a gradual sad expression and recovery to a pleading gaze. Check frame timing on device."
+}

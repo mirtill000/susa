@@ -146,7 +146,8 @@
    "loop": true,
    "vista": "3/4 frontale, sdraiata",
    "descrizione": "Muso appoggiato sulle zampe, orecchie basse, sguardo verso l'alto, sospiro.",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/triste"
   },
   {
    "id": "affamata",
