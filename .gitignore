@@ -24,3 +24,4 @@ Thumbs.db
 
 # Room generator scratch output
 tools/room_lab/out/
+__pycache__/
