@@ -1,0 +1,54 @@
+{
+  "name": "Pepita Jump",
+  "action": "jump",
+  "frame_count": 8,
+  "frame_width": 256,
+  "frame_height": 256,
+  "format": "PNG RGBA, transparent background",
+  "spritesheets": {
+    "4x2": {
+      "file": "spritesheets/pepita_jump_4x2.png",
+      "columns": 4,
+      "rows": 2,
+      "width": 1024,
+      "height": 512
+    },
+    "8x1": {
+      "file": "spritesheets/pepita_jump_8x1.png",
+      "columns": 8,
+      "rows": 1,
+      "width": 2048,
+      "height": 256
+    }
+  },
+  "individual_frames": [
+    "individual/pepita_jump_01.png",
+    "individual/pepita_jump_02.png",
+    "individual/pepita_jump_03.png",
+    "individual/pepita_jump_04.png",
+    "individual/pepita_jump_05.png",
+    "individual/pepita_jump_06.png",
+    "individual/pepita_jump_07.png",
+    "individual/pepita_jump_08.png"
+  ],
+  "playback": {
+    "fps": 12,
+    "loop": false,
+    "suggested": "one-shot; return to idle/breathe after landing"
+  },
+  "frame_order": [
+    "anticipation",
+    "crouch",
+    "takeoff",
+    "rising",
+    "apex",
+    "descending",
+    "landing",
+    "settle"
+  ],
+  "notes": [
+    "Keep transparent alpha; do not flatten onto a background.",
+    "Frame sequence is intended as a one-shot jump animation.",
+    "Check visual alignment and timing on the 466x466 AMOLED display."
+  ]
+}

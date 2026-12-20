@@ -66,8 +66,8 @@ int main() {
   for (int i = 0; i < 20; ++i) { t += 20; gal::update(t); }
   gal::render(&gC, t); save("04_seconda");
   gal::go(10, t); gal::render(&gC, t); save("05_segnaposto");
-  gal::go(4, t);   // the newest page: its loop too (r_<n> -> galleria_2.gif)
-  for (int i = 0; i < 16; ++i, t += 50) {
+  gal::go(5, t);   // the newest page: its loop too (r_<n> -> galleria_2.gif)
+  for (int i = 0; i < 32; ++i, t += 50) {
     gal::update(t);
     gal::render(&gC, t);
     snprintf(nm, sizeof(nm), "r_%02d", i);

@@ -92,7 +92,10 @@
    "loop": false,
    "vista": "di lato, verso destra",
    "descrizione": "Rincorsa breve, stacco, volo con zampe raccolte, atterraggio.",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/salta",
+   "togli_sfondo_bianco": true,
+   "pulisci_bordo": true
   },
   {
    "id": "felice",

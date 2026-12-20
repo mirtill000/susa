@@ -77,6 +77,23 @@ def defringe(im, band=3):
     return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), al * 255]).astype(np.uint8), "RGBA")
 
 
+def drop_white_bg(im, thr=250):
+    """Leftover patches of a white background (trapped between ears, back and
+    tail): near-pure white regions that touch the transparent area are cleared.
+    The fur's whites are cream (< 250) and stay. Packed copy only."""
+    import cv2
+    import numpy as np
+    a = np.array(im).astype(np.int32)
+    al = a[..., 3]
+    clear = (al < 10).astype(np.uint8)
+    white = ((a[..., :3].min(-1) >= thr) & (al >= 10)).astype(np.uint8)
+    _, lab = cv2.connectedComponents(white, connectivity=8)
+    touch = cv2.dilate(clear, np.ones((3, 3), np.uint8)) > 0
+    ids = np.unique(lab[touch & (white > 0)])
+    a[..., 3][np.isin(lab, ids[ids > 0])] = 0
+    return Image.fromarray(a.astype(np.uint8), "RGBA")
+
+
 def fixed(s, n):
     b = s.encode("utf-8")[:n - 1]
     return b + b"\0" * (n - len(b))
@@ -122,13 +139,17 @@ def main():
             mf = next(os.path.join(d, n) for n in ("assets_manifest.json", "manifest.json")
                       if os.path.exists(os.path.join(d, n)))
             man = json.load(open(mf))
-            fps = a.get("fps_override") or man.get("suggested_fps") or man.get("recommended_fps") or man.get("fps_recommended") or man.get("fps") or fps
-            loop = man.get("loop", loop)
+            pb = man.get("playback", {})   # some zips nest fps / loop in "playback"
+            fps = (a.get("fps_override") or man.get("suggested_fps") or man.get("recommended_fps") or
+                   man.get("fps_recommended") or man.get("fps") or pb.get("fps") or fps)
+            loop = man.get("loop", pb.get("loop", loop))
             files = sorted(glob.glob(os.path.join(d, "individual", "*.png")))
             if not files:
                 raise SystemExit(f"{a['id']}: no frames in {d}/individual")
             for f in files:
                 im = Image.open(f).convert("RGBA")
+                if a.get("togli_sfondo_bianco"):   # white background patches left in the frame
+                    im = drop_white_bg(im)
                 if a.get("pulisci_bordo"):   # white rim from a flood-filled background
                     im = defringe(im)
                 cw, ch = max(cw, im.width), max(ch, im.height)

@@ -25,7 +25,7 @@ Priorità: 1 = serve subito (Home, cure base, trucchi principali), 2 = poi, 3 = 
 | 3 | `palpebre` | Sbatte le palpebre | Base | 1 | 6 | 12 | una volta | 3/4 frontale, seduta | Stessa posa e stessa posizione di 'Respira' frame 1: chiude e riapre gli occhi (aperti, socchiusi, chiusi, chiusi, socchiusi, aperti). | **da creare** |
 | 4 | `scodinzola` | Scodinzola | Base | 1 | 8 | 10 | loop | 3/4 frontale, seduta | Seduta, coda che va a destra e sinistra, testa leggermente inclinata, espressione contenta. | **pronta** |
 | 5 | `cammina` | Cammina | Movimento | 1 | 8 | 8 | loop | di lato, verso destra | Passo tranquillo, testa alta, coda alta che ondeggia. | **pronta** |
-| 6 | `salta` | Salta | Movimento | 1 | 8 | 12 | una volta | di lato, verso destra | Rincorsa breve, stacco, volo con zampe raccolte, atterraggio. | **da creare** |
+| 6 | `salta` | Salta | Movimento | 1 | 8 | 12 | una volta | di lato, verso destra | Rincorsa breve, stacco, volo con zampe raccolte, atterraggio. | **pronta** |
 | 7 | `felice` | Felice | Emozioni | 1 | 8 | 10 | loop | 3/4 frontale | Saltella sul posto con le zampe anteriori, lingua fuori, occhi socchiusi dalla gioia. | **da creare** |
 | 8 | `curiosa` | Curiosa | Emozioni | 1 | 6 | 8 | una volta | 3/4 frontale, seduta | Inclina la testa di lato e alza un orecchio, poi resta in posa (l'ultimo frame viene tenuto). | **da creare** |
 | 9 | `allerta` | Allerta / Sorpresa | Emozioni | 2 | 6 | 12 | una volta | 3/4 frontale, seduta | Scatta con orecchie su e occhi grandi, corpo un po' indietro. | **da creare** |
