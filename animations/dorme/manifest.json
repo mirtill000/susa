@@ -1,0 +1,31 @@
+{
+  "name": "Pepita Sleep",
+  "action": "sleep",
+  "frame_count": 8,
+  "frame_width": 256,
+  "frame_height": 256,
+  "grid_4x2": {
+    "columns": 4,
+    "rows": 2,
+    "file": "spritesheets/pepita_sleep_4x2.png"
+  },
+  "grid_8x1": {
+    "columns": 8,
+    "rows": 1,
+    "file": "spritesheets/pepita_sleep_8x1.png"
+  },
+  "format": "PNG RGBA, transparent background",
+  "playback": "loop",
+  "recommended_fps": 6,
+  "frames": [
+    "individual/pepita_sleep_01.png",
+    "individual/pepita_sleep_02.png",
+    "individual/pepita_sleep_03.png",
+    "individual/pepita_sleep_04.png",
+    "individual/pepita_sleep_05.png",
+    "individual/pepita_sleep_06.png",
+    "individual/pepita_sleep_07.png",
+    "individual/pepita_sleep_08.png"
+  ],
+  "notes": "Eight-frame sleep cycle. Frame 1 is curled and settling; frames 4-8 are asleep with subtle breathing variation. Decorative Z marks are excluded from character sprites and should be rendered separately if desired."
+}

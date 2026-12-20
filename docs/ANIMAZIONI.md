@@ -33,7 +33,7 @@ Priorità: 1 = serve subito (Home, cure base, trucchi principali), 2 = poi, 3 = 
 | 11 | `affamata` | Affamata | Emozioni | 1 | 6 | 6 | loop | 3/4 frontale, seduta davanti alla ciotola vuota | Guarda la ciotola e poi la camera, si lecca il muso. | **da creare** |
 | 12 | `sbadiglia` | Sbadiglia | Sonno | 2 | 8 | 10 | una volta | 3/4 frontale, seduta | Grande sbadiglio con occhi chiusi, poi si rilassa. | **da creare** |
 | 13 | `addormenta` | Si addormenta | Sonno | 2 | 8 | 8 | una volta | 3/4 frontale | Da seduta si accuccia sul cuscino e chiude gli occhi (finisce nella posa di 'Dorme'). | **da creare** |
-| 14 | `dorme` | Dorme | Sonno | 1 | 6 | 4 | loop | 3/4 frontale, acciambellata sul cuscino | Respiro lento e regolare, occhi chiusi, un orecchio che si muove appena. | **da creare** |
+| 14 | `dorme` | Dorme | Sonno | 1 | 6 | 4 | loop | 3/4 frontale, acciambellata sul cuscino | Respiro lento e regolare, occhi chiusi, un orecchio che si muove appena. | **pronta** |
 | 15 | `sveglia` | Si sveglia | Sonno | 2 | 8 | 10 | una volta | di lato | Si alza dal cuscino e fa lo stiracchiamento (zampe avanti, sedere in alto). | **da creare** |
 | 16 | `malata` | Malata | Salute | 2 | 6 | 6 | loop | 3/4 frontale, sdraiata | Borsa del ghiaccio azzurra in testa, occhi stanchi, piccolo tremito. | **da creare** |
 | 17 | `starnuto` | Starnuto | Salute | 3 | 6 | 12 | una volta | 3/4 frontale, seduta | Arriccia il naso, chiude gli occhi, starnutisce scuotendo la testa. | **da creare** |

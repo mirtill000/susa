@@ -198,7 +198,11 @@
    "loop": true,
    "vista": "3/4 frontale, acciambellata sul cuscino",
    "descrizione": "Respiro lento e regolare, occhi chiusi, un orecchio che si muove appena.",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/dorme",
+   "loop_da": 6,
+   "fps_override": 4,
+   "togli_puntini": true
   },
   {
    "id": "sveglia",

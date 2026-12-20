@@ -21,7 +21,7 @@ namespace {
 struct Anim {
   char id[16], name[40], group[16], desc[160];
   uint16_t first, frames, cellW, cellH, planFrames;
-  uint8_t fps, flags, priority, pad[11];
+  uint8_t fps, flags, priority, loopFrom, pad[10];   // loopFrom: intro, then loop from there
 };
 static_assert(sizeof(Anim) == 256, "gallery.bin animation entry");
 struct Frame {
@@ -120,7 +120,11 @@ int frameAt(int a, uint32_t now) {
   if (!an->frames) return 0;
   const uint32_t t = (gPaused ? gPausedAt : now) - gT0;
   const uint32_t n = (uint32_t)((uint64_t)t * (an->fps ? an->fps : 1) / 1000);
-  if (an->flags & 1) return (int)(n % an->frames);
+  if (an->flags & 1) {
+    if (an->loopFrom == 0 || an->loopFrom >= an->frames) return (int)(n % an->frames);
+    // intro played once, then the loop runs from frame loopFrom
+    return n < an->frames ? (int)n : an->loopFrom + (int)((n - an->frames) % (an->frames - an->loopFrom));
+  }
   // one-shot: play, hold the last frame, play again
   const uint32_t cycle = an->frames + (uint32_t)((uint64_t)kHoldMs * an->fps / 1000);
   const uint32_t k = n % cycle;
@@ -270,8 +274,11 @@ void drawPage(LGFX_Sprite* c, int a, int dx, uint32_t now) {
   if (an->frames) {
     const int f = frameAt(a, now);
     drawFrame(an->first + f, an, cx, kBoxCy);
-    snprintf(buf, sizeof(buf), "frame %d/%d  \xC2\xB7  %d fps  \xC2\xB7  %s", f + 1, an->frames, an->fps,
-             (an->flags & 1) ? "loop" : "una volta");
+    char mode[24];
+    if (!(an->flags & 1)) snprintf(mode, sizeof(mode), "una volta");
+    else if (an->loopFrom && an->loopFrom < an->frames) snprintf(mode, sizeof(mode), "loop da %d", an->loopFrom + 1);
+    else snprintf(mode, sizeof(mode), "loop");
+    snprintf(buf, sizeof(buf), "frame %d/%d  \xC2\xB7  %d fps  \xC2\xB7  %s", f + 1, an->frames, an->fps, mode);
     text(c, gInfo, buf, cx, 398, kDim);
   } else {
     // placeholder: dashed ring, what is planned, the description

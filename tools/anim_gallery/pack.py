@@ -14,7 +14,8 @@ Format "GAL1" (little endian)
   8    A x 256-byte entries:
          char id[16], char name[40], char group[16], char desc[160]  (UTF-8, NUL padded)
          u16 first frame, u16 frames (0 = placeholder), u16 cell w, u16 cell h,
-         u16 planned frames, u8 fps, u8 flags (1 loop, 2 ready), u8 priority, u8 pad[11]
+         u16 planned frames, u8 fps, u8 flags (1 loop, 2 ready), u8 priority,
+         u8 loop_from (intro once, then loop from this 0-based frame; 0 = whole loop), u8 pad[10]
   8+256A  F x 20-byte frames:
          i16 x, i16 y (top-left inside the cell), u16 w, u16 h,
          u32 offset, u32 size, u16 colours, u16 pad
@@ -119,6 +120,29 @@ def close_holes(im, edge=2):
     return Image.fromarray(a.astype(np.uint8), "RGBA")
 
 
+def drop_specks(im, min_px=200):
+    """Removes small pieces not attached to the dog: specks around the outline
+    and decorations baked in by mistake (a "z" over a sleeping head). Packed copy only."""
+    import numpy as np
+    from scipy import ndimage
+    import cv2
+    a = np.array(im)
+    lab, n = ndimage.label(a[..., 3] > 0)
+    if n > 1:
+        sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))
+        a[..., 3][np.isin(lab, 1 + np.nonzero(sizes < min_px)[0])] = 0
+    # thin drawings touching the outline (the "z"): what an opening removes, kept
+    # only when it spans at least 8x8 px, so the fur's 1-2 px edge lines stay
+    solid = (a[..., 3] > 40).astype(np.uint8)
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    body = cv2.dilate(cv2.morphologyEx(solid, cv2.MORPH_OPEN, k), np.ones((3, 3), np.uint8))
+    lab, n = ndimage.label((a[..., 3] > 0) & (body == 0), structure=np.ones((3, 3)))
+    for sl, i in zip(ndimage.find_objects(lab), range(1, n + 1)):
+        if sl[0].stop - sl[0].start >= 8 and sl[1].stop - sl[1].start >= 8:
+            a[..., 3][lab == i] = 0
+    return Image.fromarray(a, "RGBA")
+
+
 def fixed(s, n):
     b = s.encode("utf-8")[:n - 1]
     return b + b"\0" * (n - len(b))
@@ -177,6 +201,8 @@ def main():
                 im = Image.open(f).convert("RGBA")
                 if a.get("chiudi_buchi"):   # pupils / nose keyed out as background
                     im = close_holes(im)
+                if a.get("togli_puntini"):   # stray specks / baked-in decorations
+                    im = drop_specks(im)
                 if a.get("togli_sfondo_bianco"):   # white background patches left in the frame
                     im = drop_white_bg(im)
                 if a.get("pulisci_bordo"):   # white rim from a flood-filled background
@@ -190,7 +216,8 @@ def main():
         flags = (1 if loop else 0) | (2 if cnt else 0)
         anims.append(fixed(a["id"], 16) + fixed(a["nome"], 40) + fixed(a.get("gruppo", ""), 16) +
                      fixed(a.get("descrizione", ""), 160) +
-                     struct.pack("<HHHHHBBB11x", first, cnt, cw, ch, a["frames"], fps, flags, a.get("priorita", 3)))
+                     struct.pack("<HHHHHBBBB10x", first, cnt, cw, ch, a["frames"], fps, flags, a.get("priorita", 3),
+                                 max(0, a.get("loop_da", 1) - 1) if cnt else 0))
         print(f"{a['id']:12s} {'%d frame %dx%d' % (cnt, cw, ch) if cnt else 'da creare'}")
     head = b"GAL1" + struct.pack("<HH", len(anims), len(frames))
     base = len(head) + 256 * len(anims) + 20 * len(frames)
