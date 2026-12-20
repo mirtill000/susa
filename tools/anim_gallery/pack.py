@@ -140,6 +140,8 @@ def main():
                       if os.path.exists(os.path.join(d, n)))
             man = json.load(open(mf))
             pb = man.get("playback", {})   # some zips nest fps / loop in "playback"
+            if isinstance(pb, str):        # ...others describe it in words ("one-shot ...")
+                pb = {"loop": not ("one-shot" in pb or "once" in pb)} if pb else {}
             fps = (a.get("fps_override") or man.get("suggested_fps") or man.get("recommended_fps") or
                    man.get("fps_recommended") or man.get("fps") or pb.get("fps") or fps)
             loop = man.get("loop", pb.get("loop", loop))

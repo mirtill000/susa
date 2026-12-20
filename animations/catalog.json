@@ -53,7 +53,9 @@
    "loop": false,
    "vista": "3/4 frontale, seduta",
    "descrizione": "Stessa posa e stessa posizione di 'Respira' frame 1: chiude e riapre gli occhi (aperti, socchiusi, chiusi, chiusi, socchiusi, aperti).",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/palpebre",
+   "pulisci_bordo": true
   },
   {
    "id": "scodinzola",

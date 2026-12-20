@@ -1,0 +1,36 @@
+{
+  "name": "Pepita Blink",
+  "action": "blink",
+  "frame_count": 8,
+  "frame_size": [
+    256,
+    256
+  ],
+  "layout_4x2": [
+    4,
+    2
+  ],
+  "layout_8x1": [
+    8,
+    1
+  ],
+  "fps_recommended": 10,
+  "playback": "one-shot with randomized idle trigger; return to breathe",
+  "format": "PNG RGBA",
+  "files": {
+    "individual": [
+      "pepita_blink_01.png",
+      "pepita_blink_02.png",
+      "pepita_blink_03.png",
+      "pepita_blink_04.png",
+      "pepita_blink_05.png",
+      "pepita_blink_06.png",
+      "pepita_blink_07.png",
+      "pepita_blink_08.png"
+    ],
+    "spritesheets": [
+      "pepita_blink_4x2.png",
+      "pepita_blink_8x1.png"
+    ]
+  }
+}
