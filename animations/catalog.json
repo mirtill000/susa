@@ -429,11 +429,12 @@
    "gruppo": "Trucchi",
    "priorita": 2,
    "frames": 8,
-   "fps": 12,
+   "fps": 8,
    "loop": false,
-   "vista": "di lato",
-   "descrizione": "Si sdraia e fa un giro completo sulla schiena.",
-   "stato": "da creare"
+   "vista": "3/4 frontale",
+   "descrizione": "Da seduta si abbassa, rotola sul fianco e sulla schiena con le zampe all'aria, torna sulla pancia e si rimette seduta.",
+   "stato": "pronta",
+   "cartella": "animations/rotola"
   },
   {
    "id": "gira",

@@ -51,7 +51,7 @@ Priorità: 1 = serve subito (Home, cure base, trucchi principali), 2 = poi, 3 = 
 | 29 | `scava` | Scava | Gioco | 3 | 8 | 12 | loop | di lato | Scava una buca con le zampe anteriori, terra che vola. | **da creare** |
 | 30 | `seduta` | Seduta | Trucchi | 1 | 6 | 10 | una volta | 3/4 frontale | Da in piedi si siede composta. | **pronta** |
 | 31 | `zampa` | Dà la zampa | Trucchi | 1 | 6 | 8 | una volta | 3/4 frontale, seduta | Alza la zampa destra verso la camera e la tiene su (ultimo frame tenuto). | **pronta** |
-| 32 | `rotola` | Rotola | Trucchi | 2 | 8 | 12 | una volta | di lato | Si sdraia e fa un giro completo sulla schiena. | **da creare** |
+| 32 | `rotola` | Rotola | Trucchi | 2 | 8 | 8 | una volta | 3/4 frontale | Da seduta si abbassa, rotola sul fianco e sulla schiena con le zampe all'aria, torna sulla pancia e si rimette seduta. | **pronta** |
 | 33 | `gira` | Gira su se stessa | Trucchi | 2 | 8 | 12 | una volta | vista dall'alto 3/4 | Gira un giro completo inseguendo la coda. | **da creare** |
 | 34 | `morto` | Fa il morto | Trucchi | 2 | 8 | 10 | una volta | di lato | Si lascia cadere a pancia in su con le zampe in aria (ultimo frame tenuto). | **da creare** |
 | 35 | `abbaia` | Abbaia | Trucchi | 1 | 6 | 12 | una volta | 3/4 frontale, seduta | Due 'bau' con la bocca aperta e la testa che scatta in avanti. | **pronta** |

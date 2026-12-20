@@ -33,11 +33,11 @@ tm gNow = {};
 // ---- animations by name (looked up once) ------------------------------------------
 enum A {
   A_RESPIRA, A_PALPEBRE, A_SCODINZOLA, A_FELICE, A_CURIOSA, A_TRISTE, A_AFFAMATA, A_DORME, A_MANGIA,
-  A_BAGNETTO, A_PALLINA, A_CAMMINA, A_CORRI, A_SALTA, A_SEDUTA, A_ZAMPA, A_ABBAIA, A_COUNT
+  A_BAGNETTO, A_PALLINA, A_CAMMINA, A_CORRI, A_SALTA, A_SEDUTA, A_ZAMPA, A_ABBAIA, A_ROTOLA, A_COUNT
 };
 const char* kAnimId[A_COUNT] = {"respira", "palpebre", "scodinzola", "felice",   "curiosa", "triste",
                                 "affamata", "dorme",   "mangia",     "bagnetto", "pallina", "cammina",
-                                "corri",   "salta",    "seduta",     "zampa",    "abbaia"};
+                                "corri",   "salta",    "seduta",     "zampa",    "abbaia",  "rotola"};
 int gA[A_COUNT];
 int anim(int k) { return gA[k] >= 0 ? gA[k] : gA[A_RESPIRA]; }
 
@@ -188,7 +188,7 @@ void doAction(const char* what, uint32_t ms) {
       const char* id;
       int anim;
       uint32_t ms;
-    } kTricks[] = {{"seduta", A_SEDUTA, 4200}, {"zampa", A_ZAMPA, 0}, {"abbaia", A_ABBAIA, 0}, {"salta", A_SALTA, 0}};
+    } kTricks[] = {{"seduta", A_SEDUTA, 4200}, {"zampa", A_ZAMPA, 0}, {"abbaia", A_ABBAIA, 0}, {"salta", A_SALTA, 0}, {"rotola", A_ROTOLA, 0}};
     for (const auto& t : kTricks)
       if (!strcmp(what, t.id)) {
         if (pet::trick(why)) {
@@ -355,7 +355,9 @@ const Button kMenu[] = {{"Pappa", "pappa", A_MANGIA, 3},          {"Bagnetto", "
                         {"Nanna", "nanna", A_DORME, 6},            {"Trucchi", "#tricks", A_SEDUTA, 6},
                         {"Sfondo", "#bg", A_CURIOSA, 2},           {"Stato", "#status", A_FELICE, 4}};
 const Button kTricksB[] = {{"Seduta", "seduta", A_SEDUTA, 6}, {"Zampa", "zampa", A_ZAMPA, 4},
-                           {"Abbaia", "abbaia", A_ABBAIA, 3}, {"Salta", "salta", A_SALTA, 4}};
+                           {"Abbaia", "abbaia", A_ABBAIA, 3}, {"Salta", "salta", A_SALTA, 4},
+                           {"Rotola", "rotola", A_ROTOLA, 4}};
+constexpr int kTrickN = sizeof(kTricksB) / sizeof(kTricksB[0]);
 constexpr int kBtnR = 44;
 
 void ringPos(int i, int n, int radius, int& x, int& y) {
@@ -519,7 +521,7 @@ void tap(int x, int y, uint32_t ms) {
       return;
     }
     case TRICKS: {
-      const int i = ringHit(4, 140, x, y);
+      const int i = ringHit(kTrickN, 140, x, y);
       if (i < 0) return show(MENU, ms);
       doAction(kTricksB[i].action, ms);
       return;
@@ -662,7 +664,7 @@ void render(LGFX_Sprite* c, uint32_t ms) {
       break;
     case TRICKS:
       drawScene(c, ms);
-      drawRing(c, kTricksB, 4, 140, "Trucchi");
+      drawRing(c, kTricksB, kTrickN, 140, "Trucchi");
       break;
     case STATUS: drawStatus(c, ms); break;
     case BGPICK: drawBgPick(c, ms); break;

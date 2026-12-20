@@ -141,6 +141,10 @@ int main() {
   run(3000);
   shot("08_seduta");
   run(4000);
+  ui::act("rotola", gMs);
+  run(450);
+  shot("08b_rotola");
+  run(2500);
   ui::show(ui::STATUS, gMs);
   run(300);
   shot("09_stato");

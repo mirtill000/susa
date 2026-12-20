@@ -119,7 +119,7 @@ animations and backgrounds (the same `assets/gallery.bin` and
   | Gioca | pallina | playroom |
   | Passeggio | cammina → corri → scodinzola | season: spring park or Japanese garden, beach, autumn park, snowy evening |
   | Nanna | dorme | playroom |
-  | Trucchi | seduta, zampa, abbaia, salta | home |
+  | Trucchi | seduta, zampa, abbaia, salta, rotola | home |
   | Sfondo | – | home scene: automatic or one of the 8 |
   | Stato | – | needs, days together, counters, time and date |
 
@@ -130,7 +130,7 @@ animations and backgrounds (the same `assets/gallery.bin` and
   - swipe left or BtnA: Stato; BtnA goes back elsewhere;
   - BtnPWR: screen off / on (it dims after 20 s and goes off after 45 s);
   - if the RTC was never set, the Ora e data screen opens at start.
-- **Serial:** `status`, `act pappa|bagnetto|gioca|passeggio|nanna|seduta|zampa|abbaia|salta`,
+- **Serial:** `status`, `act pappa|bagnetto|gioca|passeggio|nanna|seduta|zampa|abbaia|salta|rotola`,
   `time YYYY-MM-DD HH:MM`, `reset`.
 - **PC preview:** `bash tools/pepita_preview/preview.sh` (writes `docs/pepita.png`
   and `docs/pepita.gif`).
