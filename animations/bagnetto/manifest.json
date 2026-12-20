@@ -1,0 +1,46 @@
+{
+  "asset": "pepita_bath",
+  "action": "bath",
+  "frame_count": 8,
+  "frame_size": [
+    256,
+    256
+  ],
+  "format": "PNG RGBA",
+  "background": "transparent",
+  "spritesheets": {
+    "4x2": {
+      "file": "spritesheets/pepita_bath_4x2.png",
+      "size": [
+        1024,
+        512
+      ],
+      "order": "left-to-right, top-to-bottom"
+    },
+    "8x1": {
+      "file": "spritesheets/pepita_bath_8x1.png",
+      "size": [
+        2048,
+        256
+      ],
+      "order": "left-to-right"
+    }
+  },
+  "individual_frames": [
+    "individual/pepita_bath_01.png",
+    "individual/pepita_bath_02.png",
+    "individual/pepita_bath_03.png",
+    "individual/pepita_bath_04.png",
+    "individual/pepita_bath_05.png",
+    "individual/pepita_bath_06.png",
+    "individual/pepita_bath_07.png",
+    "individual/pepita_bath_08.png"
+  ],
+  "recommended_fps": 6,
+  "playback": "loop",
+  "notes": [
+    "Tub, foam and yellow duck are included in each frame.",
+    "The red collar and gold heart tag are retained.",
+    "Verify alpha edges and frame alignment on the target display."
+  ]
+}

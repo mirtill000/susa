@@ -289,7 +289,10 @@
    "loop": true,
    "vista": "3/4 frontale, nella vasca",
    "descrizione": "Nella vasca bianca con la schiuma, si muove un po' e sorride (bolle disegnate nella vasca, niente bolle volanti).",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/bagnetto",
+   "allinea_su": [100, 205, 160, 240],
+   "loop_da": 2
   },
   {
    "id": "scrolla",

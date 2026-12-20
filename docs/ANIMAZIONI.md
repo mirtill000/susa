@@ -40,7 +40,7 @@ Priorità: 1 = serve subito (Home, cure base, trucchi principali), 2 = poi, 3 = 
 | 18 | `brrr` | Ha freddo | Salute | 3 | 6 | 12 | loop | 3/4 frontale, seduta | Trema, orecchie basse, sciarpa rossa. | **da creare** |
 | 19 | `mangia` | Mangia | Cura | 1 | 8 | 8 | loop | 3/4 frontale | Muso nella ciotola rosa con le crocchette, la testa si alza e si abbassa. | **pronta** |
 | 20 | `beve` | Beve | Cura | 2 | 8 | 10 | loop | 3/4 frontale | Lecca l'acqua dalla ciotola azzurra. | **da creare** |
-| 21 | `bagnetto` | Bagnetto | Cura | 1 | 8 | 8 | loop | 3/4 frontale, nella vasca | Nella vasca bianca con la schiuma, si muove un po' e sorride (bolle disegnate nella vasca, niente bolle volanti). | **da creare** |
+| 21 | `bagnetto` | Bagnetto | Cura | 1 | 8 | 8 | loop | 3/4 frontale, nella vasca | Nella vasca bianca con la schiuma, si muove un po' e sorride (bolle disegnate nella vasca, niente bolle volanti). | **pronta** |
 | 22 | `scrolla` | Si scrolla l'acqua | Cura | 2 | 8 | 14 | una volta | 3/4 frontale, in piedi | Pelo bagnato, si scuote dalla testa alla coda. | **da creare** |
 | 23 | `gratta` | Si gratta | Cura | 3 | 8 | 12 | loop | di lato, seduta | Si gratta dietro l'orecchio con la zampa posteriore. | **da creare** |
 | 24 | `coccole` | Coccole | Cura | 2 | 6 | 6 | loop | 3/4 frontale, seduta | Occhi chiusi, testa inclinata come se ricevesse una carezza, espressione beata. | **da creare** |
