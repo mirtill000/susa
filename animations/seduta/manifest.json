@@ -1,0 +1,47 @@
+{
+  "asset": "pepita_sit",
+  "action": "sit",
+  "frame_count": 8,
+  "frame_size": [
+    256,
+    256
+  ],
+  "format": "PNG RGBA",
+  "background": "transparent",
+  "spritesheets": {
+    "4x2": {
+      "file": "spritesheets/pepita_sit_4x2.png",
+      "size": [
+        1024,
+        512
+      ],
+      "order": "left-to-right, top-to-bottom"
+    },
+    "8x1": {
+      "file": "spritesheets/pepita_sit_8x1.png",
+      "size": [
+        2048,
+        256
+      ],
+      "order": "left-to-right"
+    }
+  },
+  "individual_frames": [
+    "individual/pepita_sit_01.png",
+    "individual/pepita_sit_02.png",
+    "individual/pepita_sit_03.png",
+    "individual/pepita_sit_04.png",
+    "individual/pepita_sit_05.png",
+    "individual/pepita_sit_06.png",
+    "individual/pepita_sit_07.png",
+    "individual/pepita_sit_08.png"
+  ],
+  "recommended_fps": 6,
+  "playback": "one-shot_then_idle_loop",
+  "notes": [
+    "Frames 1-4 show transition from standing to seated; frames 5-8 hold a seated pose with subtle expression changes.",
+    "Use frames 5-8 as the seated idle loop if desired.",
+    "Keep the same anchor and scale across frames.",
+    "Verify transparent edges and frame alignment on target hardware."
+  ]
+}

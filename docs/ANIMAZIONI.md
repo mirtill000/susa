@@ -49,7 +49,7 @@ Priorità: 1 = serve subito (Home, cure base, trucchi principali), 2 = poi, 3 = 
 | 27 | `riporta` | Riporta la pallina | Gioco | 2 | 8 | 10 | loop | di lato, verso destra | Corre con la pallina in bocca. | **da creare** |
 | 28 | `frisbee` | Prende il frisbee | Gioco | 2 | 10 | 12 | una volta | di lato, verso destra | Salto in alto e presa del frisbee rosa al volo, atterraggio. | **da creare** |
 | 29 | `scava` | Scava | Gioco | 3 | 8 | 12 | loop | di lato | Scava una buca con le zampe anteriori, terra che vola. | **da creare** |
-| 30 | `seduta` | Seduta | Trucchi | 1 | 6 | 10 | una volta | 3/4 frontale | Da in piedi si siede composta. | **da creare** |
+| 30 | `seduta` | Seduta | Trucchi | 1 | 6 | 10 | una volta | 3/4 frontale | Da in piedi si siede composta. | **pronta** |
 | 31 | `zampa` | Dà la zampa | Trucchi | 1 | 6 | 8 | una volta | 3/4 frontale, seduta | Alza la zampa destra verso la camera e la tiene su (ultimo frame tenuto). | **pronta** |
 | 32 | `rotola` | Rotola | Trucchi | 2 | 8 | 12 | una volta | di lato | Si sdraia e fa un giro completo sulla schiena. | **da creare** |
 | 33 | `gira` | Gira su se stessa | Trucchi | 2 | 8 | 12 | una volta | vista dall'alto 3/4 | Gira un giro completo inseguendo la coda. | **da creare** |

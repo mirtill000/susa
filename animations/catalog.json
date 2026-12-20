@@ -403,7 +403,10 @@
    "loop": false,
    "vista": "3/4 frontale",
    "descrizione": "Da in piedi si siede composta.",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/seduta",
+   "allinea_su": [112, 212, 192, 245, 5],
+   "loop_da": 5
   },
   {
    "id": "zampa",

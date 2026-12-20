@@ -144,9 +144,12 @@ def drop_specks(im, min_px=200):
 
 
 def align_offsets(files, rect):
-    """Per-frame shift that keeps a still object (the bowl) where it is in frame 1:
-    `rect` = [x0, y0, x1, y1] around it in frame 1, found in every frame by template
-    matching. Only the frame offsets change, the pixels are not resampled."""
+    """Per-frame shift that keeps a still object (bowl, paws) where it is in a
+    reference frame: `rect` = [x0, y0, x1, y1] around it in frame 1, or
+    [x0, y0, x1, y1, ref] for 1-based frame `ref`. It is found in every frame by
+    template matching; frames where it is not recognisable (score < 0.8, e.g. the
+    dog still standing) take the shift of the nearest frame where it is.
+    Only the frame offsets change, the pixels are not resampled."""
     import cv2
     import numpy as np
 
@@ -156,14 +159,16 @@ def align_offsets(files, rect):
         bg.alpha_composite(im)
         return np.array(bg.convert("RGB")).astype(np.float32)
 
-    x0, y0, x1, y1 = rect
-    tpl = rgb(files[0])[y0:y1, x0:x1]
-    out = []
+    x0, y0, x1, y1 = rect[:4]
+    ref = rect[4] - 1 if len(rect) > 4 else 0
+    tpl = rgb(files[ref])[y0:y1, x0:x1]
+    found = []
     for f in files:
         r = cv2.matchTemplate(rgb(f), tpl, cv2.TM_CCOEFF_NORMED)
-        _, _, _, (x, y) = cv2.minMaxLoc(r)
-        out.append((x0 - x, y0 - y))
-    return out
+        _, score, _, (x, y) = cv2.minMaxLoc(r)
+        found.append((x0 - x, y0 - y) if score >= 0.8 else None)
+    good = [i for i, v in enumerate(found) if v is not None]
+    return [v if v is not None else found[min(good, key=lambda g: abs(g - i))] for i, v in enumerate(found)]
 
 
 def drop_far(im, max_dist=30):
@@ -236,6 +241,8 @@ def main():
             fps = (a.get("fps_override") or man.get("suggested_fps") or man.get("recommended_fps") or
                    man.get("fps_recommended") or man.get("fps") or pb.get("fps") or fps)
             loop = man.get("loop", pb.get("loop", loop))
+            if a.get("loop_da"):           # intro + loop: loops whatever the zip says
+                loop = True
             files = sorted(glob.glob(os.path.join(d, "individual", "*.png")))
             if not files:
                 raise SystemExit(f"{a['id']}: no frames in {d}/individual")
