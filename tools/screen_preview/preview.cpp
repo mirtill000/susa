@@ -21,6 +21,7 @@ extern uint32_t gFakeMs;
 namespace preview {
 extern weather::Now wx;
 extern std::vector<cal::Event> events;
+extern std::vector<assist::Item> items;
 }
 static UiRenderer ui;
 
@@ -342,9 +343,9 @@ int main() {
   m = model(); m.hour = 13; m.minute = 0; preview::wx.sky = weather::Sky::Rain; shot("105_home_rain", base(), m);
   preview::wx.sky = weather::Sky::Clear;
   m = model(); m.page = Page::Weather; shot("106_weather_page", base(), m);
+  m.hour = 19; m.minute = 30; shot("107_weather_sunset", base(), m);
   m = model(); m.pixelArt = true; shot("119_home_pixel_art", base(), m);
   m = model(); m.battery = 12; shot("120_home_low_battery", base(), m);
-  m.hour = 19; m.minute = 30; shot("107_weather_sunset", base(), m);
   m = model(); m.overlay = Overlay::Settings; m.wifiOn = true; strcpy(m.wifiSsid, "Casa-WiFi"); m.wifiKnown = 3; strcpy(m.ip, "192.168.1.42");
   shot("108_settings", base(), m);
   m = model(); m.overlay = Overlay::Tricks; shot("109_tricks", base(), m);
@@ -379,6 +380,33 @@ int main() {
     games::quit(); games::start(games::Kind::Catch, gFakeMs, 466, 466); ui.render(base(), m, gFakeMs + 500); save("117_game_intro_catch");
     games::quit(); games::start(games::Kind::Fireflies, gFakeMs, 466, 466); ui.render(base(), m, gFakeMs + 500); save("118_game_intro_fireflies");
     games::quit();
+  }
+  // v3.7: the "Vita quotidiana" pages with the data of the mockup
+  {
+    PetState t = base(); UiModel mm = model();
+    t.happiness = 90; t.hunger = 30; t.energy = 60; t.hygiene = 85; t.bond = 100;
+    mm.page = Page::Needs; shot("121_mock_needs", t, mm);
+    for (auto it = preview::items.begin(); it != preview::items.end();)
+      it = it->list == assist::List::Todo ? preview::items.erase(it) : it + 1;
+    assist::add(assist::List::Todo, "Portare Pepita a spasso");
+    preview::items.back().done = true;
+    assist::add(assist::List::Todo, "Rispondere alle mail");
+    assist::add(assist::List::Todo, "Comprare regalo Anna");
+    assist::add(assist::List::Todo, "Preparare valigia weekend");
+    mm.page = Page::Agenda; mm.agendaTab = 2; shot("122_mock_agenda_todo", t, mm);
+    tools::swReset();
+    mm.page = Page::Tools; mm.tool = tools::Tool::None; shot("123_mock_tools", t, mm);
+    const uint32_t t0 = gFakeMs + 20000;   // shot() adds 20 s before rendering
+    tools::swToggle(t0 - 136200);
+    tools::swLap(t0 - 136200 + 32700); tools::swLap(t0 - 136200 + 64800); tools::swLap(t0);
+    tools::swToggle(t0);
+    mm.tool = tools::Tool::Stopwatch; shot("124_mock_stopwatch", t, mm, 0);
+    mm = model(); mm.page = Page::Timer; mm.pomo = companion::Pomo::Work; mm.pomoRemainS = 17 * 60 + 23;
+    mm.pomoTotalS = 25 * 60; mm.pomoDone = 1; shot("125_mock_pomodoro", t, mm);
+    mm = model(); mm.page = Page::Memory;
+    strcpy(t.facts[0], "Ama le passeggiate al parco"); strcpy(t.facts[1], "Adora i biscotti alla mela");
+    strcpy(t.facts[2], "Ha un po\u2019 paura del temporale"); strcpy(t.facts[3], "Si emoziona quando torni");
+    t.fact_count = 4; t.tricks_done = 12; shot("126_mock_memory", t, mm);
   }
   return 0;
 }

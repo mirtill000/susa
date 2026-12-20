@@ -6,6 +6,7 @@
 #include <M5Unified.h>
 
 #include "pet_art.h"
+#include "ui_fonts.h"
 
 namespace uistyle {
 
@@ -38,6 +39,17 @@ inline const lgfx::IFont* const kFontSerif = &fonts::FreeSerifBold18pt7b;
 inline const lgfx::IFont* const kFontSerifMed = &fonts::FreeSerifBold12pt7b;
 inline const lgfx::IFont* const kFontTiny = &fonts::DejaVu12;   // small labels (hints)
 inline const lgfx::IFont* const kFontMicro = &fonts::DejaVu9;   // tab captions
+// v3.7: anti-aliased Inter, as in the "Vita quotidiana" mockups.
+inline const lgfx::IFont* const kFTitle = &uifont::title;    // 28 px semibold
+inline const lgfx::IFont* const kFBig = &uifont::big;        // 23 px semibold
+inline const lgfx::IFont* const kFLabel = &uifont::label;    // 20 px semibold
+inline const lgfx::IFont* const kFBody = &uifont::body;      // 20 px medium
+inline const lgfx::IFont* const kFSmall = &uifont::small;    // 17 px medium
+inline const lgfx::IFont* const kFFact = &uifont::fact;      // 16 px medium
+inline const lgfx::IFont* const kFSmallB = &uifont::smallb;  // 17 px semibold
+inline const lgfx::IFont* const kFTiny = &uifont::tiny;      // 14 px medium
+inline const lgfx::IFont* const kFDigits = &uifont::digits;  // 75 px bold, digits only
+inline const lgfx::IFont* const kFSerif = &uifont::serif;    // 31 px serif bold
 
 constexpr float kPi = 3.14159265f;
 constexpr uint32_t kBlinkMs = 150;

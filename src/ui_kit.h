@@ -9,6 +9,7 @@
 #include <M5Unified.h>
 
 #include "pet_art.h"
+#include "ui_aa.h"
 
 namespace kit {
 
@@ -33,6 +34,14 @@ constexpr uint16_t kBgEdge = pa::rgb(5, 4, 7);
 void pageBg(G* g, int cx, int cy, int r);
 
 // Title with an icon on its left, centred on cx (baseline y).
+// v3.7 page title: glossy icon + Inter SemiBold 28, centred as a group.
+void title(G* g, int cx, int baseline, ic::Id icon, const char* text);
+// v3.7 page dots: yellow for the current page.
+void pageDots(G* g, int cx, int y, int n, int sel);
+// Fits text on two lines of at most maxW px (ellipsis on the second).
+// Returns the number of lines (1 or 2).
+int split2(G* g, const char* src, char* l1, char* l2, size_t n, int maxW);
+
 void header(G* g, int cx, int baseline, pa::Icon icon, uint16_t iconColor, const char* text,
             const lgfx::IFont* font = nullptr);
 

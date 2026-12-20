@@ -59,6 +59,43 @@ void drawAccents(lgfx::LGFXBase* g, const char* ascii, const char* acc, size_t n
   }
 }
 
+// Anti-aliased VLW fonts (ui_fonts) carry the accented glyphs themselves.
+bool isVlw(lgfx::LGFXBase* g) {
+  const lgfx::IFont* f = g->getFont();
+  return f && f->getType() == lgfx::IFont::font_type_t::ft_vlw;
+}
+
+// Back from toAscii(): base letters + accent marks to UTF-8.
+void fromAscii(const char* a, const char* acc, size_t n, char* out, size_t outSize) {
+  static const char kGrave[] = "aeiouAEIOU";
+  static const uint8_t kGraveCode[] = {0xA0, 0xA8, 0xAC, 0xB2, 0xB9, 0x80, 0x88, 0x8C, 0x92, 0x99};
+  size_t o = 0;
+  for (size_t i = 0; i < n && o + 3 < outSize; ++i) {
+    const char c = a[i], m = acc ? acc[i] : 0;
+    uint8_t code = 0;
+    if (m == 'o') {
+      out[o++] = (char)0xC2;
+      out[o++] = (char)0xB0;
+      continue;
+    }
+    if (m == '`') {
+      const char* p = strchr(kGrave, c);
+      if (p && c) code = kGraveCode[p - kGrave];
+    } else if (m == '\'') {
+      if (c == 'e') code = 0xA9;
+      else if (c == 'o') code = 0xB3;
+      else if (c == 'E') code = 0x89;
+    }
+    if (code) {
+      out[o++] = (char)0xC3;
+      out[o++] = (char)code;
+    } else {
+      out[o++] = c;
+    }
+  }
+  out[o] = 0;
+}
+
 }  // namespace
 
 size_t toAscii(const char* s, char* out, size_t outSize, char* acc) {
@@ -106,12 +143,19 @@ size_t toAscii(const char* s, char* out, size_t outSize, char* acc) {
 }
 
 int width(lgfx::LGFXBase* g, const char* s) {
+  if (isVlw(g)) return g->textWidth(s);
   char a[kMax + 1];
   toAscii(s, a, sizeof(a));
   return g->textWidth(a);
 }
 
 void draw(lgfx::LGFXBase* g, const char* s, int x, int baseline, uint16_t color) {
+  g->setTextColor(color);
+  g->setTextDatum(lgfx::textdatum_t::baseline_left);
+  if (isVlw(g)) {
+    g->drawString(s, x, baseline);
+    return;
+  }
   char a[kMax + 1], acc[kMax + 1];
   const size_t n = toAscii(s, a, sizeof(a), acc);
   g->setTextColor(color);
@@ -166,8 +210,15 @@ int wrap(lgfx::LGFXBase* g, const char* s, int cx, int cy, int r, int firstBasel
       const int x = cx - g->textWidth(shown) / 2;
       g->setTextColor(color);
       g->setTextDatum(lgfx::textdatum_t::baseline_left);
-      g->drawString(shown, x, base);
-      drawAccents(g, line, acc + pos, n, x, base, color);
+      if (isVlw(g)) {
+        char utf[kMax * 2 + 8];
+        fromAscii(line, acc + pos, n, utf, sizeof(utf) - 4);
+        if (ellipsis) strcat(utf, "...");
+        g->drawString(utf, x, base);
+      } else {
+        g->drawString(shown, x, base);
+        drawAccents(g, line, acc + pos, n, x, base, color);
+      }
     }
     pos += n;
     ++lines;

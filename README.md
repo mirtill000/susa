@@ -95,6 +95,37 @@ and gyroscope (auto-detected by M5Unified; see [Motion sensor](#motion-sensor)).
 - **Fix:** the seasonal note no longer overwrote the event field sent to
   Claude. It is now called `festivity`.
 
+**3.7 – daily-life pages from the mockup.** *Stato*, *Agenda*, *Strumenti*,
+*Cronometro*, *Pomodoro* and *Memoria* now follow the "Vita quotidiana"
+mockup.
+
+![3.7: Stato, Agenda, Strumenti, Cronometro, Pomodoro and Memoria](docs/novita_3_7.png)
+
+- **Smooth text:** anti-aliased Inter and DejaVu Serif fonts in VLW format
+  (`tools/fonts/build_fonts.py` → `assets/fonts/`, licences in
+  `assets/fonts/LICENSES.txt`).
+  - M5GFX blends them on the canvas.
+  - Accents and ° are real glyphs; `txt::` passes UTF-8 straight through.
+- **Glossy icons:** 35 icons drawn by `tools/icons/build_icons.py` into
+  `assets/icons.png`, with the rectangles in `src/ui_icons_data.h`.
+  - The atlas is decoded once into PSRAM.
+  - `ic::draw` alpha-blends them on the canvas.
+- **Anti-aliased shapes** (`src/ui_aa.*`): discs, rings, rounded rectangles
+  and outlines, arcs with round caps, lines, triangles and soft shadows.
+- **The pages:**
+  - pure black background;
+  - titles at the top with their icon;
+  - Pepita big on *Stato* and *Memoria*;
+  - square tabs in the Agenda;
+  - glass discs in Strumenti;
+  - laps card and round buttons in the Cronometro;
+  - round-capped ring and tomatoes in the Pomodoro;
+  - two-line fact cards in Memoria.
+- **Page dots:** yellow for the current page, on every page.
+- **Previews:** `121`–`126` show the six pages with the mockup's data.
+- **Flash:** the image uses 96 % of the 3.5 MB app slot. Fonts and icons
+  add about 310 KB.
+
 **3.6 – the new Home.** The first screen now follows the Home mockup.
 
 ![3.6: the new Home, cosy room with Pepita on the rug](docs/novita_3_6.png)

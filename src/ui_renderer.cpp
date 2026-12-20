@@ -28,6 +28,8 @@
 #include "ui_kit.h"
 #include "ui_style.h"
 #include "ui_text.h"
+#include "ui_fonts.h"
+#include "ui_aa.h"
 
 using pa::rgb;
 using namespace uistyle;
@@ -37,8 +39,10 @@ namespace {
 constexpr int kMenuR = 160;   // ring radius of the menu buttons
 constexpr int kMenuBtnR = 35;
 constexpr int kStyleDogY = 232;   // centre of Pepita on the Style page
-constexpr int kPomoCY = 250;      // centre of the Pomodoro ring
-constexpr int kPomoBtnDX = 172;   // side buttons of the Pomodoro
+constexpr int kPomoCY = 226;      // centre of the Pomodoro ring
+constexpr int kPomoBtnDX = 191;   // side buttons of the Pomodoro
+constexpr int kNeedsDogX = -4, kNeedsDogY = 114;   // Stato page: box of the sitting dog (scale 7)
+constexpr int kMemDogX = -14, kMemDogY = 112;    // Memoria page: box of the sitting dog (scale 6)
 
 
 struct MenuItem {
@@ -82,6 +86,8 @@ const char* trait(Stage st, bool it) {
 // ============================================================================
 bool UiRenderer::begin() {
   pa::begin();
+  uifont::init();
+  ic::begin();
   w_ = M5.Display.width();
   h_ = M5.Display.height();
   cx_ = w_ / 2;
@@ -184,11 +190,11 @@ int UiRenderer::styleArrowAt(int x, int y) const {
 
 bool UiRenderer::timerCenterAt(int x, int y) const {
   const int dx = x - cx_, dy = y - kPomoCY;
-  return dx * dx + dy * dy < 128 * 128;
+  return dx * dx + dy * dy < 138 * 138;
 }
 
 int UiRenderer::timerButtonAt(int x, int y) const {
-  auto near = [&](int bx) { return (x - bx) * (x - bx) + (y - kPomoCY) * (y - kPomoCY) < 40 * 40; };
+  auto near = [&](int bx) { return (x - bx) * (x - bx) + (y - kPomoCY) * (y - kPomoCY) < 36 * 36; };
   if (near(cx_ - kPomoBtnDX)) return -1;
   if (near(cx_ + kPomoBtnDX)) return 1;
   return 0;
@@ -264,6 +270,7 @@ void UiRenderer::render(const PetState& s, const UiModel& m, uint32_t now) {
   if (!sprite_) M5.Display.startWrite();
   g->fillScreen(kBlack);
   av::setTarget(sprite_ ? (uint16_t*)sprite_->getBuffer() : nullptr, w_, h_);
+  aa::setTarget(sprite_ ? (uint16_t*)sprite_->getBuffer() : nullptr, w_, h_);
   av::setLight(av::neutralLight());
   pa::setRealistic(!m.pixelArt);
   eventHat_ = m.eventHat;
@@ -310,6 +317,9 @@ void UiRenderer::render(const PetState& s, const UiModel& m, uint32_t now) {
         }
       }
       if (!painted) drawSky(g, m, now);
+    } else if (m.page == Page::Needs || m.page == Page::Agenda || m.page == Page::Tools ||
+               m.page == Page::Timer || m.page == Page::Memory) {
+      g->fillScreen(kBlack);   // v3.7: the daily-life pages sit on pure black, like the mockups
     } else {
       kit::pageBg(g, cx_, cy_, w_ / 2);
       if (m.night) drawNightSky(g, now);
@@ -397,7 +407,7 @@ void UiRenderer::drawNightSky(G* g, uint32_t now) {
 }
 
 void UiRenderer::drawPageDots(G* g, const UiModel& m) {
-  kit::dots(g, cx_, 440, (int)Page::Count, (int)m.page, m.page == Page::Home ? kWhite : kPink);
+  kit::pageDots(g, cx_, 437, (int)Page::Count, (int)m.page);
 }
 
 void UiRenderer::drawNameLine(G* g, const PetState& s, const UiModel& m, int baseline) {
@@ -901,166 +911,215 @@ void UiRenderer::bar(G* g, int x, int y, int w, int h, uint8_t v, uint16_t c) {
 
 void UiRenderer::drawNeeds(G* g, const PetState& s, const UiModel& m) {
   const bool it = m.italian;
-  // Name in serif with a paw, level chip
-  g->setFont(kFontSerif);
+  // Name in serif with a pink paw.
+  g->setFont(kFSerif);
   const int tw = txt::width(g, m.petName);
-  txt::draw(g, m.petName, cx_ - (tw + 34) / 2, 90, kWhite);
-  pa::drawIcon(g, pa::Icon::Paw, cx_ + (tw + 34) / 2 - 13, 78, 24, kPink);
+  const int nx = cx_ - (tw + 12 + ic::width(ic::Id::PawBig)) / 2;
+  txt::draw(g, m.petName, nx, 54, kWhite);
+  ic::draw(ic::Id::PawBig, nx + tw + 12 + ic::width(ic::Id::PawBig) / 2, 41);
+  // "Lv.5 Giovane" chip with a yellow border.
   const uint8_t lvl = levelForXp(s.xp);
   char lv[12];
   snprintf(lv, sizeof(lv), "Lv.%u", lvl);
   const char* stg = stageName(stageForLevel(lvl), it);
-  g->setFont(kFontSmallBold);
-  const int w1 = txt::width(g, lv), w2 = txt::width(g, stg);
-  const int cw = w1 + w2 + 36;
-  g->fillRoundRect(cx_ - cw / 2, 102, cw, 28, 14, kit::kGlass);
-  g->drawRoundRect(cx_ - cw / 2, 102, cw, 28, 14, kYellow);
-  txt::draw(g, lv, cx_ - cw / 2 + 15, 122, kYellow);
-  txt::draw(g, stg, cx_ - cw / 2 + 21 + w1, 122, kWhite);
-  // Pepita on the left
+  g->setFont(kFBig);
+  const int w1 = txt::width(g, lv);
+  g->setFont(kFSmall);
+  const int w2 = txt::width(g, stg);
+  const int cw = w1 + w2 + 42;
+  aa::rrect(cx_ - cw / 2, 70, cw, 33, 16.5f, aa::rgb(22, 20, 12), aa::rgb(14, 12, 8));
+  aa::rrectStroke(cx_ - cw / 2, 70, cw, 33, 16.5f, 2.2f, aa::rgb(242, 204, 64));
+  g->setFont(kFBig);
+  txt::draw(g, lv, cx_ - cw / 2 + 17, 94, rgb(250, 214, 72));
+  g->setFont(kFSmall);
+  txt::draw(g, stg, cx_ - cw / 2 + 25 + w1, 93, kWhite);
+  // Pepita on the left, big, with a soft shadow on the floor.
+  aa::shadow(108, 336, 92, 12, 170);
   pa::Pose pose;
   pose.tail = (int8_t)roundf(sinf(millis() / 120.0f) * 2);
   const bool sad = wellbeing(s) < 40;
-  pa::drawSitting(g, 34, 150, 4, sad ? pa::Eyes::Sad : pa::Eyes::Happy, sad ? pa::Mouth::Smile : pa::Mouth::Tongue,
-                  m.accessory, stageForLevel(lvl) == Stage::Champion, pose);
+  pa::drawSitting(g, kNeedsDogX, kNeedsDogY, 7, sad ? pa::Eyes::Sad : pa::Eyes::Happy,
+                  sad ? pa::Mouth::Smile : pa::Mouth::Tongue, m.accessory, stageForLevel(lvl) == Stage::Champion, pose);
   struct Row {
-    pa::Icon icon;
+    ic::Id icon;
     const char* it;
     const char* en;
     uint8_t v;
-    uint16_t c;
+    uint32_t top, bottom;
   } rows[] = {
-      {pa::Icon::Smile, "Felicità", "Happiness", s.happiness, kYellow},
-      {pa::Icon::Bowl, "Sazietà", "Fullness", (uint8_t)(100 - s.hunger), kOrange},
-      {pa::Icon::Bolt, "Energia", "Energy", s.energy, kPurple},
-      {pa::Icon::Drop, "Igiene", "Hygiene", s.hygiene, kBlue},
-      {pa::Icon::Heart, "Legame", "Bond", s.bond, kPink},
+      {ic::Id::Smile, "Felicità", "Happiness", s.happiness, aa::rgb(120, 234, 128), aa::rgb(72, 204, 98)},
+      {ic::Id::Bowl, "Sazietà", "Fullness", (uint8_t)(100 - s.hunger), aa::rgb(255, 216, 84), aa::rgb(246, 182, 40)},
+      {ic::Id::Bolt, "Energia", "Energy", s.energy, aa::rgb(190, 136, 252), aa::rgb(152, 98, 232)},
+      {ic::Id::Drop, "Igiene", "Hygiene", s.hygiene, aa::rgb(116, 194, 255), aa::rgb(72, 152, 242)},
+      {ic::Id::Heart, "Legame", "Bond", s.bond, aa::rgb(255, 124, 178), aa::rgb(242, 82, 146)},
   };
   for (int i = 0; i < 5; ++i) {
-    const int y = 164 + i * 39;
-    pa::drawIcon(g, rows[i].icon, 196, y + 2, 24, rows[i].c);
-    g->setFont(kFontSmall);
-    txt::draw(g, it ? rows[i].it : rows[i].en, 216, y - 2, kWhite);
-    kit::bar(g, 216, y + 5, 146, 10, rows[i].v / 100.0f, rows[i].c);
+    const int y = 134 + i * 87 / 2;
+    ic::draw(rows[i].icon, 216, y);
+    g->setFont(kFSmall);
+    txt::draw(g, it ? rows[i].it : rows[i].en, 251, y - 3, kWhite);
+    aa::rrect(251, y + 6, 131, 12, 6, aa::rgb(60, 58, 66), aa::rgb(50, 48, 56));
+    const int fw = max(12, 131 * rows[i].v / 100);
+    if (rows[i].v > 0) aa::rrect(251, y + 6, fw, 12, 6, rows[i].top, rows[i].bottom);
     char pct[6];
     snprintf(pct, sizeof(pct), "%u%%", rows[i].v);
-    g->setFont(kFontSmallBold);
     const bool low = i < 4 && rows[i].v < LOW_STAT_THRESHOLD;
-    txt::draw(g, pct, 372, y + 15, low ? kRed : kWhite);
+    txt::draw(g, pct, 434 - txt::width(g, pct), y + 6, low ? kRed : kWhite);
   }
+  aa::line(65, 346, 410, 346, 1.4f, aa::rgb(74, 72, 80));
   // XP | coins | streak
   const uint32_t a = xpForLevel(lvl), b = xpForLevel(lvl + 1);
   char line[32];
   snprintf(line, sizeof(line), "%lu / %lu XP", (unsigned long)(s.xp - a), (unsigned long)(b - a));
-  g->setFont(kFontSmallBold);
-  txt::drawCentered(g, line, 146, 372, kWhite);
-  kit::bar(g, 98, 380, 96, 7, (float)(s.xp - a) / max<uint32_t>(1, b - a), kPink);
-  g->drawFastVLine(222, 354, 34, kFaint);
+  g->setFont(kFSmallB);
+  txt::drawCentered(g, line, 153, 378, kWhite);
+  aa::rrect(92, 386, 121, 11, 5.5f, aa::rgb(60, 58, 66), aa::rgb(50, 48, 56));
+  const int xw = (int)(121 * min(1.0f, (float)(s.xp - a) / max<uint32_t>(1, b - a)));
+  if (xw > 0) aa::rrect(92, 386, max(11, xw), 11, 5.5f, aa::rgb(255, 120, 170), aa::rgb(240, 84, 142));
+  aa::line(228, 362, 228, 400, 1.4f, aa::rgb(92, 90, 98));
+  aa::line(317, 362, 317, 400, 1.4f, aa::rgb(92, 90, 98));
   const progress::State pg = progress::get();
   snprintf(line, sizeof(line), "%lu", (unsigned long)pg.coins);
-  pa::drawIcon(g, pa::Icon::Coin, 244, 366, 20, kYellow);
-  txt::draw(g, line, 258, 373, kWhite);
-  g->drawFastVLine(312, 354, 34, kFaint);
-  pa::drawIcon(g, pa::Icon::Flame, 332, 365, 20, kOrange);
+  ic::draw(ic::Id::Coin, 257, 382);
+  txt::draw(g, line, 275, 389, kWhite);
+  ic::draw(ic::Id::Flame, 341, 381);
   snprintf(line, sizeof(line), it ? "%u gg" : "%u d", pg.streak);
-  txt::draw(g, line, 346, 373, kWhite);
+  txt::draw(g, line, 358, 389, kWhite);
   if (s.sick) {
-    g->setFont(kFontSmallBold);
-    pa::drawIcon(g, pa::Icon::Medic, cx_ - 84, 407, 18, kRed);
-    txt::draw(g, it ? "Malata: veterinario!" : "Sick: see the vet!", cx_ - 70, 413, kRed);
+    g->setFont(kFTiny);
+    txt::drawCentered(g, it ? "Malata: portala dal veterinario!" : "Sick: see the vet!", cx_, 420, kRed);
   }
 }
 
 void UiRenderer::drawMemory(G* g, const PetState& s, const UiModel& m) {
   const bool it = m.italian;
-  kit::header(g, cx_, 92, pa::Icon::Brain, kPink, it ? "Memoria" : "Memory");
-  g->setFont(kFontMed);
-  txt::draw(g, it ? "Ricorda:" : "Remembers:", 184, 136, kYellow);
+  kit::title(g, cx_, 56, ic::Id::Brain, it ? "Memoria" : "Memory");
+  g->setFont(kFBig);
+  txt::draw(g, it ? "Ricorda:" : "Remembers:", 183, 98, rgb(250, 214, 72));
+  // Pepita leaning on a ledge, hearts floating by her head.
+  aa::rrect(-10, 297, 190, 14, 6, aa::rgb(54, 32, 64), aa::rgb(30, 18, 38));
+  aa::shadow(90, 300, 86, 8, 120);
   pa::Pose pose;
   pose.tail = (int8_t)roundf(sinf(millis() / 120.0f) * 2);
-  pa::drawSitting(g, 22, 166, 4, pa::Eyes::Happy, pa::Mouth::Tongue, m.accessory,
+  pa::drawSitting(g, kMemDogX, kMemDogY, 6, pa::Eyes::Happy, pa::Mouth::Tongue, m.accessory,
                   stageForLevel(levelForXp(s.xp)) == Stage::Champion, pose);
-  pa::drawHeartOutline(g, 132, 160, 16, kPink);
-  pa::drawHeartOutline(g, 150, 146, 12, kPink);
+  ic::draw(ic::Id::HeartsOutline, 128, 134);
   if (s.fact_count == 0) {
-    g->setFont(kFontSmall);
+    g->setFont(kFSmall);
     txt::wrap(g, it ? "Ancora niente... tieni premuto A e parlami di te!"
                     : "Nothing yet... hold A and tell me about you!",
-              300, cy_, 220, 182, 24, 4, kDim, 9999, true, 190);
+              308, cy_, 222, 150, 22, 5, kDim, 9999, true, 230);
   }
+  int y = 115;
   for (uint8_t i = 0; i < s.fact_count && i < MAX_FACTS; ++i) {
-    const int y = 152 + i * 42;
-    const int x0 = 172;
-    const int x1 = cx_ + kit::chord(222, cy_, y + 17) - 8;
-    kit::card(g, x0, y, x1 - x0, 34, 17);
-    pa::drawHeart(g, x0 + 18, y + 17, 14, kPink);
-    g->setFont(kFontSmall);
-    char f[96];
-    kit::fit(g, s.facts[i], f, sizeof(f), x1 - x0 - 44);
-    txt::draw(g, f, x0 + 32, y + 23, kWhite);
+    g->setFont(kFFact);
+    const int x0 = 162;
+    char l1[96], l2[96];
+    // Width first from the chord of a single-line card.
+    int x1 = min(452, cx_ + min(kit::chord(232, cy_, y), kit::chord(232, cy_, y + 40)) - 4);
+    const int lines = kit::split2(g, s.facts[i], l1, l2, sizeof(l1), x1 - x0 - 60);
+    const int h = lines == 2 ? 48 : 40;
+    if (y + h > 300) break;
+    x1 = min(452, cx_ + min(kit::chord(232, cy_, y), kit::chord(232, cy_, y + h)) - 4);
+    aa::rrect(x0, y, x1 - x0, h, 20, aa::rgb(56, 48, 64), aa::rgb(42, 36, 50));
+    aa::rrectStroke(x0, y, x1 - x0, h, 20, 1.2f, aa::rgb(76, 66, 88), 160);
+    ic::draw(ic::Id::HeartSmall, x0 + 30, y + h / 2);
+    if (lines == 2) {
+      txt::draw(g, l1, x0 + 52, y + 21, kWhite);
+      txt::draw(g, l2, x0 + 52, y + 40, kWhite);
+    } else {
+      txt::draw(g, l1, x0 + 52, y + h / 2 + 6, kWhite);
+    }
+    y += h + 5;
   }
-  g->drawFastHLine(84, 334, 298, kFaint);
+  aa::line(45, 316, 418, 316, 1.6f, aa::rgb(104, 102, 110));
   // "Carattere: curiosa e birichina"
   const char* tr = trait(stageForLevel(levelForXp(s.xp)), it);
   const char* colon = strchr(tr, ':');
-  g->setFont(kFontSmallBold);
+  ic::draw(ic::Id::Paw, 107, 346);
+  g->setFont(kFSmallB);
   if (colon) {
     char head[24];
     strlcpy(head, tr, min<size_t>(sizeof(head), colon - tr + 2));
-    const int wh = txt::width(g, head), wr = txt::width(g, colon + 1);
-    const int x = cx_ - (wh + wr + 26) / 2;
-    pa::drawIcon(g, pa::Icon::Paw, x + 9, 357, 18, kPink);
-    txt::draw(g, head, x + 26, 364, kYellow);
-    txt::draw(g, colon + 1, x + 26 + wh, 364, kWhite);
+    g->setFont(kFLabel);
+    txt::draw(g, head, 136, 354, rgb(250, 214, 72));
+    const int wh = txt::width(g, head);
+    g->setFont(kFBody);
+    char rest[64];
+    kit::fit(g, colon + 1, rest, sizeof(rest), 424 - 140 - wh);
+    txt::draw(g, rest, 136 + wh + 4, 354, kWhite);
   } else {
-    txt::drawCentered(g, tr, cx_, 364, kYellow);
+    txt::draw(g, tr, 136, 353, rgb(250, 214, 72));
   }
-  char rec[40];
-  snprintf(rec, sizeof(rec), it ? "Trucchi fatti: %u" : "Tricks done: %u", s.tricks_done);
-  const int wr = txt::width(g, rec);
-  pa::drawIcon(g, pa::Icon::Star, cx_ - wr / 2 - 4, 389, 18, kYellow);
-  txt::draw(g, rec, cx_ - wr / 2 + 12, 396, kWhite);
+  ic::draw(ic::Id::Star, 108, 384);
+  g->setFont(kFLabel);
+  const char* tl = it ? "Trucchi fatti:" : "Tricks done:";
+  txt::draw(g, tl, 136, 391, rgb(250, 214, 72));
+  const int wt = txt::width(g, tl);
+  char n[8];
+  snprintf(n, sizeof(n), "%u", s.tricks_done);
+  g->setFont(kFBig);
+  txt::draw(g, n, 136 + wt + 10, 392, kWhite);
 }
 
 void UiRenderer::drawTimer(G* g, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
   const bool on = m.pomo != companion::Pomo::Off;
   const bool work = m.pomo == companion::Pomo::Work;
-  const uint16_t c = work ? kPink : kGreen;
-  const float frac = on ? (float)m.pomoRemainS / (float)max<uint32_t>(1, m.pomoTotalS) : 0.0f;
-  kit::header(g, cx_, 92, pa::Icon::Tomato, kTomato, "Pomodoro");
+  const uint32_t c = work || !on ? aa::rgb(248, 94, 152) : aa::rgb(80, 214, 120);
+  const float frac = on ? (float)m.pomoRemainS / (float)max<uint32_t>(1, m.pomoTotalS) : 1.0f;
+  kit::title(g, cx_, 57, ic::Id::Tomato, "Pomodoro");
   const int cy = kPomoCY;
-  g->fillArc(cx_, cy, 142, 132, 0, 360, rgb(46, 38, 56));
-  if (on && frac > 0) {
-    g->fillArc(cx_, cy, 142, 132, -90, -90 + 360 * frac, c);
-    const float a = (-90 + 360 * frac) * kPi / 180;
-    g->fillCircle(cx_ + (int)(cosf(a) * 137), cy + (int)(sinf(a) * 137), 8, kit::lighten(c, 0.4f));
-  }
-  pa::drawIcon(g, on ? (work ? pa::Icon::Laptop : pa::Icon::Coffee) : pa::Icon::Tomato, cx_, cy - 74, 30,
-               on ? kit::lighten(c, 0.5f) : kTomato);
-  g->setFont(kFontMed);
+  aa::ring(cx_, cy, 153, 14, aa::rgb(58, 48, 70));
+  if (frac > 0) aa::arc(cx_, cy, 146, 14, 0, 360 * frac, c);
+  if (on && work) ic::draw(ic::Id::Laptop, cx_, cy - 93);
+  else if (on) pa::drawIcon(g, pa::Icon::Coffee, cx_, cy - 93, 36, rgb(130, 230, 160));
+  else ic::draw(ic::Id::Tomato, cx_, cy - 93);
+  g->setFont(kFBody);
   txt::drawCentered(g, !on ? (it ? "Pronto?" : "Ready?") : (work ? (it ? "Concentrazione" : "Focus") : (it ? "Pausa" : "Break")),
-                    cx_, cy - 32, kWhite);
+                    cx_, cy - 44, kWhite);
   char t[8];
   const uint32_t r = on ? m.pomoRemainS : (uint32_t)m.pomoTotalS;
   snprintf(t, sizeof(t), "%02lu:%02lu", (unsigned long)(r / 60), (unsigned long)(r % 60));
-  g->setFont(kFontHuge);
-  g->setTextSize(1.45f);
-  txt::drawCentered(g, on ? t : "25:00", cx_, cy + 30, kWhite);
-  g->setTextSize(1);
+  g->setFont(kFDigits);
+  txt::drawCentered(g, on ? t : "25:00", cx_, cy + 25, kWhite);
+  // "Sessione 2 di 4" with the numbers in pink.
   const int session = min<int>(m.pomoDone + (on && work ? 1 : 0), 99);
   const int total = max(4, session);
-  char ses[32];
-  snprintf(ses, sizeof(ses), it ? "Sessione %d di %d" : "Session %d of %d", max(1, session), total);
-  g->setFont(kFontSmall);
-  txt::drawCentered(g, ses, cx_, cy + 60, kDim);
-  for (int i = 0; i < total && i < 6; ++i) {
-    const int x = cx_ - (min(total, 6) - 1) * 15 + i * 30;
-    if (i < m.pomoDone) pa::drawIcon(g, pa::Icon::Tomato, x, cy + 86, 22, kTomato);
-    else g->fillCircle(x, cy + 88, 9, rgb(70, 62, 80));
+  char n1[6], n2[6];
+  snprintf(n1, sizeof(n1), "%d", max(1, session));
+  snprintf(n2, sizeof(n2), "%d", total);
+  const char* p1 = it ? "Sessione " : "Session ";
+  const char* p2 = it ? " di " : " of ";
+  g->setFont(kFSmall);
+  const int sw = txt::width(g, p1) + txt::width(g, n1) + txt::width(g, p2) + txt::width(g, n2);
+  int x = cx_ - sw / 2;
+  const uint16_t pink = rgb(248, 110, 166);
+  txt::draw(g, p1, x, cy + 69, kWhite);
+  x += txt::width(g, p1);
+  txt::draw(g, n1, x, cy + 69, pink);
+  x += txt::width(g, n1);
+  txt::draw(g, p2, x, cy + 69, kWhite);
+  x += txt::width(g, p2);
+  txt::draw(g, n2, x, cy + 69, pink);
+  const int shown = min(total, 6);
+  for (int i = 0; i < shown; ++i) {
+    const int tx = cx_ - (shown - 1) * 39 / 2 + i * 39;
+    ic::draw(i < max(1, session) && (on || i < m.pomoDone) ? ic::Id::TomatoSmall : ic::Id::TomatoOff, tx, cy + 92);
   }
-  kit::roundButton(g, cx_ - kPomoBtnDX, cy, 28, kit::kGlassHi, on ? pa::Icon::Pause : pa::Icon::Play, 22);
-  kit::roundButton(g, cx_ + kPomoBtnDX, cy, 28, kit::kGlassHi, pa::Icon::Stop, 20);
+  // Side buttons: pause/start and stop.
+  for (int sx : {-1, 1}) {
+    const int bx = cx_ + sx * kPomoBtnDX;
+    aa::disc(bx, cy, 31, aa::rgb(70, 44, 64), aa::rgb(44, 28, 42));
+    aa::ring(bx, cy, 31, 2.2f, aa::rgb(124, 86, 114));
+  }
+  if (on) {
+    ic::draw(ic::Id::PausePink, cx_ - kPomoBtnDX, cy);
+  } else {
+    const int bx = cx_ - kPomoBtnDX;
+    aa::tri(bx - 7, cy - 11, bx + 11, cy, bx - 7, cy + 11, aa::rgb(248, 180, 210));
+  }
+  ic::draw(ic::Id::StopPink, cx_ + kPomoBtnDX, cy);
   (void)now;
 }
 

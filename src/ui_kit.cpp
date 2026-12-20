@@ -6,6 +6,8 @@
 #include <math.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include "ui_style.h"
 #include "ui_text.h"
 
@@ -69,6 +71,48 @@ void pageBg(G* g, int cx, int cy, int r) {
   g->drawArc(cx, cy, r - 1, r - 3, 180, 330, pa::rgb(70, 60, 78));
   g->drawArc(cx, cy, r - 1, r - 2, 120, 180, pa::rgb(40, 34, 46));
   g->drawArc(cx, cy, r - 1, r - 2, 330, 400, pa::rgb(40, 34, 46));
+}
+
+void title(G* g, int cx, int baseline, ic::Id icon, const char* text) {
+  g->setFont(kFTitle);
+  const int tw = txt::width(g, text), iw = ic::width(icon), gap = 16;
+  const int x0 = cx - (tw + iw + gap) / 2;
+  ic::draw(icon, x0 + iw / 2, baseline - 10);
+  txt::draw(g, text, x0 + iw + gap, baseline, kWhite);
+}
+
+void pageDots(G* g, int cx, int y, int n, int sel) {
+  const int gap = 18, x0 = cx - (n - 1) * gap / 2;
+  for (int i = 0; i < n; ++i) {
+    if (i == sel) aa::disc(x0 + i * gap, y, 5.5f, aa::rgb(250, 218, 84), aa::rgb(236, 192, 52));
+    else aa::disc(x0 + i * gap, y, 5.5f, aa::rgb(66, 64, 72), aa::rgb(56, 54, 62));
+  }
+  (void)g;
+}
+
+int split2(G* g, const char* src, char* l1, char* l2, size_t n, int maxW) {
+  l2[0] = 0;
+  if (txt::width(g, src) <= maxW) {
+    strlcpy(l1, src, n);
+    return 1;
+  }
+  // Longest prefix ending at a space that fits on the first line.
+  const size_t len = strlen(src);
+  size_t cut = 0;
+  for (size_t i = 1; i < len && i < n; ++i) {
+    if (src[i] != ' ') continue;
+    char tmp[160];
+    strlcpy(tmp, src, std::min(sizeof(tmp), i + 1));
+    if (txt::width(g, tmp) <= maxW) cut = i;
+    else break;
+  }
+  if (cut == 0) {   // one long word: just shorten it
+    fit(g, src, l1, n, maxW);
+    return 1;
+  }
+  strlcpy(l1, src, std::min(n, cut + 1));
+  fit(g, src + cut + 1, l2, n, maxW);
+  return 2;
 }
 
 void header(G* g, int cx, int baseline, pa::Icon icon, uint16_t iconColor, const char* text,

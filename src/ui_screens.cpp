@@ -21,6 +21,7 @@
 #include "ui_kit.h"
 #include "ui_style.h"
 #include "ui_text.h"
+#include "ui_aa.h"
 
 using namespace uistyle;
 
@@ -28,12 +29,12 @@ namespace {
 
 constexpr int kWalkBtnY = 414;
 constexpr int kRelaxChipY = 384;
-constexpr int kAgendaY0 = 186;
-constexpr int kAgendaRowH = 45;
-constexpr int kAgendaTabY = 146;   // centre of the tab tiles
-constexpr int kAgendaTabW = 52;
-constexpr int kToolDX = 72, kToolY0 = 182, kToolY1 = 318, kToolR = 64;   // tools grid
-constexpr int kSwBtnY = 356, kSwBtnDX = 90;                              // stopwatch buttons
+constexpr int kAgendaY0 = 187;
+constexpr int kAgendaRowH = 52;
+constexpr int kAgendaTabY = 129;   // centre of the tab tiles
+constexpr int kAgendaTabW = 66;
+constexpr int kToolDX = 89, kToolY0 = 165, kToolY1 = 326, kToolR = 79;   // tools grid
+constexpr int kSwBtnY = 361, kSwBtnDX = 115;                              // stopwatch buttons
 constexpr int kSetY0 = 124, kSetRowH = 50, kSetRows = 5;                  // settings rows
 constexpr int kTrickCount = 7, kTrickW = 150, kTrickH = 42;               // tricks grid
 
@@ -227,13 +228,13 @@ HitResult UiRenderer::hitTest(const UiModel& m, int x, int y) const {
   }
   if (m.page == Page::Agenda) {
     const int tabsHalf = (kAgendaTabs * (kAgendaTabW + 4)) / 2;
-    if (abs(y - kAgendaTabY) < 32 && x < cx_ - tabsHalf) r.hit = Hit::Prev;
-    else if (abs(y - kAgendaTabY) < 32 && x > cx_ + tabsHalf) r.hit = Hit::Next;
-    else if (abs(y - kAgendaTabY) < 30) {
+    if (abs(y - kAgendaTabY) < 41 && x < cx_ - tabsHalf) r.hit = Hit::Prev;
+    else if (abs(y - kAgendaTabY) < 41 && x > cx_ + tabsHalf) r.hit = Hit::Next;
+    else if (abs(y - kAgendaTabY) < 41) {
       r.hit = Hit::Chip;
       r.index = constrain((x - (cx_ - tabsHalf)) / (kAgendaTabW + 4), 0, kAgendaTabs - 1);
     }
-    else if (y >= kAgendaY0 && y < kAgendaY0 + kAgendaRows * kAgendaRowH && x > 50 && x < w_ - 50) {
+    else if (y >= kAgendaY0 && y < kAgendaY0 + kAgendaRows * kAgendaRowH && x > 30 && x < w_ - 30) {
       const int i = (y - kAgendaY0) / kAgendaRowH;
       if (i < c_.itemCount) {
         r.hit = Hit::Item;
@@ -255,15 +256,15 @@ HitResult UiRenderer::hitTest(const UiModel& m, int x, int y) const {
       }
       return r;
     }
-    if (y < 108) {
+    if (y < 80) {
       r.hit = Hit::Back;
       return r;
     }
     switch (m.tool) {
       case Tool::Stopwatch:
-        if (inCircle(x, y, cx_ - kSwBtnDX, kSwBtnY, 40)) r.hit = Hit::BtnLeft;
-        else if (inCircle(x, y, cx_, kSwBtnY, 40)) r.hit = Hit::Center;
-        else if (inCircle(x, y, cx_ + kSwBtnDX, kSwBtnY, 40)) r.hit = Hit::BtnRight;
+        if (inCircle(x, y, cx_ - kSwBtnDX, kSwBtnY, 46)) r.hit = Hit::BtnLeft;
+        else if (inCircle(x, y, cx_, kSwBtnY, 46)) r.hit = Hit::Center;
+        else if (inCircle(x, y, cx_ + kSwBtnDX, kSwBtnY, 46)) r.hit = Hit::BtnRight;
         break;
       case Tool::Timers:
         for (int i = 0; i < 6; ++i) {
@@ -310,30 +311,34 @@ void UiRenderer::drawAgenda(G* g, const UiModel& m, uint32_t now) {
     c_.tab = 255;  // force refresh
     refreshCache(now);
   }
-  static const pa::Icon kTabIcon[] = {pa::Icon::Note, pa::Icon::Bag, pa::Icon::Check, pa::Icon::Bell,
-                                      pa::Icon::Calendar};
-  static const uint16_t kTabColor[] = {kYellow, kOrange, kGreen, kPink, kBlue};
+  static const ic::Id kTabIcon[] = {ic::Id::TabNote, ic::Id::TabCart, ic::Id::TabCheck, ic::Id::TabBell,
+                                    ic::Id::TabCalendar};
   static const char* const kShortIt[] = {"Note", "Spesa", "Da fare", "Promem.", "Calend."};
   static const char* const kShortEn[] = {"Notes", "Shop", "To-do", "Remind.", "Calend."};
   const uint8_t tab = m.agendaTab;
-  kit::header(g, cx_, 92, pa::Icon::Calendar, kPink, "Agenda");
+  kit::title(g, cx_, 58, ic::Id::CalendarPink, "Agenda");
   // Tab tiles
   const int step = kAgendaTabW + 4;
   const int tx0 = cx_ - (kAgendaTabs * step - 4) / 2;
   for (int i = 0; i < kAgendaTabs; ++i) {
-    const int x = tx0 + i * step, y = kAgendaTabY - 27;
+    const int x = tx0 + i * step, y = kAgendaTabY - 41;
     const bool sel = i == tab;
-    if (sel) kit::gradRect(g, x, y, kAgendaTabW, 54, 12, rgb(150, 100, 240), rgb(96, 60, 170));
-    else kit::card(g, x, y, kAgendaTabW, 54, 12);
-    if (sel) g->drawRoundRect(x, y, kAgendaTabW, 54, 12, rgb(190, 160, 255));
-    pa::drawIcon(g, kTabIcon[i], x + kAgendaTabW / 2, y + 19, 20, sel ? kWhite : kTabColor[i]);
-    g->setFont(kFontMicro);
-    txt::drawCentered(g, it ? kShortIt[i] : kShortEn[i], x + kAgendaTabW / 2, y + 46, sel ? kWhite : kDim);
+    if (sel) {
+      aa::rrect(x, y, kAgendaTabW, 82, 14, aa::rgb(152, 106, 238), aa::rgb(112, 72, 200));
+      aa::rrectStroke(x, y, kAgendaTabW, 82, 14, 2.2f, aa::rgb(198, 164, 255));
+    } else {
+      aa::rrect(x, y, kAgendaTabW, 82, 14, aa::rgb(44, 40, 50), aa::rgb(32, 29, 37));
+      aa::rrectStroke(x, y, kAgendaTabW, 82, 14, 1.2f, aa::rgb(66, 62, 74), 200);
+    }
+    ic::draw(kTabIcon[i], x + kAgendaTabW / 2, y + 29, sel || i != 2 ? 255 : 210);
+    g->setFont(kFTiny);
+    txt::drawCentered(g, it ? kShortIt[i] : kShortEn[i], x + kAgendaTabW / 2, y + 66, kWhite);
   }
-  kit::arrows(g, cx_, kAgendaTabY, (kAgendaTabs * step) / 2 + 30, rgb(180, 150, 240));
+  aa::tri(33, kAgendaTabY, 47, kAgendaTabY - 11, 47, kAgendaTabY + 11, aa::rgb(184, 152, 244));
+  aa::tri(w_ - 33, kAgendaTabY, w_ - 47, kAgendaTabY - 11, w_ - 47, kAgendaTabY + 11, aa::rgb(184, 152, 244));
 
   if (c_.itemCount == 0) {
-    g->setFont(kFontSmall);
+    g->setFont(kFSmall);
     const char* hint;
     switch (tab) {
       case 0: hint = it ? "Nessuna nota. Tieni premuto A e di': \"prendi nota...\"" : "No notes. Hold A and say \"take a note...\""; break;
@@ -345,30 +350,23 @@ void UiRenderer::drawAgenda(G* g, const UiModel& m, uint32_t now) {
                    ? (it ? "Nessun evento oggi e domani" : "No events today or tomorrow")
                    : (it ? "Aggiungi il link iCal del tuo calendario nel pannello web" : "Add your calendar iCal link in the web panel");
     }
-    txt::wrap(g, hint, cx_, cy_, 190, 236, 26, 4, kDim, 9999, true, 320);
+    txt::wrap(g, hint, cx_, cy_, 196, 236, 26, 4, kDim, 9999, true, 320);
     return;
   }
 
   for (int i = 0; i < c_.itemCount; ++i) {
     const int y = kAgendaY0 + i * kAgendaRowH;
-    const int mid = y + kAgendaRowH / 2;
-    const int half = min(170, kit::chord(212, cy_, mid));
-    const int x0 = cx_ - half + 4, x1 = cx_ + half - 4;
-    kit::card(g, x0, y + 3, x1 - x0, kAgendaRowH - 6, (kAgendaRowH - 6) / 2);
+    const int mid = y + 23;
+    const int half = min(198, min(kit::chord(238, cy_, y), kit::chord(238, cy_, y + 46)));
+    const int x0 = cx_ - half, x1 = cx_ + half;
+    aa::rrect(x0, y, x1 - x0, 46, 23, aa::rgb(60, 52, 68), aa::rgb(46, 40, 54));
     char line[128], shown[128];
-    int tx = x0 + 44;
+    int tx = x0 + 70;
     if (tab < 4) {
       const assist::Item& itx = c_.items[i];
       const bool done = itx.done;
-      if (tab == 0) {
-        pa::drawIcon(g, pa::Icon::Note, x0 + 24, mid, 18, kYellow);
-      } else if (done) {
-        g->fillCircle(x0 + 24, mid, 11, kGreen);
-        pa::drawIcon(g, pa::Icon::Check, x0 + 24, mid, 14, kWhite);
-      } else {
-        g->drawCircle(x0 + 24, mid, 11, rgb(200, 192, 214));
-        g->drawCircle(x0 + 24, mid, 10, rgb(200, 192, 214));
-      }
+      if (tab == 0) ic::draw(ic::Id::TabNote, x0 + 32, mid);
+      else ic::draw(done ? ic::Id::Done : ic::Id::Ring, x0 + 32, mid);
       if (tab == 3 && itx.at) {
         char hm[8];
         fmtClock(hm, sizeof(hm), itx.at);
@@ -379,35 +377,34 @@ void UiRenderer::drawAgenda(G* g, const UiModel& m, uint32_t now) {
       }
       // Shopping lists may keep several lines: show them on one.
       for (char* p = line; *p; ++p) if (*p == '\n') *p = ',';
-      g->setFont(kFontSmall);
-      fit(g, line, shown, sizeof(shown), x1 - tx - 16);
-      txt::draw(g, shown, tx, mid + 6, done ? kDim : kWhite);
-      if (done) g->drawFastHLine(tx, mid + 1, txt::width(g, shown), kDim);
+      g->setFont(kFBody);
+      fit(g, line, shown, sizeof(shown), x1 - tx - 20);
+      const uint16_t tc = done ? rgb(164, 158, 172) : kWhite;
+      txt::draw(g, shown, tx, mid + 7, tc);
+      if (done) aa::line(tx, mid, tx + txt::width(g, shown), mid, 1.8f, aa::rgb(170, 164, 178));
     } else {
       const cal::Event& e = c_.events[c_.scroll + i];
       char when[16];
       if (e.allDay) strlcpy(when, it ? "giorno" : "all day", sizeof(when));
       else fmtClock(when, sizeof(when), e.start);
       const bool today = isToday(e.start);
-      g->setFont(kFontTiny);
-      txt::draw(g, today ? (it ? "oggi" : "today") : (it ? "dom." : "tmrw"), x0 + 16, mid - 4, today ? kGreen : kDim);
-      g->setFont(kFontSmallBold);
-      txt::draw(g, when, x0 + 16, mid + 13, kWhite);
+      g->setFont(kFTiny);
+      txt::drawCentered(g, today ? (it ? "oggi" : "today") : (it ? "dom." : "tmrw"), x0 + 44, mid - 3,
+                        today ? kGreen : kDim);
+      g->setFont(kFSmallB);
+      txt::drawCentered(g, when, x0 + 44, mid + 15, kWhite);
       tx = x0 + 88;
-      g->setFont(kFontSmall);
-      fit(g, e.title, shown, sizeof(shown), x1 - tx - 16);
-      txt::draw(g, shown, tx, mid + 6, kWhite);
+      g->setFont(kFBody);
+      fit(g, e.title, shown, sizeof(shown), x1 - tx - 20);
+      txt::draw(g, shown, tx, mid + 7, kWhite);
     }
   }
-  g->setFont(kFontSmall);
   if (c_.listTotal > kAgendaRows) {
     char more[24];
     snprintf(more, sizeof(more), "%d-%d / %d", c_.scroll + 1, c_.scroll + c_.itemCount, c_.listTotal);
-    txt::drawCentered(g, more, cx_, 384, kDim);
+    g->setFont(kFTiny);
+    txt::drawCentered(g, more, cx_, 418, kDim);
   }
-  g->setFont(kFontTiny);
-  if (tab > 0 && tab < 4) txt::drawCentered(g, it ? "tocca: fatto  -  tieni: elimina" : "tap: done  -  hold: delete", cx_, 410, kDim);
-  else if (tab == 0) txt::drawCentered(g, it ? "tocca: leggi  -  tieni: elimina" : "tap: read  -  hold: delete", cx_, 410, kDim);
 }
 
 // ---- Tools page ----------------------------------------------------------------------------------
@@ -415,35 +412,37 @@ void UiRenderer::drawTools(G* g, const UiModel& m, uint32_t now) {
   using tools::Tool;
   const bool it = m.italian;
   if (m.tool == Tool::None) {
-    kit::header(g, cx_, 92, pa::Icon::Wrench, rgb(210, 190, 240), it ? "Strumenti" : "Tools");
+    kit::title(g, cx_, 58, ic::Id::Wrench, it ? "Strumenti" : "Tools");
     struct B {
-      pa::Icon icon;
-      uint16_t top, bottom, ic;
+      ic::Id icon;
+      int iconDy;
+      uint32_t top, bottom, border;
       const char* it;
       const char* en;
-    } b[4] = {{pa::Icon::Timer, rgb(124, 84, 186), rgb(56, 34, 96), rgb(220, 200, 255), "Cronometro", "Stopwatch"},
-              {pa::Icon::Chef, rgb(158, 96, 64), rgb(78, 42, 30), rgb(255, 190, 120), "Timer cucina", "Timers"},
-              {pa::Icon::Drop, rgb(62, 112, 186), rgb(26, 50, 100), rgb(150, 210, 255), "Acqua", "Water"},
-              {pa::Icon::Dice, rgb(196, 76, 116), rgb(100, 30, 62), rgb(255, 200, 220), "Dadi", "Dice"}};
+    } b[4] = {{ic::Id::ToolStopwatch, -26, aa::rgb(70, 44, 98), aa::rgb(36, 22, 54), aa::rgb(132, 94, 186), "Cronometro", "Stopwatch"},
+              {ic::Id::ToolChef, -30, aa::rgb(86, 50, 42), aa::rgb(46, 24, 20), aa::rgb(166, 104, 86), "Timer cucina", "Timers"},
+              {ic::Id::ToolDrop, -30, aa::rgb(40, 58, 102), aa::rgb(20, 28, 56), aa::rgb(88, 122, 196), "Acqua", "Water"},
+              {ic::Id::ToolDice, -30, aa::rgb(100, 38, 72), aa::rgb(54, 18, 40), aa::rgb(186, 76, 132), "Dadi", "Dice"}};
     for (int i = 0; i < 4; ++i) {
       const int bx = cx_ + (i % 2 ? kToolDX : -kToolDX), by = i / 2 ? kToolY1 : kToolY0;
-      kit::gradDisc(g, bx, by, kToolR, b[i].top, b[i].bottom);
-      g->drawCircle(bx, by, kToolR, kit::lighten(b[i].top, 0.15f));
-      pa::drawIcon(g, b[i].icon, bx, by - 14, 40, b[i].ic);
-      g->setFont(kFontSmallBold);
+      aa::disc(bx, by, kToolR, b[i].top, b[i].bottom);
+      aa::ring(bx, by, kToolR, 2.2f, b[i].border, 220);
+      ic::draw(b[i].icon, bx, by + b[i].iconDy);
       const char* label = it ? b[i].it : b[i].en;
       if (i == 1 && it) {   // two lines inside the circle
-        txt::drawCentered(g, "Timer", bx, by + 26, kWhite);
-        txt::drawCentered(g, "cucina", bx, by + 44, kWhite);
+        g->setFont(kFLabel);
+        txt::drawCentered(g, "Timer", bx, by + 27, kWhite);
+        txt::drawCentered(g, "cucina", bx, by + 51, kWhite);
       } else {
-        txt::drawCentered(g, label, bx, by + 32, kWhite);
+        g->setFont(i >= 2 ? kFBig : kFLabel);
+        txt::drawCentered(g, label, bx, by + (i >= 2 ? 36 : 35), kWhite);
       }
     }
     // Small live badges
-    if (tools::swRunning()) g->fillCircle(cx_ - kToolDX + 46, kToolY0 - 46, 7, kGreen);
+    if (tools::swRunning()) aa::disc(cx_ - kToolDX + 56, kToolY0 - 56, 7, aa::rgb(90, 230, 120), aa::rgb(60, 200, 90));
     int active = 0;
     for (int i = 0; i < tools::kTimers; ++i) active += tools::timer(i).active;
-    if (active) g->fillCircle(cx_ + kToolDX + 46, kToolY0 - 46, 7, kOrange);
+    if (active) aa::disc(cx_ + kToolDX + 56, kToolY0 - 56, 7, aa::rgb(255, 180, 70), aa::rgb(240, 140, 30));
     return;
   }
 
@@ -456,39 +455,52 @@ void UiRenderer::drawTools(G* g, const UiModel& m, uint32_t now) {
 
   switch (m.tool) {
     case Tool::Stopwatch: {
-      title(pa::Icon::Timer, kPink, it ? "Cronometro" : "Stopwatch");
+      kit::title(g, cx_, 60, ic::Id::StopwatchPink, it ? "Cronometro" : "Stopwatch");
       const uint32_t ms = tools::swMs(now);
       char t[24];
       snprintf(t, sizeof(t), "%02lu:%02lu.%lu", (unsigned long)(ms / 60000), (unsigned long)(ms / 1000 % 60),
                (unsigned long)(ms / 100 % 10));
-      g->setFont(kFontHuge);
-      g->setTextSize(1.3f);
-      txt::drawCentered(g, t, cx_, 178, tools::swRunning() || ms ? kWhite : kDim);
-      g->setTextSize(1);
+      g->setFont(kFDigits);
+      txt::drawCentered(g, t, cx_, 157, kWhite);
       uint32_t laps[5];
       const int n = tools::swLaps(laps, 3);
-      const int cx0 = cx_ - 140, cy0 = 198, cw = 280, rowH = 34;
-      kit::card(g, cx0, cy0, cw, rowH * 3 + 8, 16);
+      const int cx0 = 59, cy0 = 178, cw = 350, rowH = 41;
+      aa::rrect(cx0, cy0, cw, 128, 22, aa::rgb(40, 32, 52), aa::rgb(28, 22, 36));
+      aa::rrectStroke(cx0, cy0, cw, 128, 22, 1.2f, aa::rgb(64, 52, 80), 200);
       if (n == 0) {
-        g->setFont(kFontSmall);
-        txt::drawCentered(g, it ? "Premi Giro per segnare un tempo" : "Tap Lap to mark a time", cx_, cy0 + 58, kDim);
+        g->setFont(kFSmall);
+        txt::drawCentered(g, it ? "Premi Giro per segnare un tempo" : "Tap Lap to mark a time", cx_, cy0 + 70, kDim);
       }
       for (int i = 0; i < n; ++i) {
-        const int ry = cy0 + 4 + i * rowH;
-        if (i == 0) kit::gradRect(g, cx0 + 4, ry, cw - 8, rowH, 12, rgb(80, 56, 120), rgb(56, 38, 88));
-        else g->drawFastHLine(cx0 + 16, ry, cw - 32, rgb(56, 48, 70));
+        const int ry = cy0 + 2 + i * rowH;
+        if (i == 0) aa::rrect(cx0 + 1, ry, cw - 2, rowH, 20, aa::rgb(88, 62, 124), aa::rgb(66, 44, 98));
+        else if (i >= 2) aa::line(cx0 + 16, ry + 1, cx0 + cw - 16, ry + 1, 1.4f, aa::rgb(88, 70, 112));
         char lab[16];
         snprintf(lab, sizeof(lab), "%s %d", it ? "Giro" : "Lap", n - i);
         snprintf(t, sizeof(t), "%02lu:%02lu.%lu", (unsigned long)(laps[i] / 60000),
                  (unsigned long)(laps[i] / 1000 % 60), (unsigned long)(laps[i] / 100 % 10));
-        g->setFont(kFontSmallBold);
-        txt::draw(g, lab, cx0 + 22, ry + 23, i == 0 ? kWhite : kDim);
-        txt::draw(g, t, cx0 + cw - 22 - txt::width(g, t), ry + 23, i == 0 ? kWhite : kDim);
+        g->setFont(kFBody);
+        txt::draw(g, lab, cx0 + 30, ry + 28, kWhite);
+        txt::draw(g, t, cx0 + cw - 26 - txt::width(g, t), ry + 28, kWhite);
       }
       const bool run = tools::swRunning();
-      kit::roundButtonText(g, cx_ - kSwBtnDX, kSwBtnY, 34, kPurple, it ? "Giro" : "Lap");
-      kit::roundButtonText(g, cx_, kSwBtnY, 34, rgb(80, 74, 92), it ? "Azzera" : "Reset");
-      kit::roundButton(g, cx_ + kSwBtnDX, kSwBtnY, 34, run ? kRed : kGreen, run ? pa::Icon::Pause : pa::Icon::Play, 30);
+      const int lx = cx_ - kSwBtnDX, rx = cx_ + kSwBtnDX;
+      aa::disc(lx, kSwBtnY, 44, aa::rgb(66, 42, 92), aa::rgb(40, 24, 58));
+      aa::ring(lx, kSwBtnY, 44, 2.6f, aa::rgb(160, 112, 224));
+      aa::disc(cx_, kSwBtnY, 46, aa::rgb(84, 84, 90), aa::rgb(46, 46, 50));
+      aa::ring(cx_, kSwBtnY, 46, 2.6f, aa::rgb(162, 162, 168));
+      if (run) {
+        aa::disc(rx, kSwBtnY, 44, aa::rgb(226, 78, 78), aa::rgb(150, 30, 34));
+        aa::ring(rx, kSwBtnY, 44, 3, aa::rgb(255, 128, 128));
+        ic::draw(ic::Id::PauseWhite, rx, kSwBtnY);
+      } else {
+        aa::disc(rx, kSwBtnY, 44, aa::rgb(54, 172, 74), aa::rgb(24, 108, 38));
+        aa::ring(rx, kSwBtnY, 44, 3, aa::rgb(104, 238, 124));
+        ic::draw(ic::Id::Play, rx + 2, kSwBtnY);
+      }
+      g->setFont(kFBody);
+      txt::drawCentered(g, it ? "Giro" : "Lap", lx, kSwBtnY + 7, kWhite);
+      txt::drawCentered(g, it ? "Azzera" : "Reset", cx_, kSwBtnY + 7, kWhite);
       break;
     }
     case Tool::Timers: {

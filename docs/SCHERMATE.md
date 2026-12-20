@@ -1,4 +1,4 @@
-# CavieBuddy 3.6 – recap di funzionalità e schermate
+# CavieBuddy 3.7 – recap di funzionalità e schermate
 
 Questo documento descrive **ogni schermata** dell'orologio, cosa contiene, da
 dove si apre, gli stati possibili e le interazioni. Tra parentesi quadre c'è il
@@ -6,6 +6,14 @@ nome dell'anteprima corrispondente in `tools/screen_preview/shots/` (la si
 rigenera con `tools/screen_preview/build.sh`).
 
 ---
+
+## Novità 3.7 – vita quotidiana dal mockup
+
+Le pagine Stato, Agenda, Strumenti, Cronometro, Pomodoro e Memoria seguono il
+mockup "Vita quotidiana" (dettagli nelle sezioni 3–7):
+- fondo nero, titoli più grandi in alto con icone lucide a colori;
+- testo antialias (carattere Inter) e forme con bordi morbidi;
+- pallini pagina con quello attivo giallo (su tutte le pagine).
 
 ## Novità 3.6 – la nuova Home
 
@@ -271,45 +279,60 @@ Un fumetto piccolo in alto (2 righe) con la frase di Pepita, la scena sotto.
 
 ---
 
-## 3. Stato e bisogni [23]
-Pagina 2. Titolo "Stato e bisogni". 5 righe, ognuna con icona a sinistra,
-etichetta, percentuale a destra (rossa se bassa) e barra colorata:
-- Felicità (cuore, rosa);
-- Sazietà (ciotola, giallo);
-- Energia (fulmine, verde);
-- Igiene (vasca, blu);
-- Legame (zampa, viola).
+## 3. Stato e bisogni [23, 121]
+Pagina 2 (v3.7, dal mockup "Vita quotidiana"), su fondo nero:
+- in alto il nome "Pepita" in serif con una zampa rosa;
+- sotto il chip "Lv.5 Giovane" con bordo giallo ("Lv.5" giallo);
+- a sinistra Pepita grande seduta, con un'ombra morbida;
+- a destra 5 righe con icona lucida, etichetta, barra arrotondata e
+  percentuale (rossa se bassa):
+  - Felicità (faccina, verde);
+  - Sazietà (ciotola, giallo);
+  - Energia (fulmine, viola);
+  - Igiene (goccia, blu);
+  - Legame (cuore, rosa);
+- una linea sottile, poi "320 / 500 XP" con la barra rosa, la moneta con la
+  zampa e i croccantini, la fiammella e la serie in giorni ("5 gg").
 
-Sotto: "Lv.5 Giovane" in giallo con la barra dell'esperienza, poi monete
-("● 280") e "serie N gg".
+## 4. Agenda [24–27, 122]
+Pagina 3 (v3.7):
+- titolo "Agenda" con il calendario rosa;
+- 5 schede quadrate con icona ed etichetta: Note (blocco giallo), Spesa
+  (carrello), Da fare (spunta), Promem. (campanella), Calend. (calendario).
+  La scheda attiva è viola con il bordo chiaro; le frecce viola ai lati
+  cambiano scheda;
+- 4 righe-pillola scure, larghe quanto il cerchio permette, scorrimento con
+  swipe su e giù;
+- ogni riga ha un cerchio vuoto oppure un disco verde con la spunta; il testo
+  delle voci fatte è grigio e barrato. Le note hanno il blocco giallo;
+- **Promemoria**: "18:00 Chiamare Marco", "dom. 08:15 …";
+- **Calendario**: a sinistra "oggi"/"dom." e l'ora, a destra il titolo;
+- con più di 4 voci compare "1-4 / 7" in basso.
 
-## 4. Agenda [24–27]
-Pagina 3. 5 schede scorribili con le frecce ◀ ▶ in alto. Titolo con icona e
-conteggio: "Note (2)", "Spesa (3)", "Da fare", "Promemoria (2)", "Calendario".
-Pallini delle schede sotto il titolo.
-- Lista di righe-card arrotondate (Card), 5 visibili, scorrimento con swipe su
-  e giù.
-- Ogni riga ha un cerchio a sinistra (vuoto, oppure verde con ✓ se fatto;
-  testo barrato e grigio se completato). Le note hanno l'icona foglio.
-- **Promemoria**: "18:00 Chiamare Marco", "dom. 08:15 …".
-- **Calendario**: a sinistra "oggi 23:30" / "dom. 09:30" / "tutto il g.", a
-  destra il titolo.
-- In basso, in grigio: "tocca: fatto – tieni: elimina" (note: "tocca: leggi").
+Tocca una voce per segnarla fatta (o leggere la nota), tienila premuta per
+eliminarla.
 
 **Nota aperta** (pannello): icona foglio gialla in alto, testo grande centrato
 su più righe, "tocca per chiudere".
 
-## 5. Strumenti [28–32]
+## 5. Strumenti [28–32, 123–124]
 Pagina 4.
-- **Griglia**: titolo "Strumenti" e 4 pulsanti tondi 2×2 (Card con icona
-  colorata ed etichetta):
-  - Cronometro (giallo, pallino verde se sta andando);
-  - Timer cucina (arancio);
-  - Acqua (blu);
-  - Dadi (bianco).
-- **Cronometro**: "◀ Cronometro" in alto, tempo grande "02:16.2", gli ultimi
-  giri sotto ("giro 2 01:55.8" in giallo), due pulsanti tondi: "Giro"/"Azzera"
-  (Card) e "Start"/"Stop" (verde/rosso).
+- **Griglia** (v3.7): titolo "Strumenti" con la chiave inglese e 4 grandi
+  dischi in vetro colorato 2×2:
+  - Cronometro (viola, cronometro lilla; pallino verde se sta andando);
+  - Timer cucina (marrone, cappello da cuoco arancio; pallino arancio se un
+    timer è attivo);
+  - Acqua (blu, goccia);
+  - Dadi (rosa, dado 3D).
+- **Cronometro** (v3.7):
+  - titolo "Cronometro" con l'icona rosa;
+  - tempo grande "02:16.2";
+  - un riquadro con gli ultimi 3 giri ("Giro 3 02:16.2"), il più recente
+    evidenziato in viola;
+  - tre pulsanti tondi: "Giro" (viola), "Azzera" (grigio) e ▶ verde (‖ rosso
+    mentre corre).
+
+  Tocca il titolo per tornare alla griglia.
 - **Timer cucina**: 6 chip a due righe (1, 3, 5, 10, 15, 30 min). Sotto, fino a
   3 barre arancio con il conto alla rovescia "09:40" e una × per annullare.
   Al termine compare la notifica Timer.
@@ -318,15 +341,24 @@ Pagina 4.
 - **Dadi**: due dadi bianchi grandi, "Totale 7", chip "Passa alla moneta".
   Modalità moneta: Testa/Croce. **v3.3**: scuoti l'orologio per lanciare.
 
-## 6. Pomodoro [33]
-Pagina 5. Grande anello che si consuma (rosso-arancio in "Concentrazione",
-verde in "Pausa"). Al centro: lo stato, il tempo "17:23", "Tocca per
-fermare/iniziare". Sotto, un pomodorino per ogni sessione fatta oggi.
+## 6. Pomodoro [33, 125]
+Pagina 5 (v3.7):
+- titolo con il pomodoro lucido;
+- un grande anello: la parte rosa (verde in pausa) è il tempo che resta e
+  parte da mezzogiorno, con le estremità arrotondate;
+- al centro il portatile viola, "Concentrazione", il tempo "17:23" e
+  "Sessione 2 di 4" con i numeri in rosa;
+- sotto, i pomodorini: rossi per le sessioni fatte e quella in corso, grigi
+  per quelle che mancano;
+- ai lati due pulsanti tondi: ‖ (pausa/avvio) a sinistra e ■ (stop) a destra.
 
-## 7. Memoria e personalità [34]
-Pagina 6. Titolo, "Ricorda:" in viola, fino a 4 fatti con un cuoricino ("Il
-tuo gatto si chiama Leo"…). In basso il carattere dello stadio ("Carattere:
-curiosa e birichina") e "Trucchi fatti: 12".
+## 7. Memoria e personalità [34, 126]
+Pagina 6 (v3.7):
+- titolo con il cervello rosa e "Ricorda:" in giallo;
+- a sinistra Pepita seduta su un ripiano, con due cuoricini;
+- a destra fino a 4 fatti in pillole con un cuore. Un fatto lungo va su due
+  righe ("Ama le passeggiate / al parco");
+- una linea, poi "🐾 Carattere: curiosa e birichina" e "★ Trucchi fatti: 12".
 
 ## 8. Crescita e stile [35–36]
 Pagina 7.
