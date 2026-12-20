@@ -1,4 +1,4 @@
-# CavieBuddy 3.8 – recap di funzionalità e schermate
+# CavieBuddy 3.9 – recap di funzionalità e schermate
 
 Questo documento descrive **ogni schermata** dell'orologio, cosa contiene, da
 dove si apre, gli stati possibili e le interazioni. Tra parentesi quadre c'è il
@@ -6,6 +6,23 @@ nome dell'anteprima corrispondente in `tools/screen_preview/shots/` (la si
 rigenera con `tools/screen_preview/build.sh`).
 
 ---
+
+## Novità 3.9 – Pepita è quella dei mockup
+
+Il cane disegnato dal firmware (il "peluche" procedurale) è stato sostituito
+dalla Pepita delle immagini dei mockup, ritagliata da lì (ingrandimento ×3 e
+rimozione dello sfondo, `tools/render_lab/`). Ogni stato, scena di cura,
+trucco, accessorio e il Level Up usano la posa del mockup corrispondente,
+nella stessa posizione; il firmware disegna sopra solo i segni (cuori, "?",
+"!", zZ, bolle, termometro, guinzaglio...). Le altre schermate (Stato,
+Memoria, quadrante, negozio, Stile, giochi) usano le stesse pose ridotte.
+
+A Natale la Home mostra Pepita intera con il cappello di Babbo Natale preso
+dal mockup "Evento" [167_m_natale, 76, 82]. Le pose sono statiche (niente
+battito di ciglia), come richiesto.
+
+Il firmware 3.9 cambia la tabella delle partizioni: va flashato via USB e al
+primo avvio il diario e le statistiche (LittleFS) ripartono da zero.
 
 ## Novità 3.8 – tutte le schermate dai mockup
 

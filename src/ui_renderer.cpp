@@ -89,6 +89,7 @@ bool UiRenderer::begin() {
   pa::begin();
   uifont::init();
   ic::begin();
+  rnd::begin();
   w_ = M5.Display.width();
   h_ = M5.Display.height();
   cx_ = w_ / 2;
@@ -315,7 +316,9 @@ void UiRenderer::render(const PetState& s, const UiModel& m, uint32_t now) {
           if (painted) av::setLight(av::lightFor(15, false, false));
         } else {
           const bool talkingNow = s.thinking || (now - a_.replyShownMs < kReplyFreshMs && a_.replySeq != 0);
-          painted = drawRoom(g, m, now, s.activity != Activity::None && s.activity != Activity::Talk && !talkingNow);
+          const char* rn = renderName(s, m);   // v3.9: the sleeping render brings its own cushion
+          painted = drawRoom(g, m, now, (s.activity != Activity::None && s.activity != Activity::Talk && !talkingNow) ||
+                                            (rn && !strcmp(rn, "stanca")));
         }
       }
       if (!painted) drawSky(g, m, now);
@@ -850,6 +853,143 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
   (void)yellowDashes;
 }
 
+
+// ---- v3.9: Pepita as in the mockups ---------------------------------------------------------
+// Name of the mockup render for what Pepita is doing (tools/render_lab), or nullptr.
+const char* UiRenderer::renderName(const PetState& s, const UiModel& m) const {
+  if (m.pixelArt) return nullptr;
+  const char* n = nullptr;
+  switch (s.activity) {
+    case Activity::Walk: n = "passeggiata"; break;
+    case Activity::Play: n = "gioca"; break;
+    case Activity::Eat: n = "mangia"; break;
+    case Activity::Bath: n = "bagnetto"; break;
+    case Activity::Vet: n = "veterinario"; break;
+    case Activity::Welcome: n = "bentornato"; break;
+    case Activity::Gift: n = "regalo"; break;
+    case Activity::Trick: {
+      static const char* const kT[] = {"seduta", "zampa", "rotola", "salta", "abbaia", "gira", "morto"};
+      n = s.trick >= 1 && s.trick <= 7 ? kT[s.trick - 1] : "seduta";
+      break;
+    }
+    default: {
+      uint8_t acc = m.accessory;
+      if (c_.wx.valid && weather::wet(c_.wx) && progress::ownsAccessory(8)) acc = 8;   // raincoat in the rain
+      if (sleepingPose(s, m)) n = "stanca";
+      else if (s.sick) n = "malata";
+      else if (s.mood == Mood::Hungry) n = "affamata";
+      else if (s.mood == Mood::Sleepy) n = "stanca";
+      else if (s.mood == Mood::Alert) n = "allerta";
+      // Christmas: "normale" + the Santa hat of the mockup, also when she is just happy or curious
+      else if (eventHat_ == (uint8_t)pa::EventHat::Santa && (acc <= 3 || acc == 7)) n = "natale";
+      else if (s.mood == Mood::Happy) n = "felice";
+      else if (s.mood == Mood::Curious) n = "curiosa";
+      else if (acc >= 4 && acc <= 8) {
+        static const char* const kA[] = {"acc4", "acc5", "acc6", "acc7", "acc8"};
+        n = kA[acc - 4];
+      } else n = "normale";
+      break;
+    }
+  }
+  return rnd::has(n) ? n : nullptr;
+}
+
+bool UiRenderer::sleepingPose(const PetState& s, const UiModel& m) const {
+  return s.activity == Activity::None && (s.asleep || m.dnd || (m.night && s.mood == Mood::Sleepy));
+}
+
+// Pepita cut from the mockup at the mockup's place, then the marks and props of
+// that mockup screen that are not part of the picture. Static (no animation).
+bool UiRenderer::drawRenderScene(G* g, const PetState& s, const UiModel& m, uint32_t now) {
+  const char* n = renderName(s, m);
+  if (!n) return false;
+  // Christmas: the whole home Pepita with the hat cut from the mockup's "Evento" close-up
+  const bool santa = !strcmp(n, "natale") && rnd::has("santa") && rnd::has("normale");
+  if (santa) n = "normale";
+  int bx, by, bw, bh;
+  rnd::box(n, bx, by, bw, bh);
+  if (!strncmp(n, "acc", 3)) {   // drawn at 0.72 with her paws where the home pose has them
+    bw = (int)(bw * 0.72f), bh = (int)(bh * 0.72f);
+    bx = 235 - bw / 2, by = 383 - bh;
+  }
+  const int ground = by + bh, cx = bx + bw / 2;
+  const Activity act = s.activity;
+  const bool inPark = act == Activity::Walk && sprite_;
+  if (!inPark) drawEventScene(g, m, cx, ground, 256, now, false);
+  const bool sitting = act == Activity::None || act == Activity::Talk || act == Activity::Welcome || act == Activity::Gift ||
+                       act == Activity::Vet || act == Activity::Trick;
+  if (sitting && strcmp(n, "stanca") && strcmp(n, "rotola") && strcmp(n, "morto"))
+    av::shadow(cx, ground - 6, bw * 0.36f, 9, 150);   // contact shadow on the floor
+  // props that stand behind her
+  if (act == Activity::Vet) {
+    aa::shadow(352, 346, 54, 8, 150);
+    ic::draw(ic::Id::Medkit, 352, 308);
+  }
+  if (!strncmp(n, "acc", 3)) rnd::drawScaled(n, 235, 383, 0.72f);   // accessory close-ups at the size of the home pose
+  else rnd::draw(n);
+  if (santa) {
+    rnd::draw("santa");
+    if (s.mood == Mood::Happy) ic::draw(ic::Id::Heart, 330, 146);
+  }
+  const uint32_t yc = aa::rgb(255, 214, 50);
+  auto dashes = [&](float px, float py, float baseAng, uint32_t col) {   // "excited" marks
+    for (int i = 0; i < 3; ++i) {
+      const float a = (baseAng + (i - 1) * 32) * kPi / 180;
+      aa::line(px + sinf(a) * 14, py - cosf(a) * 14, px + sinf(a) * 32, py - cosf(a) * 32, 6, col);
+    }
+  };
+  if (!strcmp(n, "felice")) {
+    ic::draw(ic::Id::Heart, 330, 146);
+  } else if (!strcmp(n, "curiosa")) {
+    const float qx = 334, qy = 150;
+    aa::arc(qx, qy - 12, 14, 9, -75, 175, yc);
+    aa::line(qx + 1, qy + 2, qx, qy + 12, 9, yc);
+    aa::disc(qx, qy + 28, 6, yc, yc);
+  } else if (!strcmp(n, "affamata")) {
+    ic::draw(ic::Id::Thought, 336, 150);
+  } else if (!strcmp(n, "allerta")) {
+    aa::line(336, 126, 334, 158, 10, yc);
+    aa::disc(333, 174, 6, yc, yc);
+  } else if (!strcmp(n, "malata")) {
+    ic::draw(ic::Id::Thermometer, 358, 176);
+  } else if (!strcmp(n, "stanca")) {
+    g->setFont(kFTitle);
+    txt::draw(g, "z", 296, 214, kWhite);
+    g->setFont(kFHead);
+    txt::draw(g, "z", 320, 194, kWhite);
+    txt::draw(g, "Z", 346, 172, kWhite);
+  } else if (!strcmp(n, "mangia")) {
+    ic::draw(ic::Id::Heart, 368, 140);
+    ic::draw(ic::Id::HeartSmall, 392, 200);
+  } else if (!strcmp(n, "bagnetto")) {
+    static const int16_t kB[][3] = {{92, 250, 1}, {118, 286, 0}, {84, 330, 0}, {330, 170, 1}, {372, 206, 1},
+                                    {352, 246, 0}, {142, 176, 0}, {386, 292, 0}};
+    for (auto& b : kB) ic::draw(b[2] ? ic::Id::Bubble : ic::Id::BubbleSmall, b[0], b[1]);
+  } else if (!strcmp(n, "veterinario")) {
+    ic::draw(ic::Id::HeartSmall, 318, 168);
+  } else if (!strcmp(n, "bentornato")) {
+    ic::draw(ic::Id::HeartSmall, 76, 230);
+    ic::draw(ic::Id::Heart, 376, 140);
+  } else if (!strcmp(n, "regalo")) {
+    ic::draw(ic::Id::Sparkle, 96, 216);
+    ic::draw(ic::Id::SparkleSmall, 118, 256);
+    ic::draw(ic::Id::Sparkle, 370, 150);
+    ic::draw(ic::Id::SparkleSmall, 386, 196);
+  } else if (!strcmp(n, "passeggiata")) {
+    aa::line(bx + bw * 0.62f, by + bh * 0.36f, 420, 96, 5, aa::rgb(220, 40, 50));   // the leash up to your hand
+  } else if (!strcmp(n, "zampa")) {
+    dashes(352, 222, 60, yc);
+  } else if (!strcmp(n, "abbaia")) {
+    dashes(334, 176, 50, yc);
+  } else if (!strcmp(n, "salta")) {
+    dashes(318, 160, 30, aa::rgb(255, 120, 170));
+  } else if (!strcmp(n, "morto")) {
+    ic::draw(ic::Id::Star, 152, 212);
+  }
+  if (!inPark) drawEventScene(g, m, cx, ground, 256, now, true);
+  return true;
+}
+
 // ---- Screens ---------------------------------------------------------------------------------
 void UiRenderer::drawHome(G* g, const PetState& s, const UiModel& m, uint32_t now) {
   const bool scene = s.activity != Activity::None && s.activity != Activity::Talk;
@@ -865,10 +1005,10 @@ void UiRenderer::drawHome(G* g, const PetState& s, const UiModel& m, uint32_t no
     // Scenes and tricks show her a little closer (bigger), as in the mockup.
     const int dsc = scene && !m.pixelArt && s.activity != Activity::Walk ? min(8, dogScale(s) + 1) : dogScale(s);
     const int dx = cx_ + (int)lroundf(parX_ * 6), dy = feet - 16 * dsc + (int)lroundf(parY_ * 4);
-    if (!m.pixelArt && sprite_ && s.activity == Activity::None) {   // soft contact shadow on the rug
+    if (!m.pixelArt && sprite_ && s.activity == Activity::None && !renderName(s, m)) {   // soft contact shadow on the rug
       av::shadow(dx, kHomeDogFeetY - 4, 13 * dogScale(s), 3 * dogScale(s) / 2 + 4, 150);
     }
-    drawDogScene(g, s, m, dx, dy, dsc, now, true);
+    if (m.pixelArt || !drawRenderScene(g, s, m, now)) drawDogScene(g, s, m, dx, dy, dsc, now, true);
   }
   if (m.pixelArt) drawWeatherFx(g, m, now);   // the room shows the weather through its window
   if (bubble) {
@@ -1165,10 +1305,10 @@ void UiRenderer::drawStyle(G* g, const PetState& s, const UiModel& m, uint32_t n
   shade(0, 0, w_, 150, 0, 150);
   drawStatusBar(g, m, 50);
   kit::headTitle(g, cx_, 106, ic::Id::HdrHanger, it ? "Stile" : "Style");
-  const int sc = 7, size = 32 * sc;
+  const int sc = 6, size = 32 * sc;   // v3.9: the mockup close-ups are taller (hats)
   pa::Pose pose;
-  aa::shadow(cx_, kStyleDogY + 104, 84, 14, 150);
-  pa::drawSitting(g, cx_ - size / 2, kStyleDogY + 6 - size / 2, sc, pa::Eyes::Happy, pa::Mouth::Smile, a,
+  aa::shadow(cx_, kStyleDogY + 110, 80, 13, 150);
+  pa::drawSitting(g, cx_ - size / 2, kStyleDogY + 112 - size, sc, pa::Eyes::Open, pa::Mouth::Smile, a,
                   cur == Stage::Champion, pose);
   kit::arrows(g, cx_, kStyleDogY, 196, rgb(246, 166, 196));
   // dark band under the name, as the mockup's lower vignette

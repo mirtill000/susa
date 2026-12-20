@@ -279,7 +279,7 @@ int main() {
   ev("79_event_easter", events::Kind::Easter, true, 1, Mood::Happy, 11);
   ev("80_event_valentine", events::Kind::Valentine, true, 2, Mood::Happy, 12);
   ev("81_event_birthday", events::Kind::PetBirthday, true, 1, Mood::Happy, 16);
-  { UiModel e = model(); e.watchFace = true; e.eventKind = (uint8_t)events::Kind::Christmas; e.eventPeak = true; e.day = 25; e.wday = 5; shot("82_watch_face_christmas", base(), e); }
+  { UiModel e = model(); e.watchFace = true; e.eventKind = (uint8_t)events::Kind::Christmas; e.eventHat = (uint8_t)pa::EventHat::Santa; e.eventPeak = true; e.day = 25; e.wday = 5; shot("82_watch_face_christmas", base(), e); }
 
   // v3.3: motion games, parallax, gestures, real walk
   m = model(); m.imu = true; m.overlay = Overlay::Arcade;
@@ -449,6 +449,7 @@ int main() {
     o = model(); o.page = Page::Style; o.styleSel = 0; shot("164_m_accessori", base(), o);
     o.styleSel = 8; o.accessory = 8; shot("165_m_stile", base(), o);
     o.styleSel = 5; o.accessory = 0; shot("166_m_stile_festa", base(), o);
+    ev("167_m_natale", events::Kind::Christmas, false, 0, Mood::Idle, 18);
     preview::wx.temp = 14;
   }
   return 0;

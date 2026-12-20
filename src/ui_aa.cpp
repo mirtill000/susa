@@ -3,11 +3,14 @@
 // -----------------------------------------------------------------------------
 #include "ui_aa.h"
 
+
+
 #include <M5Unified.h>
 #include <math.h>
 #include <stdlib.h>
 
 #include "lgfx/utility/lgfx_pngle.h"
+#include "lgfx/utility/lgfx_miniz.h"
 
 #ifdef ARDUINO
 #include <esp_heap_caps.h>
@@ -15,6 +18,8 @@
 
 extern "C" const uint8_t _binary_assets_icons_png_start[];
 extern "C" const uint8_t _binary_assets_icons_png_end[];
+extern "C" const uint8_t _binary_assets_renders_bin_start[];
+extern "C" const uint8_t _binary_assets_renders_bin_end[];
 
 namespace aa {
 namespace {
@@ -419,3 +424,197 @@ void draw(Id id, int cx, int cy, uint8_t alpha) {
 }
 
 }  // namespace ic
+
+// ---- Mockup renders of Pepita (v3.9) ------------------------------------------------------
+namespace rnd {
+namespace {
+
+struct Entry {
+  char name[12];
+  int16_t x, y;
+  uint16_t w, h;
+  uint32_t off, size;
+  uint16_t ncol, pad;
+};
+static_assert(sizeof(Entry) == 32, "renders.bin entry");
+
+const uint8_t* gData = nullptr;
+size_t gLen = 0;
+int gCount = 0;
+
+struct Slot {
+  int entry = -1;
+  uint8_t* idx = nullptr;
+  uint32_t used = 0;
+};
+constexpr int kSlots = 4;
+Slot gSlots[kSlots];
+uint32_t gTick = 0;
+
+const Entry* entry(int i) { return (const Entry*)(gData + 8) + i; }
+
+int find(const char* name) {
+  for (int i = 0; i < gCount; ++i)
+    if (strncmp(entry(i)->name, name, sizeof(Entry::name)) == 0) return i;
+  return -1;
+}
+
+// Palette indices of entry i, inflated into PSRAM on first use.
+const uint8_t* pixels(int i) {
+  for (Slot& s : gSlots)
+    if (s.entry == i) {
+      s.used = ++gTick;
+      return s.idx;
+    }
+  Slot* v = &gSlots[0];
+  for (Slot& s : gSlots)
+    if (s.used < v->used) v = &s;
+  free(v->idx);
+  v->idx = nullptr;
+  v->entry = -1;
+  const Entry* e = entry(i);
+  const size_t n = (size_t)e->w * e->h;
+#ifdef ARDUINO
+  uint8_t* buf = (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#else
+  uint8_t* buf = (uint8_t*)malloc(n);
+#endif
+  // the ~11 KB decompressor lives on the heap, never on the task stack
+  auto* dec = (lgfx_tinfl_decompressor*)malloc(sizeof(lgfx_tinfl_decompressor));
+  bool ok = buf && dec;
+  if (ok) {
+    lgfx_tinfl_init(dec);
+    const uint8_t* src = gData + e->off + e->ncol * 4;
+    size_t inN = e->size - e->ncol * 4, outN = n;
+    ok = lgfx_tinfl_decompress(dec, src, &inN, buf, buf, &outN,
+                               TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF) ==
+             TINFL_STATUS_DONE && outN == n;
+  }
+  free(dec);
+  if (!ok) {
+    free(buf);
+#ifdef ARDUINO
+    Serial.printf("[ui] render %s: decode failed\n", e->name);
+#endif
+    return nullptr;
+  }
+  v->entry = i;
+  v->idx = buf;
+  v->used = ++gTick;
+  return buf;
+}
+
+}  // namespace
+
+bool begin() {
+  gData = _binary_assets_renders_bin_start;
+  gLen = (size_t)(_binary_assets_renders_bin_end - _binary_assets_renders_bin_start);
+  if (gLen < 8 || memcmp(gData, "RND1", 4) != 0) {
+    gData = nullptr;
+    return false;
+  }
+  gCount = gData[4] | gData[5] << 8;
+  if (8 + (size_t)gCount * sizeof(Entry) > gLen) gCount = 0;
+  for (int i = 0; i < gCount; ++i)
+    if (entry(i)->off + entry(i)->size > gLen) gCount = i;
+#ifdef ARDUINO
+  Serial.printf("[ui] %d mockup renders (%u KB)\n", gCount, (unsigned)(gLen / 1024));
+#endif
+  return gCount > 0;
+}
+
+bool has(const char* name) { return gData && find(name) >= 0; }
+
+bool box(const char* name, int& x, int& y, int& w, int& h) {
+  const int i = gData ? find(name) : -1;
+  if (i < 0) return false;
+  const Entry* e = entry(i);
+  x = e->x, y = e->y, w = e->w, h = e->h;
+  return true;
+}
+
+bool draw(const char* name, int dx, int dy, uint8_t alpha) {
+  using namespace aa;
+  const int i = gData ? find(name) : -1;
+  if (i < 0 || !gBuf) return false;
+  const Entry* e = entry(i);
+  const uint8_t* px = pixels(i);
+  if (!px) return false;
+  const uint8_t* pal = gData + e->off;
+  const int x0 = e->x + dx, y0 = e->y + dy;
+  for (int j = 0; j < e->h; ++j) {
+    const int y = y0 + j;
+    if (y < 0 || y >= gH) continue;
+    const uint8_t* s = px + (size_t)j * e->w;
+    for (int k = 0; k < e->w; ++k, ++s) {
+      const uint8_t* c = pal + *s * 4;
+      const int x = x0 + k;
+      if (!c[3] || x < 0 || x >= gW) continue;
+      const int a = c[3] * alpha / 255;
+      put(x, y, c[0], c[1], c[2], a == 255 ? 256 : a);
+    }
+  }
+  return true;
+}
+
+bool drawScaled(const char* name, int cx, int bottom, float scale, uint8_t alpha, bool flip) {
+  using namespace aa;
+  const int i = gData ? find(name) : -1;
+  if (i < 0 || !gBuf || scale <= 0.05f) return false;
+  if (fabsf(scale - 1.0f) < 0.01f && !flip) {
+    const Entry* e = entry(i);
+    return draw(name, cx - e->w / 2 - e->x, bottom - e->h - e->y, alpha);
+  }
+  const Entry* e = entry(i);
+  const uint8_t* px = pixels(i);
+  if (!px) return false;
+  const uint8_t* pal = gData + e->off;
+  const int ow = (int)(e->w * scale), oh = (int)(e->h * scale);
+  const int x0 = cx - ow / 2, y0 = bottom - oh;
+  const float inv = 1.0f / scale;
+  for (int j = 0; j < oh; ++j) {
+    const int y = y0 + j;
+    if (y < 0 || y >= gH) continue;
+    const float sy = (j + 0.5f) * inv - 0.5f;
+    const int ya = sy < 0 ? 0 : (int)sy, yb = ya + 1 < e->h ? ya + 1 : e->h - 1;
+    const int fy = (int)((sy - ya) * 256) & 255;
+    for (int k = 0; k < ow; ++k) {
+      const int x = x0 + k;
+      if (x < 0 || x >= gW) continue;
+      const float sx = ((flip ? ow - 1 - k : k) + 0.5f) * inv - 0.5f;
+      const int xa = sx < 0 ? 0 : (int)sx, xb = xa + 1 < e->w ? xa + 1 : e->w - 1;
+      const int fx = (int)((sx - xa) * 256) & 255;
+      const uint8_t* c[4] = {pal + px[ya * e->w + xa] * 4, pal + px[ya * e->w + xb] * 4,
+                             pal + px[yb * e->w + xa] * 4, pal + px[yb * e->w + xb] * 4};
+      // weights sum to 256; premultiplied sums stay well inside 32 bits
+      const int wgt[4] = {(256 - fx) * (256 - fy) >> 8, fx * (256 - fy) >> 8, (256 - fx) * fy >> 8, fx * fy >> 8};
+      int r = 0, gg = 0, b = 0, a = 0;
+      for (int q = 0; q < 4; ++q) {
+        const int wa = wgt[q] * c[q][3];
+        r += c[q][0] * wa, gg += c[q][1] * wa, b += c[q][2] * wa, a += wa;
+      }
+      if (a < 256) continue;   // < 1/255 coverage
+      const int A = (a >> 8) * alpha / 255;
+      if (!A) continue;
+      put(x, y, r / a, gg / a, b / a, A >= 255 ? 256 : A);
+    }
+  }
+  return true;
+}
+
+bool drawWith(const char* name, const char* ref, int cx, int bottom, float scale, uint8_t alpha, bool flip) {
+  const int i = gData ? find(name) : -1, r = gData ? find(ref) : -1;
+  if (i < 0 || r < 0) return false;
+  const Entry* e = entry(i);
+  const Entry* f = entry(r);
+  if (fabsf(scale - 1.0f) < 0.01f && !flip)   // same path as drawScaled at 1:1
+    return draw(name, cx - f->w / 2 - f->x, bottom - f->h - f->y, alpha);
+  const int rw = (int)(f->w * scale), rh = (int)(f->h * scale);
+  const int ow = (int)(e->w * scale), oh = (int)(e->h * scale);
+  const float ox = (e->x - f->x) * scale;   // offset of name's box inside ref's box
+  const int left = flip ? (int)lroundf(cx - rw / 2 + rw - ox - ow) : (int)lroundf(cx - rw / 2 + ox);
+  const int top = (int)lroundf(bottom - rh + (e->y - f->y) * scale);
+  return drawScaled(name, left + ow / 2, top + oh, scale, alpha, flip);
+}
+
+}  // namespace rnd

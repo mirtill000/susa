@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 #include "avatar.h"
+#include "ui_aa.h"
 
 namespace pa {
 namespace {
@@ -181,8 +182,30 @@ void drawSprite(lgfx::LGFXBase* g, const art::Sprite& sp, int x, int y, int s, b
   drawRows(g, sp.rows, sp.w, sp.h, x, y, s, flip, flipY);
 }
 
+
+// ---- v3.9: Pepita from the mockups (tools/render_lab, rnd::) ----------------------------------
+// All renders come from the same mockup screen scale: the "normale" pose is
+// 238 px tall where the avatar box (32 art px) is 224 px (scale 7).
+namespace {
+constexpr float kRenderPerArtPx = 1.06f / 238.0f;   // render scale per avatar box px
+float renderScale(int s) { return 32 * s * kRenderPerArtPx; }
+
+const char* sitRender(Eyes eyes, Mouth mouth, uint8_t acc) {
+  if (acc >= 4 && acc <= 8) {
+    static const char* const kA[] = {"acc4", "acc5", "acc6", "acc7", "acc8"};
+    return kA[acc - 4];
+  }
+  if (eyes == Eyes::Happy && mouth == Mouth::Tongue) return "felice";
+  if (eyes == Eyes::Big) return "curiosa";
+  return "normale";
+}
+}  // namespace
+
 void drawRun(lgfx::LGFXBase* g, int x, int y, int s, int frame, bool flip, bool upsideDown) {
   if (realistic()) {
+    // v3.9: the mockup's walking / belly-up Pepita (box 36 x 24 art px)
+    const char* n = upsideDown ? "morto" : "passeggiata";
+    if (rnd::drawScaled(n, x + 18 * s, y + 24 * s, renderScale(s), 255, flip)) return;
     // Belly up, the painted ground shadow would float above her: clip it off.
     if (upsideDown) av::setClipTop(y + s * 5 / 2);
     av::drawLayer(ids().run[frame & 3], x, y, s / 8.0f, av::kRunW, av::kRunH, flip, upsideDown);
@@ -214,6 +237,8 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth,
 
 void drawSleeping(lgfx::LGFXBase* g, int x, int y, int s) {
   if (realistic()) {
+    // v3.9: curled up on her cushion as in the mockup (box 36 x 18 art px)
+    if (rnd::drawScaled("stanca", x + 18 * s, y + 18 * s + 3 * s, renderScale(s))) return;
     av::drawLayer(ids().sleep, x, y, s / 8.0f, av::kSleepW, av::kSleepH);
     return;
   }
@@ -225,6 +250,14 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth,
   using namespace art;
   const Px p{g, x, y, s};
   if (realistic()) {
+    // v3.9: the mockup render, bottom of the avatar box = her paws
+    const char* n = sitRender(eyes, mouth, acc);
+    const float rk = renderScale(s) * (n[0] == 'a' ? 0.72f : 1.0f);
+    if (rnd::drawScaled(n, x + 16 * s, y + 32 * s, rk)) {
+      if (n[0] == 'n' && (EventHat)pose.eventHat == EventHat::Santa && acc != 4 && acc != 5 && acc != 6 && acc != 8)
+        rnd::drawWith("santa", n, x + 16 * s, y + 32 * s, rk);   // the mockup's Santa hat
+      return;
+    }
     const Ids& I = ids();
     const float k = s / 8.0f;
     const int B = av::kSitBox;

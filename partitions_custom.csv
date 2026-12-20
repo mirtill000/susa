@@ -2,13 +2,15 @@
 # 16 MB flash layout for the M5Stack StopWatch (C152) with OTA updates
 #  nvs      : pet state, settings, Wi-Fi / API keys (Preferences)
 #  otadata  : which app slot boots
-#  app0/1   : 2 x 3.5 MB firmware slots (OTA writes the inactive one)
-#  spiffs   : ~8.9 MB LittleFS (label 'spiffs' = Arduino/PIO default): diary,
+#  app0/1   : 2 x 5 MB firmware slots (OTA writes the inactive one).
+#             v3.9: 5 MB (was 3.5) for the mockup renders of Pepita.
+#  spiffs   : ~5.9 MB LittleFS (label 'spiffs' = Arduino/PIO default): diary,
 #             stats history, optional MJPEG clips   (pio run -t uploadfs)
+#             v3.9: moved, so it is formatted again on the first boot.
 #  coredump : crash dumps for post-mortem debugging
 nvs,        data, nvs,      0x9000,    0x5000,
 otadata,    data, ota,      0xE000,    0x2000,
-app0,       app,  ota_0,    0x10000,   0x380000,
-app1,       app,  ota_1,    0x390000,  0x380000,
-spiffs,     data, spiffs,   0x710000,  0x8E0000,
+app0,       app,  ota_0,    0x10000,   0x500000,
+app1,       app,  ota_1,    0x510000,  0x500000,
+spiffs,     data, spiffs,   0xA10000,  0x5E0000,
 coredump,   data, coredump, 0xFF0000,  0x10000,

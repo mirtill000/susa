@@ -95,6 +95,18 @@ and gyroscope (auto-detected by M5Unified; see [Motion sensor](#motion-sensor)).
 - **Fix:** the seasonal note no longer overwrote the event field sent to
   Claude. It is now called `festivity`.
 
+**3.9 – Pepita is the dog of the mockups.** The procedural "plush" avatar is
+replaced by the Cavalier of the mockup images, cut out of them (×3
+super-resolution + background removal, see *Pepita from the mockups*). Every
+state, care scene, trick, accessory and the Level Up use the pose of their
+mockup at the same place; the other screens use the same poses scaled. At
+Christmas the home shows the whole Pepita with the mockup's Santa hat. Poses
+are static. **The partition table changed: flash 3.9 over USB; the diary and
+stats on LittleFS start again from zero.** Also fixed: a boot loop (stack
+overflow in the avatar pack inflate, now on the heap).
+
+![3.9: mockup on top, firmware below](docs/novita_3_9.jpg)
+
 **3.8 – every screen from the mockups.** The screens of the mockup "Tutte le
 schermate e le funzionalità" are now on the watch, as static pictures
 (animations come later).
@@ -323,7 +335,7 @@ fonts are ASCII-only (`src/ui_text.cpp` adds the accent strokes).
 
 ```
 platformio.ini            ESP32-S3, 16 MB flash, OPI PSRAM, USB-CDC, libs, env:ota
-partitions_custom.csv     nvs | otadata | app0 3.5 MB | app1 3.5 MB | LittleFS 8.9 MB | coredump
+partitions_custom.csv     nvs | otadata | app0 5 MB | app1 5 MB | LittleFS 5.9 MB | coredump (3.9)
 include/config.h          every default (model, timings, night window, layout...)
 include/secrets.h.example optional compile-time defaults (git-ignored secrets.h)
 src/
@@ -479,6 +491,14 @@ pio run -e ota -t upload
 The partition table changed in 2.0 (two app slots for OTA): the first flash of
 2.0 must be done over USB. NVS (pet, settings) is kept.
 
+It changed again in **3.9**: the two app slots grew from 3.5 to 5 MB to hold
+Pepita's renders (about 830 KB), and LittleFS moved and shrank to 5.9 MB.
+Flash 3.9 **over USB** (an OTA from an older layout cannot work). NVS (pet,
+level, settings, Wi-Fi, keys) is kept; LittleFS is reformatted once on the
+first boot, so the diary and the stats chart start again from zero (download
+them from the web panel first if you want to keep them). Image: about 4.0 MB
+of 5 MB.
+
 Build-tested with the pioarduino platform 54.03.20 (Arduino-ESP32 3.2.0, IDF
 5.4), M5Unified/M5GFX 0.3.1, ArduinoJson 7.4.2, JPEGDEC 1.8.5: 59 KB static
 RAM, 1.76 MB image (of 3.5 MB per slot). M5Unified/M5GFX ≥ 0.3.1 are required
@@ -531,6 +551,38 @@ tools/screen_preview/build.sh  # -> tools/screen_preview/shots/*.png, docs/scree
 It compiles the real `ui_renderer.cpp` / `ui_screens.cpp` / `ui_games.cpp` / `pet_art.cpp` / `ui_text.cpp` / `ui_kit.cpp` / `backdrop.cpp` against
 M5GFX's desktop backend and renders 118 scenes (`preview.cpp`). Edit the pixel
 art in `src/sprite_data.h` and check it in seconds.
+
+## Pepita from the mockups (3.9)
+
+Since 3.9 the dog on the watch is not drawn by the firmware any more: she is
+the Cavalier of the mockup images, cut out of them.
+
+- `tools/render_lab/extract.py MOCKUP_DIR [MODEL_DIR] [names...]` crops every
+  circle of the mockup sheet (states, care scenes, tricks, accessories, level
+  up, the Christmas event), upscales it ×3 with EDSR (OpenCV `dnn_superres`),
+  removes the background with `rembg` (isnet, u2net for a couple of poses),
+  trims pills, captions and floors, and writes `sprites/<pose>.png` plus
+  `sprites/index.txt` (the pose's top-left corner on the 466 px screen, i.e.
+  the same place as in the mockup).
+- `tools/render_lab/santa.py` cuts only the Santa hat out of the Christmas
+  close-up and moves it onto the head of the home pose (similarity fitted on
+  eyes and nose), so at Christmas the home shows the whole Pepita with the hat.
+- `tools/render_lab/pack.py` quantizes each sprite to its own 256-colour
+  palette (imagequant) and zlib-packs them into `assets/renders.bin` ("RND1"),
+  embedded in the firmware.
+
+On the watch `rnd::` (in `src/ui_aa.cpp`) decodes a pose on demand into PSRAM
+(4-slot cache) and draws it 1:1 at the mockup place or scaled with bilinear
+filtering (other screens, games, Stile, Level Up). The firmware still draws
+the marks and props of each mockup screen (hearts, "?", "!", zZ, bubbles,
+thermometer, leash, medkit...). The poses are static: no blinking or ear
+movement. With *pixel art* selected in the settings, the old pixel dog is used.
+If `renders.bin` is missing or a pose is not found, the procedural avatar
+below is the fallback.
+
+Needs, in a Python venv: `rembg[cpu] opencv-contrib-python-headless<5
+imagequant pillow scipy`, plus the EDSR model files (`EDSR_x3.pb`) from
+github.com/Saafke/EDSR_Tensorflow.
 
 ## The realistic avatar
 

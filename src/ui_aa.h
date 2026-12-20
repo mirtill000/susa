@@ -45,3 +45,19 @@ int width(Id id);
 int height(Id id);
 
 }  // namespace ic
+
+// v3.9: Pepita as in the mockups. Sprites cut from the mockup images
+// (tools/render_lab), each with its own 256-colour palette, stored at the
+// place the dog has on the mockup screen. Decoded on demand (PSRAM cache).
+namespace rnd {
+bool begin();                                   // parses assets/renders.bin
+bool has(const char* name);
+// Draws `name` at its mockup place moved by (dx, dy). False if missing.
+bool draw(const char* name, int dx = 0, int dy = 0, uint8_t alpha = 255);
+bool box(const char* name, int& x, int& y, int& w, int& h);
+// Scaled (bilinear) with the bottom centre of the picture at (cx, bottom).
+bool drawScaled(const char* name, int cx, int bottom, float scale, uint8_t alpha = 255, bool flip = false);
+// `name` placed as if it were part of `ref` drawn by drawScaled(ref, cx, bottom, scale, ..., flip)
+// (overlays cut in the screen coordinates of another render, e.g. the Santa hat on "normale")
+bool drawWith(const char* name, const char* ref, int cx, int bottom, float scale, uint8_t alpha = 255, bool flip = false);
+}  // namespace rnd

@@ -190,6 +190,10 @@ class UiRenderer {
   // v3.4: Pepita's painted living room (returns false if unavailable -> sky).
   // bare: the room without the rug (v3.8 care scenes and tricks).
   bool drawRoom(G* g, const UiModel& m, uint32_t now, bool bare = false);
+  // v3.9: Pepita cut from the mockups (rnd::), nullptr when there is none
+  const char* renderName(const PetState& s, const UiModel& m) const;
+  bool sleepingPose(const PetState& s, const UiModel& m) const;
+  bool drawRenderScene(G* g, const PetState& s, const UiModel& m, uint32_t now);
   void drawWindow(G* g, const UiModel& m, int dx, int dy, uint32_t now);
   backdrop::Id roomVariant(const UiModel& m) const;
   void drawWeatherFx(G* g, const UiModel& m, uint32_t now);

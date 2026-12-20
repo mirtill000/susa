@@ -669,8 +669,10 @@ void UiRenderer::drawWatchFace(G* g, const PetState& s, const UiModel& m, uint32
     g->setFont(kFontSmall);
     txt::draw(g, "z", cx_ + 50, 336 - (int)((now / 300) % 10), kDim);
   } else {
+    pa::Pose pose;
+    pose.eventHat = eventHat_;
     pa::drawSitting(g, cx_ - 32, 318, 2, now - a_.blinkStartMs < kBlinkMs ? pa::Eyes::Closed : pa::Eyes::Open,
-                    pa::Mouth::Smile, m.accessory, false);
+                    pa::Mouth::Smile, m.accessory, false, pose);
   }
   if (m.battery >= 0) {
     char b[8];
@@ -1110,8 +1112,9 @@ void UiRenderer::drawLevelUp(G* g, const PetState& s, const UiModel& m, uint32_t
   pa::Pose pose;
   pose.eventHat = eventHat_;
   const int sc = 8, size = 32 * sc;
-  pa::drawSitting(g, cx_ - size / 2, 104, sc, pa::Eyes::Happy, pa::Mouth::Tongue, m.accessory,
-                  stageForLevel(levelForXp(s.xp)) == Stage::Champion, pose);
+  if (m.pixelArt || !rnd::draw("levelup"))   // v3.9: Pepita of the mockup, at its place
+    pa::drawSitting(g, cx_ - size / 2, 104, sc, pa::Eyes::Happy, pa::Mouth::Tongue, m.accessory,
+                    stageForLevel(levelForXp(s.xp)) == Stage::Champion, pose);
   // arched "Level Up!"
   const char* t = "Level Up!";
   g->setFont(kFSerifBig);

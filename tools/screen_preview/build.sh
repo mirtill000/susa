@@ -26,7 +26,7 @@ find "$m5gfx/src" \( -name '*.cpp' -o -name '*.c' \) \
 src="$root/src"
 (cd "$root" && ld -r -b binary -o "$here/pack.o" assets/pepita.avp assets/room_day.jpg assets/room_eve.jpg assets/room_scene.jpg \
   assets/room_night.jpg assets/park.jpg assets/g_meadow.jpg assets/g_night.jpg assets/g_snow.jpg \
-  assets/g_garden.jpg assets/g_wood.jpg assets/icons.png assets/fonts/head.vlw assets/fonts/title.vlw assets/fonts/big.vlw assets/fonts/label.vlw assets/fonts/body.vlw assets/fonts/small.vlw assets/fonts/fact.vlw assets/fonts/smallb.vlw assets/fonts/tiny.vlw assets/fonts/digits.vlw assets/fonts/serif.vlw assets/fonts/lv.vlw assets/fonts/serifbig.vlw)
+  assets/g_garden.jpg assets/g_wood.jpg assets/icons.png assets/renders.bin assets/fonts/head.vlw assets/fonts/title.vlw assets/fonts/big.vlw assets/fonts/label.vlw assets/fonts/body.vlw assets/fonts/small.vlw assets/fonts/fact.vlw assets/fonts/smallb.vlw assets/fonts/tiny.vlw assets/fonts/digits.vlw assets/fonts/serif.vlw assets/fonts/lv.vlw assets/fonts/serifbig.vlw)
 g++ -O1 -std=gnu++17 -w -I"$here/stub" -I"$src" -I"$root/include" -I"$m5gfx/src" $sdl_cflags \
   "$here/preview.cpp" "$here/stubs.cpp" "$here/stubs_v3.cpp" "$src/ui_renderer.cpp" \
   "$src/ui_screens.cpp" "$src/ui_games.cpp" "$src/ui_text.cpp" "$src/ui_fonts.cpp" "$src/ui_aa.cpp" "$src/ui_kit.cpp" "$src/backdrop.cpp" "$src/pet_art.cpp" "$src/avatar.cpp" "$src/relax.cpp" "$src/events.cpp" "$here/pack.o" \
