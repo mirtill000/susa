@@ -29,7 +29,7 @@ src="$root/src"
   assets/g_garden.jpg assets/g_wood.jpg assets/icons.png assets/renders.bin assets/fonts/head.vlw assets/fonts/title.vlw assets/fonts/big.vlw assets/fonts/label.vlw assets/fonts/body.vlw assets/fonts/small.vlw assets/fonts/fact.vlw assets/fonts/smallb.vlw assets/fonts/tiny.vlw assets/fonts/digits.vlw assets/fonts/serif.vlw assets/fonts/lv.vlw assets/fonts/serifbig.vlw)
 g++ -O1 -std=gnu++17 -w -I"$here/stub" -I"$src" -I"$root/include" -I"$m5gfx/src" $sdl_cflags \
   "$here/preview.cpp" "$here/stubs.cpp" "$here/stubs_v3.cpp" "$src/ui_renderer.cpp" \
-  "$src/ui_screens.cpp" "$src/ui_games.cpp" "$src/ui_text.cpp" "$src/ui_fonts.cpp" "$src/ui_aa.cpp" "$src/ui_kit.cpp" "$src/backdrop.cpp" "$src/pet_art.cpp" "$src/avatar.cpp" "$src/relax.cpp" "$src/events.cpp" "$here/pack.o" \
+  "$src/ui_screens.cpp" "$src/ui_games.cpp" "$src/ui_text.cpp" "$src/ui_fonts.cpp" "$src/ui_aa.cpp" "$src/ui_kit.cpp" "$src/backdrop.cpp" "$src/pet_art.cpp" "$src/sprite_anim.cpp" "$src/avatar.cpp" "$src/relax.cpp" "$src/events.cpp" "$here/pack.o" \
   "$src/pet_state.cpp" "$src/games.cpp" "$src/settings.cpp" "$src/progress.cpp" "$src/tools.cpp" \
   "$here"/obj/*.o $sdl_libs -lpthread -o "$here/preview"
 cd "$here" && rm -f shots/*.ppm && ./preview > /dev/null
@@ -37,6 +37,15 @@ python3 - "$here/shots" "$root/docs/screens.png" <<'PY'
 import glob, os, sys
 from PIL import Image
 shots, sheet_path = sys.argv[1], sys.argv[2]
+# f_<anim>_<n>: frames of an animation -> docs/anim_<anim>.gif (kept out of the sheet)
+frames = {}
+for f in sorted(glob.glob(os.path.join(shots, 'f_*.ppm'))):
+    a = os.path.basename(f)[2:].rsplit('_', 1)[0]
+    frames.setdefault(a, []).append(Image.open(f).convert('RGB').resize((233, 233), Image.LANCZOS))
+    os.remove(f)
+for a, ims in frames.items():
+    ms = {'idle': 334, 'run': 100}.get(a, 150)
+    ims[0].save(os.path.join(os.path.dirname(sheet_path), f'anim_{a}.gif'), save_all=True, append_images=ims[1:], duration=ms, loop=0)
 files = sorted(glob.glob(os.path.join(shots, '*.ppm')))
 cols, size = 8, 240
 rows = (len(files) + cols - 1) // cols

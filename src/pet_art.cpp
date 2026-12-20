@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 #include "avatar.h"
+#include "sprite_anim.h"
 #include "ui_aa.h"
 
 namespace pa {
@@ -204,6 +205,8 @@ const char* sitRender(Eyes eyes, Mouth mouth, uint8_t acc) {
 void drawRun(lgfx::LGFXBase* g, int x, int y, int s, int frame, bool flip, bool upsideDown) {
   if (realistic()) {
     // v3.9: the mockup's walking / belly-up Pepita (box 36 x 24 art px)
+    // v3.10: running = the asset pack's "run" loop (6 frames, 10 fps)
+    if (!upsideDown && anim::drawLoop("run", x + 18 * s, y + 24 * s, renderScale(s) * anim::kToRender, flip)) return;
     const char* n = upsideDown ? "morto" : "passeggiata";
     if (rnd::drawScaled(n, x + 18 * s, y + 24 * s, renderScale(s), 255, flip)) return;
     // Belly up, the painted ground shadow would float above her: clip it off.
@@ -253,6 +256,9 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth,
     // v3.9: the mockup render, bottom of the avatar box = her paws
     const char* n = sitRender(eyes, mouth, acc);
     const float rk = renderScale(s) * (n[0] == 'a' ? 0.72f : 1.0f);
+    const bool santa = (EventHat)pose.eventHat == EventHat::Santa && acc != 4 && acc != 5 && acc != 6 && acc != 8;
+    // v3.10: sitting quietly = the asset pack's "idle" loop (the Santa hat is fitted on the static pose)
+    if (n[0] == 'n' && !santa && anim::drawLoop("idle", x + 16 * s, y + 32 * s, rk * anim::kToRender)) return;
     if (rnd::drawScaled(n, x + 16 * s, y + 32 * s, rk)) {
       if (n[0] == 'n' && (EventHat)pose.eventHat == EventHat::Santa && acc != 4 && acc != 5 && acc != 6 && acc != 8)
         rnd::drawWith("santa", n, x + 16 * s, y + 32 * s, rk);   // the mockup's Santa hat

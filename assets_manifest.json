@@ -1,0 +1,992 @@
+{
+ "version": 1,
+ "about": "CavieBuddy asset manifest. Source of truth for tools/asset_pipeline (extract.py, build.py). status: ready = extracted and in the firmware; pending = visible on a board, not extracted yet (the firmware uses `fallback`); missing = asked for but not on any board.",
+ "display": {
+  "size": [
+   466,
+   466
+  ],
+  "safe_radius": 215,
+  "background": "black (AMOLED)"
+ },
+ "boards": {
+  "board_a": {
+   "file": "assets_src/boards/board_a.jpg",
+   "size": [
+    1536,
+    1024
+   ],
+   "title": "CavieBuddy 3.3 - Asset Pack (animazioni principali, espressioni, accessori, oggetti, icone)"
+  },
+  "board_b": {
+   "file": "assets_src/boards/board_b.jpg",
+   "size": [
+    1536,
+    1024
+   ],
+   "title": "CavieBuddy 3.3 - Sprites & Icons (pepita_actions, outfits, items, ui_icons, games_assets, fx)"
+  },
+  "board_c": {
+   "file": "assets_src/boards/board_c.jpg",
+   "size": [
+    1536,
+    1024
+   ],
+   "title": "CavieBuddy 3.3 - Sprites & UI (stati principali, scene di cura, umori, accessori)"
+  },
+  "board_d": {
+   "file": "assets_src/boards/board_d.jpg",
+   "size": [
+    1536,
+    1024
+   ],
+   "title": "CavieBuddy 3.3 - Sprites & Spritesheet (pose, camminata/corsa/salto, stati di cura)"
+  },
+  "board_e": {
+   "file": "assets_src/boards/board_e.jpg",
+   "size": [
+    1536,
+    1024
+   ],
+   "title": "CavieBuddy 3.3 - Sprite & UI (stati, animazioni, trucchi, scene di cura, cappelli)"
+  }
+ },
+ "pepita": {
+  "note": "Every frame is the same Cavalier: chestnut and white coat, long wavy ears, red collar, gold tag. Frames are cut at x3 (~240 px tall sitting), the scale of the home render.",
+  "states": {
+   "idle": "idle",
+   "running": "run",
+   "happy": "happy",
+   "curious": "curious",
+   "eating": "eat",
+   "sleeping": "sleep",
+   "jumping": "jump",
+   "barking": "bark"
+  },
+  "animations": [
+   {
+    "id": "idle",
+    "status": "ready",
+    "frames": 4,
+    "fps": 3,
+    "loop": true,
+    "source": {
+     "board": "board_a",
+     "band": [
+      110,
+      122,
+      625,
+      228
+     ],
+     "row": "Idle (4 frame)"
+    }
+   },
+   {
+    "id": "run",
+    "status": "ready",
+    "frames": 6,
+    "fps": 10,
+    "loop": true,
+    "source": {
+     "board": "board_a",
+     "band": [
+      110,
+      312,
+      625,
+      398
+     ],
+     "row": "Corsa (6 frame)"
+    }
+   },
+   {
+    "id": "happy",
+    "status": "pending",
+    "frames": 4,
+    "fps": 5,
+    "loop": true,
+    "fallback": "render felice",
+    "source": {
+     "board": "board_a",
+     "band": [
+      110,
+      200,
+      625,
+      315
+     ],
+     "min_h": 40,
+     "row": "Felice (4 frame)"
+    }
+   },
+   {
+    "id": "jump",
+    "status": "pending",
+    "frames": 4,
+    "fps": 8,
+    "loop": false,
+    "fallback": "render salta",
+    "source": {
+     "board": "board_a",
+     "band": [
+      110,
+      395,
+      625,
+      485
+     ],
+     "row": "Salto (4 frame)"
+    }
+   },
+   {
+    "id": "eat",
+    "status": "pending",
+    "frames": 4,
+    "fps": 4,
+    "loop": true,
+    "fallback": "render mangia",
+    "source": {
+     "board": "board_a",
+     "row": "Mangia (4 frame)",
+     "band": null
+    }
+   },
+   {
+    "id": "sleep",
+    "status": "pending",
+    "frames": 4,
+    "fps": 2,
+    "loop": true,
+    "fallback": "render stanca",
+    "source": {
+     "board": "board_a",
+     "row": "Dorme (4 frame)",
+     "band": null
+    }
+   },
+   {
+    "id": "curious",
+    "status": "pending",
+    "frames": 4,
+    "fps": 4,
+    "loop": true,
+    "fallback": "render curiosa",
+    "source": {
+     "board": "board_c",
+     "row": "Curiosa (4 frame), light background: needs its own threshold",
+     "band": null
+    }
+   },
+   {
+    "id": "bark",
+    "status": "pending",
+    "frames": 4,
+    "fps": 6,
+    "loop": false,
+    "fallback": "render abbaia",
+    "source": {
+     "board": "board_c",
+     "row": "Abbaia (4 frame)",
+     "band": null
+    }
+   }
+  ],
+  "more_on_boards": [
+   {
+    "id": "blink",
+    "status": "pending",
+    "board": "board_b/board_e",
+    "where": "Blink (3), Battito di ciglia (4f)",
+    "frames": 4,
+    "fallback": "idle without blink"
+   },
+   {
+    "id": "wag",
+    "status": "pending",
+    "board": "board_e",
+    "where": "Scodinzola (4f)",
+    "frames": 4,
+    "fallback": "idle"
+   },
+   {
+    "id": "breathe",
+    "status": "pending",
+    "board": "board_e",
+    "where": "Respiro (4f)",
+    "frames": 4,
+    "fallback": "idle"
+   },
+   {
+    "id": "walk",
+    "status": "pending",
+    "board": "board_d",
+    "where": "Camminata (8 frame)",
+    "frames": 8,
+    "fallback": "run"
+   },
+   {
+    "id": "run8",
+    "status": "pending",
+    "board": "board_c/board_d",
+    "where": "Corre (8 frame), sprite sheet example 8 x 128 px",
+    "frames": 8,
+    "fallback": "run"
+   },
+   {
+    "id": "jump6",
+    "status": "pending",
+    "board": "board_c/board_d/board_e",
+    "where": "Salta (6 frame)",
+    "frames": 6,
+    "fallback": "render salta"
+   },
+   {
+    "id": "play_ball",
+    "status": "pending",
+    "board": "board_b/board_e",
+    "where": "Gioca (4), Gioca con la pallina (6f)",
+    "frames": 6,
+    "fallback": "render gioca"
+   },
+   {
+    "id": "scratch",
+    "status": "pending",
+    "board": "board_b/board_e",
+    "where": "Si gratta (4)",
+    "frames": 4
+   },
+   {
+    "id": "sneeze",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Starnuto, Starnutisce (3)",
+    "frames": 3
+   },
+   {
+    "id": "yawn",
+    "status": "pending",
+    "board": "board_b",
+    "where": "Sbadiglia (3)",
+    "frames": 3
+   },
+   {
+    "id": "drink",
+    "status": "pending",
+    "board": "board_b",
+    "where": "Beve (6)",
+    "frames": 6
+   },
+   {
+    "id": "bath",
+    "status": "pending",
+    "board": "board_b/board_d",
+    "where": "Bagnetto (4), sequenza bagnetto (5)",
+    "frames": 5,
+    "fallback": "render bagnetto"
+   },
+   {
+    "id": "shake_water",
+    "status": "pending",
+    "board": "board_b/board_e",
+    "where": "Si scrolla (4/6f)",
+    "frames": 6
+   },
+   {
+    "id": "vet",
+    "status": "pending",
+    "board": "board_b/board_d",
+    "where": "Veterinario (4/5)",
+    "frames": 5,
+    "fallback": "render veterinario"
+   },
+   {
+    "id": "sick",
+    "status": "pending",
+    "board": "board_b",
+    "where": "Malata (3)",
+    "frames": 3,
+    "fallback": "render malata"
+   },
+   {
+    "id": "surprise",
+    "status": "pending",
+    "board": "board_b",
+    "where": "Sorpresa (3)",
+    "frames": 3,
+    "fallback": "render allerta"
+   },
+   {
+    "id": "cold",
+    "status": "pending",
+    "board": "board_c",
+    "where": "Brrr! (singolo)",
+    "frames": 1
+   },
+   {
+    "id": "welcome",
+    "status": "pending",
+    "board": "board_c",
+    "where": "Bentornato (singolo)",
+    "frames": 1,
+    "fallback": "render bentornato"
+   },
+   {
+    "id": "tricks",
+    "status": "pending",
+    "board": "board_e",
+    "where": "Seduta, Zampa, Rotola, Salta, Gira, Fai il morto, Abbaia (1 each)",
+    "frames": 7,
+    "fallback": "renders seduta..morto"
+   }
+  ]
+ },
+ "accessories": {
+  "note": "On the boards both as Pepita variants and as separate overlay PNGs; the firmware uses the mockup renders acc4..acc8 and the props atlas.",
+  "items": [
+   {
+    "id": "collar",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_d/board_e",
+    "where": "Accessori",
+    "fallback": "part of every frame"
+   },
+   {
+    "id": "bow_tie",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_d/board_e",
+    "where": "Accessori",
+    "fallback": "ic:: atlas"
+   },
+   {
+    "id": "bandana",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_d/board_e",
+    "where": "Accessori",
+    "fallback": "ic:: atlas"
+   },
+   {
+    "id": "beanie_glasses",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_d/board_e",
+    "where": "Accessori",
+    "fallback": "render acc4"
+   },
+   {
+    "id": "santa_hat",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_d/board_e",
+    "where": "Accessori",
+    "fallback": "render santa (from mockup)"
+   },
+   {
+    "id": "witch_hat",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_d/board_e",
+    "where": "Accessori",
+    "fallback": "procedural"
+   },
+   {
+    "id": "bunny_ears",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_d/board_e",
+    "where": "Accessori",
+    "fallback": "procedural"
+   },
+   {
+    "id": "party_hat",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_d/board_e",
+    "where": "Accessori",
+    "fallback": "render acc5"
+   },
+   {
+    "id": "flower_crown",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_d/board_e",
+    "where": "Accessori",
+    "fallback": "render acc6"
+   },
+   {
+    "id": "scarf",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_d/board_e",
+    "where": "Accessori",
+    "fallback": "render acc7"
+   },
+   {
+    "id": "raincoat",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_d/board_e",
+    "where": "Accessori",
+    "fallback": "render acc8"
+   },
+   {
+    "id": "crown",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_d/board_e",
+    "where": "Accessori",
+    "fallback": "procedural"
+   }
+  ]
+ },
+ "items": {
+  "items": [
+   {
+    "id": "bowl_food",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "bowl_water",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "bone",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "tennis_ball",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "frisbee",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "gift",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "bed",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "doghouse",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "rope_toy",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "duck",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "medkit",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "thermometer",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "sponge",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "bubbles",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "towel",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   },
+   {
+    "id": "vet_bag",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Oggetti e interazioni",
+    "fallback": "ic:: props atlas"
+   }
+  ]
+ },
+ "minigames": {
+  "note": "One sub-folder per game in assets_src/minigames/<game>/ when extracted; logic stays in src/games.cpp, drawing in src/ui_games.cpp.",
+  "items": [
+   {
+    "id": "ball",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "paw_tiles",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "grass",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "hole",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "cloud",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "ice_block",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "rock",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "firefly",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "coin",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "flag",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "snowflake",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "cone",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "hurdle",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "target",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "cookies",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "net",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "jar",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "maze",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "trophy",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   },
+   {
+    "id": "star",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Elementi dei minigiochi",
+    "fallback": "ic:: atlas / procedural"
+   }
+  ]
+ },
+ "ui": {
+  "items": [
+   {
+    "id": "paw",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "food",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "ball",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "sleep",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "heart",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "plus",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "gamepad",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "shop",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "calendar",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "stats",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "settings",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "mic",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "volume",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "wifi",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "sun",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "moon",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "home",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "play",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "prev",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "next",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "ok",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "cancel",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "info",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "level_badge",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "xp_badge",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "bars",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   },
+   {
+    "id": "ring",
+    "status": "pending",
+    "board": "board_a/board_b/board_c/board_e",
+    "where": "Icone UI / Indicatori",
+    "fallback": "ic:: atlas (assets/icons.png)"
+   }
+  ]
+ },
+ "effects": {
+  "items": [
+   {
+    "id": "hearts",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Indicatori e feedback (fx)",
+    "fallback": "procedural / ic:: atlas"
+   },
+   {
+    "id": "sparkles",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Indicatori e feedback (fx)",
+    "fallback": "procedural / ic:: atlas"
+   },
+   {
+    "id": "paws",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Indicatori e feedback (fx)",
+    "fallback": "procedural / ic:: atlas"
+   },
+   {
+    "id": "exclamation",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Indicatori e feedback (fx)",
+    "fallback": "procedural / ic:: atlas"
+   },
+   {
+    "id": "question",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Indicatori e feedback (fx)",
+    "fallback": "procedural / ic:: atlas"
+   },
+   {
+    "id": "zzz",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Indicatori e feedback (fx)",
+    "fallback": "procedural / ic:: atlas"
+   },
+   {
+    "id": "drops",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Indicatori e feedback (fx)",
+    "fallback": "procedural / ic:: atlas"
+   },
+   {
+    "id": "confetti",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Indicatori e feedback (fx)",
+    "fallback": "procedural / ic:: atlas"
+   },
+   {
+    "id": "level_up_banner",
+    "status": "pending",
+    "board": "board_a/board_b",
+    "where": "Indicatori e feedback (fx)",
+    "fallback": "procedural / ic:: atlas"
+   }
+  ]
+ },
+ "backgrounds": {
+  "items": [
+   {
+    "id": "home",
+    "status": "pending",
+    "board": "board_a/board_c",
+    "where": "Sfondi",
+    "fallback": "assets/room_*.jpg"
+   },
+   {
+    "id": "park",
+    "status": "pending",
+    "board": "board_a/board_c",
+    "where": "Sfondi",
+    "fallback": "assets/park.jpg"
+   },
+   {
+    "id": "snow",
+    "status": "pending",
+    "board": "board_a/board_c",
+    "where": "Sfondi",
+    "fallback": "assets/g_snow.jpg"
+   },
+   {
+    "id": "autumn",
+    "status": "pending",
+    "board": "board_a/board_c",
+    "where": "Sfondi",
+    "fallback": "none"
+   },
+   {
+    "id": "night",
+    "status": "pending",
+    "board": "board_a/board_c",
+    "where": "Sfondi",
+    "fallback": "assets/g_night.jpg"
+   }
+  ]
+ },
+ "missing": [
+  "the asset folder described on the boards (assets/pepita/*.png, ~454 files) was not provided: only the 5 board images (1536x1024 JPEG). Every sprite is cut from them."
+ ]
+}

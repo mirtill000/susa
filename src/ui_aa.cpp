@@ -442,16 +442,35 @@ const uint8_t* gData = nullptr;
 size_t gLen = 0;
 int gCount = 0;
 
+struct AnimEntry {
+  char name[12];
+  uint16_t first, frames, cellW, cellH;
+  uint8_t fps, flags;
+  uint16_t pad;
+};
+static_assert(sizeof(AnimEntry) == 24, "renders.bin animation entry");
+int gAnims = 0;
+
 struct Slot {
   int entry = -1;
   uint8_t* idx = nullptr;
+  size_t cap = 0;   // the buffer is reused while it is big enough (no malloc per frame)
   uint32_t used = 0;
 };
-constexpr int kSlots = 4;
+// 12 decoded sprites (~60 KB each in PSRAM): a whole animation plus the scene
+// renders around it stay decoded, so playing a loop never decodes again.
+constexpr int kSlots = 12;
 Slot gSlots[kSlots];
 uint32_t gTick = 0;
 
 const Entry* entry(int i) { return (const Entry*)(gData + 8) + i; }
+const AnimEntry* anim(int i) { return (const AnimEntry*)(gData + 8 + (size_t)gCount * sizeof(Entry)) + i; }
+
+int findAnim(const char* name) {
+  for (int i = 0; i < gAnims; ++i)
+    if (strncmp(anim(i)->name, name, sizeof(AnimEntry::name)) == 0) return i;
+  return -1;
+}
 
 int find(const char* name) {
   for (int i = 0; i < gCount; ++i)
@@ -469,16 +488,21 @@ const uint8_t* pixels(int i) {
   Slot* v = &gSlots[0];
   for (Slot& s : gSlots)
     if (s.used < v->used) v = &s;
-  free(v->idx);
-  v->idx = nullptr;
   v->entry = -1;
   const Entry* e = entry(i);
   const size_t n = (size_t)e->w * e->h;
+  uint8_t* buf = v->idx;
+  if (!buf || v->cap < n) {
+    free(v->idx);
+    v->idx = nullptr;
+    v->cap = 0;
 #ifdef ARDUINO
-  uint8_t* buf = (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    buf = (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 #else
-  uint8_t* buf = (uint8_t*)malloc(n);
+    buf = (uint8_t*)malloc(n);
 #endif
+    if (buf) v->idx = buf, v->cap = n;
+  }
   // the ~11 KB decompressor lives on the heap, never on the task stack
   auto* dec = (lgfx_tinfl_decompressor*)malloc(sizeof(lgfx_tinfl_decompressor));
   bool ok = buf && dec;
@@ -492,14 +516,12 @@ const uint8_t* pixels(int i) {
   }
   free(dec);
   if (!ok) {
-    free(buf);
 #ifdef ARDUINO
     Serial.printf("[ui] render %s: decode failed\n", e->name);
 #endif
     return nullptr;
   }
   v->entry = i;
-  v->idx = buf;
   v->used = ++gTick;
   return buf;
 }
@@ -514,11 +536,17 @@ bool begin() {
     return false;
   }
   gCount = gData[4] | gData[5] << 8;
-  if (8 + (size_t)gCount * sizeof(Entry) > gLen) gCount = 0;
+  gAnims = gData[6] | gData[7] << 8;
+  if (8 + (size_t)gCount * sizeof(Entry) + (size_t)gAnims * sizeof(AnimEntry) > gLen) gCount = gAnims = 0;
   for (int i = 0; i < gCount; ++i)
-    if (entry(i)->off + entry(i)->size > gLen) gCount = i;
+    if (entry(i)->off + entry(i)->size > gLen) {
+      gAnims = 0;   // a truncated pack: keep the sprites that are whole, drop the animations
+      gCount = i;
+    }
+  for (int i = 0; i < gAnims; ++i)
+    if (anim(i)->first + anim(i)->frames > gCount || !anim(i)->frames) gAnims = i;
 #ifdef ARDUINO
-  Serial.printf("[ui] %d mockup renders (%u KB)\n", gCount, (unsigned)(gLen / 1024));
+  Serial.printf("[ui] %d renders, %d animations (%u KB)\n", gCount, gAnims, (unsigned)(gLen / 1024));
 #endif
   return gCount > 0;
 }
@@ -615,6 +643,47 @@ bool drawWith(const char* name, const char* ref, int cx, int bottom, float scale
   const int left = flip ? (int)lroundf(cx - rw / 2 + rw - ox - ow) : (int)lroundf(cx - rw / 2 + ox);
   const int top = (int)lroundf(bottom - rh + (e->y - f->y) * scale);
   return drawScaled(name, left + ow / 2, top + oh, scale, alpha, flip);
+}
+
+bool animInfo(const char* name, AnimInfo& out) {
+  const int a = gData ? findAnim(name) : -1;
+  if (a < 0) return false;
+  const AnimEntry* e = anim(a);
+  out.first = e->first, out.frames = e->frames, out.cellW = e->cellW, out.cellH = e->cellH;
+  out.fps = e->fps, out.loop = e->flags & 1;
+  return true;
+}
+
+bool drawFrame(const char* name, int frame, int cx, int bottom, float scale, uint8_t alpha, bool flip) {
+  const int a = gData ? findAnim(name) : -1;
+  if (a < 0) return false;
+  const AnimEntry* an = anim(a);
+  frame = ((frame % an->frames) + an->frames) % an->frames;
+  const Entry* e = entry(an->first + frame);
+  char fn[sizeof(Entry::name) + 1] = {};
+  memcpy(fn, e->name, sizeof(Entry::name));
+  // the frame inside the cell, mirrored with it when flipped
+  const float left = cx - an->cellW * scale / 2, top = bottom - an->cellH * scale;
+  const float fx = flip ? an->cellW - e->x - e->w : e->x;
+  const int fcx = (int)lroundf(left + (fx + e->w / 2.0f) * scale);
+  const int fb = (int)lroundf(top + (e->y + e->h) * scale);
+  if (fabsf(scale - 1.0f) < 0.01f && !flip)
+    return draw(fn, (int)lroundf(left), (int)lroundf(top), alpha);   // 1:1: the frame's x, y are inside the cell
+  return drawScaled(fn, fcx, fb, scale, alpha, flip);
+}
+
+void cacheStats(int& slots, int& decoded, size_t& used, size_t& cap) {
+  slots = kSlots, decoded = 0, used = cap = 0;
+  for (const Slot& s : gSlots) {
+    cap += s.cap;
+    if (s.entry >= 0) ++decoded, used += (size_t)entry(s.entry)->w * entry(s.entry)->h;
+  }
+}
+
+void prefetch(const char* name) {
+  const int a = gData ? findAnim(name) : -1;
+  if (a < 0) return;
+  for (int f = 0; f < anim(a)->frames; ++f) pixels(anim(a)->first + f);
 }
 
 }  // namespace rnd

@@ -266,6 +266,7 @@ void UiRenderer::updateAnim(const PetState& s, const UiModel& m, uint32_t now) {
 // ============================================================================
 void UiRenderer::render(const PetState& s, const UiModel& m, uint32_t now) {
   const uint32_t t0 = micros();
+  anim::setClock(now);
   updateAnim(s, m, now);
   refreshCache(now);
 
@@ -925,7 +926,23 @@ bool UiRenderer::drawRenderScene(G* g, const PetState& s, const UiModel& m, uint
     aa::shadow(352, 346, 54, 8, 150);
     ic::draw(ic::Id::Medkit, 352, 308);
   }
-  if (!strncmp(n, "acc", 3)) rnd::drawScaled(n, 235, 383, 0.72f);   // accessory close-ups at the size of the home pose
+  // v3.10: the asset pack's animation of this state, where the pack has it
+  // (its frames stand on the render's ground line); else the static render
+  static const struct { const char* render; anim::Pet pet; } kAnimOf[] = {
+      {"normale", anim::Pet::Idle},     {"felice", anim::Pet::Happy}, {"curiosa", anim::Pet::Curious},
+      {"mangia", anim::Pet::Eating},    {"stanca", anim::Pet::Sleeping}, {"salta", anim::Pet::Jumping},
+      {"abbaia", anim::Pet::Barking}};
+  bool animated = false;
+  if (!santa)   // the Santa hat is fitted on the static "normale"
+    for (const auto& a : kAnimOf)
+      if (!strcmp(n, a.render) && petAnim_.play(a.pet, now)) {
+        petAnim_.update(now);
+        animated = petAnim_.draw(cx, ground, anim::kToRender);
+        break;
+      }
+  if (!animated) petAnim_.stop();
+  if (animated) {
+  } else if (!strncmp(n, "acc", 3)) rnd::drawScaled(n, 235, 383, 0.72f);   // accessory close-ups at the size of the home pose
   else rnd::draw(n);
   if (santa) {
     rnd::draw("santa");

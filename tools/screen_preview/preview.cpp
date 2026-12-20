@@ -452,5 +452,30 @@ int main() {
     ev("167_m_natale", events::Kind::Christmas, false, 0, Mood::Idle, 18);
     preview::wx.temp = 14;
   }
+
+  // v3.10: frames of the asset-pack animations (f_* -> docs/anim_*.gif, not in the sheet)
+  {
+    UiModel e = model();
+    PetState st = base();
+    st.mood = Mood::Idle;
+    gFakeMs = (gFakeMs / 1000 + 1) * 1000;
+    char nm[32];
+    for (int i = 0; i < 4; ++i) {   // idle: 3 fps
+      ui.render(st, e, gFakeMs + i * 334);
+      snprintf(nm, sizeof(nm), "f_idle_%d", i);
+      save(nm);
+    }
+    games::quit(); games::start(games::Kind::Catch, gFakeMs, 466, 466);
+    for (int i = 0; i < 120; ++i) { gFakeMs += 33; games::update(gFakeMs, none); }
+    gFakeMs = (gFakeMs / 1000 + 1) * 1000;
+    for (int i = 0; i < 6; ++i) {   // run: 10 fps
+      gFakeMs += 100;
+      games::update(gFakeMs, none);
+      ui.render(base(), e, gFakeMs);
+      snprintf(nm, sizeof(nm), "f_run_%d", i);
+      save(nm);
+    }
+    games::quit();
+  }
   return 0;
 }

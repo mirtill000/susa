@@ -6,6 +6,7 @@
 // -----------------------------------------------------------------------------
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "ui_icons_data.h"
@@ -60,4 +61,19 @@ bool drawScaled(const char* name, int cx, int bottom, float scale, uint8_t alpha
 // `name` placed as if it were part of `ref` drawn by drawScaled(ref, cx, bottom, scale, ..., flip)
 // (overlays cut in the screen coordinates of another render, e.g. the Santa hat on "normale")
 bool drawWith(const char* name, const char* ref, int cx, int bottom, float scale, uint8_t alpha = 255, bool flip = false);
+
+// v3.10: animations of the asset pack (tools/asset_pipeline). Each frame is a
+// sprite "<anim>.<n>" placed inside a common cell; the cell's bottom centre is
+// the anchor (her paws / the ground).
+struct AnimInfo {
+  int first = 0, frames = 0, cellW = 0, cellH = 0, fps = 0;
+  bool loop = false;
+};
+bool animInfo(const char* anim, AnimInfo& out);
+// Frame `frame` of `anim` with the cell's bottom centre at (cx, bottom).
+bool drawFrame(const char* anim, int frame, int cx, int bottom, float scale, uint8_t alpha = 255, bool flip = false);
+// Decodes every frame of `anim` into the PSRAM cache now (no stall later).
+void prefetch(const char* anim);
+// Decode cache: slots, slots in use, bytes of decoded pixels, bytes allocated.
+void cacheStats(int& slots, int& decoded, size_t& used, size_t& cap);
 }  // namespace rnd

@@ -1,4 +1,4 @@
-# CavieBuddy 3.9 – recap di funzionalità e schermate
+# CavieBuddy 3.10 – recap di funzionalità e schermate
 
 Questo documento descrive **ogni schermata** dell'orologio, cosa contiene, da
 dove si apre, gli stati possibili e le interazioni. Tra parentesi quadre c'è il
@@ -6,6 +6,13 @@ nome dell'anteprima corrispondente in `tools/screen_preview/shots/` (la si
 rigenera con `tools/screen_preview/build.sh`).
 
 ---
+
+## Novità 3.10 – animazioni dall'asset pack (fase 1)
+
+Pepita ora respira da ferma (idle, 4 frame) e corre davvero (6 frame) nei giochi
+e nelle scene di corsa, con i frame ritagliati dalle tavole dell'asset pack
+(collare rosso e medaglietta). Gli altri stati usano ancora le pose dei mockup.
+Dettagli in [ASSETS.md](ASSETS.md).
 
 ## Novità 3.9 – Pepita è quella dei mockup
 

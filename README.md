@@ -95,6 +95,19 @@ and gyroscope (auto-detected by M5Unified; see [Motion sensor](#motion-sensor)).
 - **Fix:** the seasonal note no longer overwrote the event field sent to
   Claude. It is now called `festivity`.
 
+**3.10 – asset pack, phase 1: animations.** The boards of the "CavieBuddy 3.3
+Asset Pack" are in `assets_src/boards/`, described by `assets_manifest.json`.
+`tools/asset_pipeline/` cuts the frames out of them (RGBA PNG originals +
+regular-grid sprite sheets) and packs them into `assets/renders.bin`; the new
+`anim::SpriteAnimator` (`src/sprite_anim.*`) plays them (frames, fps, loop or
+one-shot from the manifest, switched in real time with her state). Now in:
+**idle** (Home and wherever she sits quietly, 4 frames) and **run** (every
+game and scene where she runs, 6 frames). The other states keep the mockup
+renders until their frames are extracted. Details, sizes, frame maps and how to
+add sprites: [docs/ASSETS.md](docs/ASSETS.md).
+
+![idle](docs/anim_idle.gif) ![run](docs/anim_run.gif)
+
 **3.9 – Pepita is the dog of the mockups.** The procedural "plush" avatar is
 replaced by the Cavalier of the mockup images, cut out of them (×3
 super-resolution + background removal, see *Pepita from the mockups*). Every
@@ -567,7 +580,7 @@ the Cavalier of the mockup images, cut out of them.
 - `tools/render_lab/santa.py` cuts only the Santa hat out of the Christmas
   close-up and moves it onto the head of the home pose (similarity fitted on
   eyes and nose), so at Christmas the home shows the whole Pepita with the hat.
-- `tools/render_lab/pack.py` quantizes each sprite to its own 256-colour
+- `tools/asset_pipeline/build.py` (also run by `tools/render_lab/pack.py`) quantizes each sprite to its own 256-colour
   palette (imagequant) and zlib-packs them into `assets/renders.bin` ("RND1"),
   embedded in the firmware.
 

@@ -48,6 +48,8 @@
 #include "relax.h"
 #include "tools.h"
 #include "ui_renderer.h"
+#include "ui_aa.h"
+#include <esp_heap_caps.h>
 #include "voice.h"
 #include "weather.h"
 #include "web_portal.h"
@@ -1111,6 +1113,14 @@ void handleCommand(String line) {
                   (int)M5.getBoard(), gUi.width(), gUi.height(),
                   gUi.usingSprite() ? "sprite" : "direct", (unsigned long)gUi.frames(), gUiFps,
                   (unsigned long)gUi.lastFrameUs());
+    {
+      size_t used = 0, cap = 0;
+      int slots = 0, decoded = 0;
+      rnd::cacheStats(slots, decoded, used, cap);
+      Serial.printf("Sprites    : %d/%d decoded in PSRAM, %u KB in buffers (%u KB for the pixels), PSRAM free %u KB\n",
+                    decoded, slots, (unsigned)(cap / 1024), (unsigned)(used / 1024),
+                    (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+    }
     Serial.printf("UI task    : %s, stack %u bytes free, brightness %u\n",
                   gUiTask ? "running" : "NOT STARTED",
                   gUiTask ? (unsigned)uxTaskGetStackHighWaterMark(gUiTask) : 0u,

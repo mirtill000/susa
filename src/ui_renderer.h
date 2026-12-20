@@ -20,6 +20,7 @@
 #include "mjpeg_player.h"
 #include "pet_art.h"
 #include "pet_state.h"
+#include "sprite_anim.h"
 #include "tools.h"
 #include "weather.h"
 
@@ -310,6 +311,7 @@ class UiRenderer {
   uint32_t testUntilMs_ = 0;
   uint32_t frames_ = 0;
   uint8_t eventHat_ = 0;
+  anim::SpriteAnimator petAnim_;   // v3.10: Pepita's state animation on the home
   float parX_ = 0, parY_ = 0;      // home parallax from the tilt (-1..1)
   uint32_t lastFrameUs_ = 0;
   int w_ = 466, h_ = 466, cx_ = 233, cy_ = 233;
