@@ -95,6 +95,36 @@ and gyroscope (auto-detected by M5Unified; see [Motion sensor](#motion-sensor)).
 - **Fix:** the seasonal note no longer overwrote the event field sent to
   Claude. It is now called `festivity`.
 
+**3.5 – the arcade gets the new look.** The 14 mini-games follow the games
+mockups.
+
+![3.5: restyled mini-games, intro and "Bravo!" result](docs/novita_3_5.png)
+
+- **Painted backgrounds** (`tools/room_lab/build_games.py`): a summer meadow
+  (*Acchiappa la pallina*, *Corsa nel parco*, *Pepita equilibrista*, *Lancia il
+  frisbee*), a night garden with the moon (*Caccia alle lucciole*), a snowy
+  slope (*Slitta sulla neve*), a lawn of grass tiles (*Scava l'osso*) and a
+  wooden board (*Labirinto dell'osso*). The other games use the dark glass page.
+- **Shared HUD:** a stopwatch chip with the time left, a coloured arc on the
+  bezel, hearts for the lives, and translucent chips that stay readable on the
+  pictures.
+- **Glowing details:** fireflies, rhythm paws, lit Simon paws, the reflex ball,
+  bones and gifts glow; balls, trees and Pepita cast soft shadows.
+- **Per game:**
+  - *Riflessi*: Pepita peeks from below and the ball glows with rays ("ORA!").
+  - *Lancio rotante*: Pepita on the left watches a dial with the green zone
+    and a yellow pointer; the ball flies from her mouth.
+  - *Zampe in memoria*: four glossy paws in a 2 × 2 grid with a "3/5" counter.
+  - *Ritmo a quattro zampe*: glowing paws, "Combo xN" and "Perfetto!".
+  - *Labirinto*: raised wooden walls with shadows.
+  - *Equilibrista*: a danger gauge on top.
+  - *Pepita dice*: a purple speech bubble and a time bar.
+  - *Mano ferma*: a glossy bubble and an orange progress arc.
+  - Bigger Pepita in *Acchiappa la pallina* and on the sled.
+- **Intro** with the game's background, its level and your record; **result
+  screen** with the arched "Bravo!", rays, Pepita and the earned "+N XP" and
+  kibble.
+
 **3.4 – a cosy home and a glass UI.** The whole interface was redrawn
 following the new mockups.
 
@@ -219,8 +249,9 @@ src/
   mjpeg_player.*          optional MJPEG clips from LittleFS
 assets/pepita.avp         realistic Pepita artwork (39 layers, ~1 MB, linked into the firmware)
 assets/room_*.jpg park.jpg painted backgrounds (day / evening / night room, park)
+assets/g_*.jpg            painted backgrounds of the games (meadow, night, snow, lawn, board)
 tools/avatar_lab/         generator of the artwork (build_assets.py) and style studies
-tools/room_lab/           generator of the room and park backgrounds (build_rooms.py)
+tools/room_lab/           generators of the room / park (build_rooms.py) and game backgrounds (build_games.py)
 tools/relax_lab/          renders the relax sounds to WAV on a PC
 tools/screen_preview/     renders all screens to PNG on a PC (real UI code)
 tools/preview_sprites.py  renders sprite_data.h to PNG
@@ -385,7 +416,7 @@ tools/screen_preview/build.sh  # -> tools/screen_preview/shots/*.png, docs/scree
 ```
 
 It compiles the real `ui_renderer.cpp` / `ui_screens.cpp` / `ui_games.cpp` / `pet_art.cpp` / `ui_text.cpp` / `ui_kit.cpp` / `backdrop.cpp` against
-M5GFX's desktop backend and renders 113 scenes (`preview.cpp`). Edit the pixel
+M5GFX's desktop backend and renders 118 scenes (`preview.cpp`). Edit the pixel
 art in `src/sprite_data.h` and check it in seconds.
 
 ## The realistic avatar

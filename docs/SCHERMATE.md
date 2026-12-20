@@ -1,4 +1,4 @@
-# CavieBuddy 3.4 – recap di funzionalità e schermate
+# CavieBuddy 3.5 – recap di funzionalità e schermate
 
 Questo documento descrive **ogni schermata** dell'orologio, cosa contiene, da
 dove si apre, gli stati possibili e le interazioni. Tra parentesi quadre c'è il
@@ -51,6 +51,43 @@ sotto descrivono la grafica 3.3 (sfondi neri, card piatte), vale ora questo:
 - **Menu azioni** [37, 113]: 12 pulsanti (vedi §9).
 - **Pallini pagina:** ora sono 8 (Home, Stato, Agenda, Strumenti, Pomodoro,
   Memoria, Stile, Meteo).
+
+---
+
+## Novità 3.5 – minigiochi dai mockup
+
+- **Sfondi dipinti:**
+  - prato estivo per Acchiappa la pallina, Corsa, Equilibrista e Frisbee;
+  - giardino di notte per le Lucciole;
+  - pista innevata per la Slitta;
+  - prato a riquadri per Scava l'osso;
+  - tavola di legno per il Labirinto.
+
+  Gli altri giochi usano la pagina scura "vetro".
+- **Interfaccia comune:**
+  - in alto un chip con il cronometro e il tempo rimasto ("⏱ 00:30");
+  - un arco colorato sul bordo che si consuma;
+  - cuori per le vite;
+  - chip traslucidi con punteggio, round e lanci.
+- **Introduzione** [117, 118, 59, 95]:
+  - lo sfondo del gioco attenuato;
+  - l'icona in un disco di vetro;
+  - nome in giallo e "Lv.N";
+  - la spiegazione in un riquadro;
+  - Pepita e il chip "🏆 Record N".
+- **Risultato** [116]:
+  - raggi, coriandoli e stelle;
+  - il titolo ad arco "Bravo!" ("Ben fatto!", "Riprova!" con 0 punti);
+  - Pepita felice e il punteggio;
+  - "Nuovo record!";
+  - una pillola dorata "⭐ +N XP" e il chip delle crocchette "+N";
+  - in basso, "tocca per uscire".
+- **Zampe in memoria:** ora le zampe sono in una griglia 2 × 2 (in alto
+  rosa e blu, in basso verde e giallo).
+- **Riflessi** [114, 115]: Pepita sbuca dal basso; la pallina compare con un
+  alone e dei raggi.
+- **Lancio rotante** [54]: Pepita a sinistra e un quadrante a destra, con la
+  zona verde e la freccia gialla.
 
 ---
 
@@ -570,3 +607,4 @@ Barre colorate con "TEST" e i dati del display (4 s, comando seriale
 22. Configurazione (QR), aggiornamento OTA, toast, coriandoli del livello
 23. Pagine web: configurazione e pannello
 24. **v3.4** Level Up, Meteo, Impostazioni, Trucchi, titoli delle scene
+25. **v3.5** 14 giochi con sfondi dipinti, introduzione e risultato "Bravo!"

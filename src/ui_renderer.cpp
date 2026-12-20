@@ -1199,62 +1199,11 @@ void UiRenderer::drawVoice(G* g, const UiModel& m, uint32_t now) {
 
 void UiRenderer::drawGame(G* g, const PetState& s, const UiModel& m, uint32_t now) {
   const games::View& v = games::view();
-  const bool it = m.italian;
-  if (v.phase == games::Phase::Intro || v.phase == games::Phase::Result) kit::pageBg(g, cx_, cy_, w_ / 2);
-  g->setFont(kFontMed);
-  if (v.phase == games::Phase::Intro) {
-    drawGameIcon(g, (int)v.kind, cx_, 110, 56, false);
-    txt::drawCentered(g, games::name(v.kind, it), cx_, 175, kYellow);
-    g->setFont(kFontSmall);
-    txt::wrap(g, games::help(v.kind, it), cx_, cy_, 200, 210, 24, 3, kWhite, 9999, true, 320);
-    pa::drawSitting(g, cx_ - 48, 285, 3, pa::Eyes::Big, pa::Mouth::Tongue, m.accessory, false);
-    const int best = games::best(v.kind);
-    if (best) {
-      char rec[40];
-      if (games::lowerIsBetter(v.kind)) snprintf(rec, sizeof(rec), "Record: %d ms", best);
-      else snprintf(rec, sizeof(rec), "Record: %d", best);
-      txt::drawCentered(g, rec, cx_, 410, kDim);
-    }
-    return;
-  }
-  if (v.phase == games::Phase::Result) {
-    txt::drawCentered(g, it ? "Fine!" : "Done!", cx_, 112, kYellow);
-    char line[40];
-    switch (v.kind) {
-      case games::Kind::Catch: snprintf(line, sizeof(line), it ? "%d palline!" : "%d balls!", v.score); break;
-      case games::Kind::Reflex: snprintf(line, sizeof(line), "%d ms", v.score); break;
-      case games::Kind::Orbit: snprintf(line, sizeof(line), it ? "%d/%d centri" : "%d/%d hits", v.score, games::kOrbitThrows); break;
-      case games::Kind::Simon: snprintf(line, sizeof(line), it ? "%d di fila!" : "%d in a row!", v.score); break;
-      case games::Kind::Dig: snprintf(line, sizeof(line), it ? "%d punti" : "%d points", v.score); break;
-      case games::Kind::Runner: snprintf(line, sizeof(line), it ? "%d punti" : "%d points", v.score); break;
-      case games::Kind::Balance: snprintf(line, sizeof(line), it ? "%d biscotti!" : "%d treats!", v.score); break;
-      case games::Kind::Frisbee: snprintf(line, sizeof(line), "%d / %d", v.score, games::kFrisbeeThrows * 3); break;
-      case games::Kind::Says: snprintf(line, sizeof(line), it ? "%d mosse giuste" : "%d right moves", v.score); break;
-      case games::Kind::Fireflies: snprintf(line, sizeof(line), it ? "%d lucciole" : "%d fireflies", v.score); break;
-      case games::Kind::Steady: snprintf(line, sizeof(line), "%d s", v.score); break;
-      default: snprintf(line, sizeof(line), it ? "%d punti" : "%d points", v.score); break;
-    }
-    g->setFont(kFontBig);
-    txt::drawCentered(g, line, cx_, 168, kWhite);
-    int y = 204;
-    if (v.record) {
-      g->setFont(kFontMed);
-      txt::drawCentered(g, it ? "Nuovo record!" : "New record!", cx_, y, kPink);
-      y += 30;
-    }
-    if (v.coins) {
-      g->setFont(kFontMed);
-      snprintf(line, sizeof(line), "+%d", v.coins);
-      const int w = txt::width(g, line);
-      pa::drawIcon(g, pa::Icon::Coin, cx_ - w / 2 - 10, y - 8, 22, kYellow);
-      txt::draw(g, line, cx_ - w / 2 + 6, y, kYellow);
-    }
-    pa::drawSitting(g, cx_ - 64, 262, 4, pa::Eyes::Happy, pa::Mouth::Tongue, m.accessory, false,
-                    pa::Pose{(int8_t)roundf(sinf(now / 70.0f) * 2)});
-    kit::pill(g, cx_, 410, 150, 36, it ? "Tocca per uscire" : "Tap to exit");
-    return;
-  }
+  if (v.phase == games::Phase::Intro) return drawGameIntro(g, m, now);
+  if (v.phase == games::Phase::Result) return drawGameResult(g, s, m, now);
   switch (v.kind) {
+    case games::Kind::Catch: drawGameCatch(g, m, now); return;
+    case games::Kind::Reflex: drawGameReflex(g, m, now); return;
     case games::Kind::Orbit: drawGameOrbit(g, m, now); return;
     case games::Kind::Simon: drawGameSimon(g, m, now); return;
     case games::Kind::Dig: drawGameDig(g, m, now); return;
@@ -1269,51 +1218,6 @@ void UiRenderer::drawGame(G* g, const PetState& s, const UiModel& m, uint32_t no
     case games::Kind::Steady: drawGameSteady(g, m, now); return;
     default: break;
   }
-  if (v.kind == games::Kind::Catch) {
-    const uint32_t left = games::kCatchMs - min<uint32_t>(games::kCatchMs, now - v.phaseStartMs);
-    g->fillArc(cx_, cy_, 228, 220, -90, -90 + 360.0f * left / games::kCatchMs, kYellow);
-    char sc[8];
-    snprintf(sc, sizeof(sc), "%d", v.caught);
-    g->setFont(kFontBig);
-    txt::drawCentered(g, sc, cx_, 70, kWhite);
-    for (const auto& b : v.balls) {
-      if (b.active) pa::drawTennisBall(g, (int)b.x, (int)b.y, 13);
-    }
-    const int sc3 = 3, w = 36 * sc3, h = 24 * sc3;
-    static float lastX = cx_;
-    static bool facingLeft = false;
-    if (v.dogX < lastX - 0.5f) facingLeft = true;
-    else if (v.dogX > lastX + 0.5f) facingLeft = false;
-    lastX = v.dogX;
-    pa::drawRun(g, (int)v.dogX - w / 2, 330 - h / 2 + 8, sc3, (int)(now / 90), facingLeft);
-    if (now - v.lastHitMs < 300) {
-      g->setFont(kFontMed);
-      txt::drawCentered(g, "+1", (int)v.dogX, 290, kGreen);
-    }
-    return;
-  }
-  // Reflex
-  char rd[24];
-  snprintf(rd, sizeof(rd), "Round %d/%d", min(v.round + 1, games::kReflexRounds), games::kReflexRounds);
-  g->setFont(kFontSmall);
-  txt::drawCentered(g, rd, cx_, 80, kDim);
-  if (v.ballShown) {
-    pa::drawTennisBall(g, cx_, 190, 50);
-    g->setFont(kFontHuge);
-    txt::drawCentered(g, it ? "ORA!" : "NOW!", cx_, 300, kYellow);
-  } else {
-    g->setFont(kFontMed);
-    txt::drawCentered(g, v.falseStart ? (it ? "Troppo presto!" : "Too early!") : (it ? "Aspetta..." : "Wait..."),
-                      cx_, 190, v.falseStart ? kRed : kWhite);
-    pa::drawSitting(g, cx_ - 64, 225, 4, pa::Eyes::Big, pa::Mouth::Smile, m.accessory, false);
-  }
-  if (v.lastMs) {
-    char last[24];
-    snprintf(last, sizeof(last), "%lu ms", (unsigned long)v.lastMs);
-    g->setFont(kFontMed);
-    txt::drawCentered(g, last, cx_, 410, kGreen);
-  }
-  (void)s;
 }
 
 void UiRenderer::drawSetup(G* g, const UiModel& m) {

@@ -100,6 +100,8 @@ struct View {
   int score = 0;                // final score (meaning depends on the game)
   bool record = false;
   int coins = 0;                // golden kibble won
+  int xp = 0;                   // XP earned (result screen)
+  bool great = false;           // a great round (result screen)
   uint32_t flashMs = 0;         // last hit / miss feedback
   bool flashGood = false;
 

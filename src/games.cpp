@@ -20,7 +20,7 @@ uint32_t gLastMs = 0;
 uint32_t gNextSpawnMs = 0;
 constexpr uint32_t kIntroMs = 2200;
 constexpr float kDogY = 330;        // catch line
-constexpr float kCatchHalfW = 46;
+constexpr float kCatchHalfW = 54;   // v3.5: bigger Pepita on the meadow
 constexpr float kGravity = 1500;    // runner, px/s^2
 constexpr float kJumpV = 620;
 const uint16_t kSimonTones[4] = {392, 523, 659, 784};
@@ -231,6 +231,8 @@ void finish(uint32_t now) {
     if (gV.record) saveBest(gV.kind, gV.score);
   }
   gV.coins = coinsFor(gV.kind, gV.score);
+  gV.xp = (int)xp;
+  gV.great = great;
   gPet.addXp(xp);
   if (gV.coins) progress::addCoins(gV.coins);
   progress::trackScore(tag(gV.kind), gV.score);
@@ -326,8 +328,8 @@ bool updateOrbit(uint32_t now, float dt, const Input& in) {
 int simonPawAt(int x, int y) {
   const int dx = x - gW / 2, dy = y - gH / 2;
   if (dx * dx + dy * dy < 40 * 40) return -1;  // dead centre
-  if (abs(dy) > abs(dx)) return dy < 0 ? 0 : 2;  // 0 up, 1 right, 2 down, 3 left
-  return dx > 0 ? 1 : 3;
+  // v3.5: 2 x 2 layout. 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right
+  return (dy > 0 ? 2 : 0) + (dx > 0 ? 1 : 0);
 }
 
 bool updateSimon(uint32_t now, const Input& in) {

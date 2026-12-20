@@ -211,7 +211,18 @@ int main() {
     }
     ui.render(base(), m, gFakeMs); save("56_dig");
   }
-  playGame("57_runner", games::Kind::Runner, 140, none, 37);
+  {  // runner: a bot that jumps in time
+    games::quit(); games::start(games::Kind::Runner, gFakeMs, 466, 466);
+    for (int i = 0; i < 80; ++i) { gFakeMs += 33; games::update(gFakeMs, none); }
+    for (int i = 0; i < 150; ++i) {
+      gFakeMs += 33;
+      games::Input t;
+      for (const auto& o : games::view().obs)
+        if (o.active && o.type != 2 && o.x > games::kRunnerDogX + 30 && o.x < games::kRunnerDogX + 75) t.tapped = true;
+      games::update(gFakeMs, t);
+    }
+    ui.render(base(), m, gFakeMs); save("57_runner");
+  }
   playGame("58_rhythm", games::Kind::Rhythm, 120, none);
   games::quit(); games::start(games::Kind::Runner, gFakeMs, 466, 466); ui.render(base(), m, gFakeMs + 500); save("59_game_intro");
   games::quit();
@@ -340,5 +351,32 @@ int main() {
   shot("111_scene_eat_header", inScene(Activity::Eat, 1200), model());
   m = model(); m.page = Page::Timer; shot("112_pomodoro_idle", base(), m);
   m = model(); m.menuOpen = true; m.night = true; m.hour = 23; shot("113_menu_night", base(), m);
+
+  // v3.5: games restyle (reflex, intro, result)
+  {
+    m = model();
+    games::Input none;
+    games::quit(); games::start(games::Kind::Reflex, gFakeMs, 466, 466);
+    for (int i = 0; i < 80; ++i) { gFakeMs += 33; games::update(gFakeMs, none); }
+    for (int i = 0; i < 10; ++i) { gFakeMs += 33; games::update(gFakeMs, none); }
+    ui.render(base(), m, gFakeMs); save("114_game_reflex_wait");
+    for (int i = 0; i < 400 && !games::view().ballShown; ++i) { gFakeMs += 33; games::update(gFakeMs, none); }
+    gFakeMs += 66; games::update(gFakeMs, none);
+    ui.render(base(), m, gFakeMs); save("115_game_reflex_now");
+    // a full round of Catch with a bot under the balls -> result screen
+    games::quit(); games::start(games::Kind::Catch, gFakeMs, 466, 466);
+    for (int i = 0; i < 80; ++i) { gFakeMs += 33; games::update(gFakeMs, none); }
+    for (int i = 0; i < 1000 && games::view().phase == games::Phase::Running; ++i) {
+      gFakeMs += 33;
+      games::Input t; t.touching = true; t.x = 233;
+      float best = -1;
+      for (const auto& b : games::view().balls) if (b.active && b.y > best) { best = b.y; t.x = (int)b.x; }
+      games::update(gFakeMs, t);
+    }
+    ui.render(base(), m, gFakeMs + 900); save("116_game_result");
+    games::quit(); games::start(games::Kind::Catch, gFakeMs, 466, 466); ui.render(base(), m, gFakeMs + 500); save("117_game_intro_catch");
+    games::quit(); games::start(games::Kind::Fireflies, gFakeMs, 466, 466); ui.render(base(), m, gFakeMs + 500); save("118_game_intro_fireflies");
+    games::quit();
+  }
   return 0;
 }

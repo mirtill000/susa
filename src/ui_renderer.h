@@ -203,6 +203,19 @@ class UiRenderer {
   void drawGameSays(G* g, const UiModel& m, uint32_t now);
   void drawGameFireflies(G* g, const UiModel& m, uint32_t now);
   void drawGameSteady(G* g, const UiModel& m, uint32_t now);
+  void drawGameCatch(G* g, const UiModel& m, uint32_t now);
+  void drawGameReflex(G* g, const UiModel& m, uint32_t now);
+  void drawGameIntro(G* g, const UiModel& m, uint32_t now);
+  void drawGameResult(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  // Game HUD (v3.5): painted background, translucent chips, bezel arc, hearts.
+  bool gameBg(G* g, int backdropId);   // false = no picture (dark page drawn)
+  void shade(int x, int y, int w, int h, int r, int keep);
+  int hudChip(G* g, int cx, int cy, const char* text, uint16_t textColor, pa::Icon icon, uint16_t iconColor,
+              int h = 34, const lgfx::IFont* font = nullptr);
+  void hudTimer(G* g, int cx, int cy, uint32_t ms);
+  void bezel(G* g, float frac, uint16_t color);
+  void hudHearts(G* g, int cx, int cy, int n, int total, int size = 18);
+  void arcText(G* g, const char* t, int cx, int topY, float R, uint16_t color, uint16_t shadow);
   void drawWalk(G* g, const PetState& s, const UiModel& m, uint32_t now);
   void refreshCache(uint32_t now);
 
