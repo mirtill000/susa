@@ -228,7 +228,7 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth,
     auto L = [&](int id) { av::drawLayer(id, x, y, k, B, B); };
     auto ear = [&](int id, float pivX, float rot) {
       av::Place pl;
-      pl.x = x, pl.y = y, pl.k = k, pl.bw = B, pl.bh = B;
+      pl.x = x + (int)lroundf(pose.lookX), pl.y = y + (int)lroundf(pose.lookY), pl.k = k, pl.bw = B, pl.bh = B;
       pl.pivX = pivX, pl.pivY = av::kEarPivotY, pl.rot = rot, pl.sy = pose.earStretch;
       pl.filter = true;  // always bilinear: no change of look when they start to move
       av::draw(id, pl);
@@ -236,10 +236,13 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth,
     if (pose.tail != 127) L(I.tail[pose.tail < -0.5f ? 0 : pose.tail > 0.5f ? 2 : 1]);
     L(pose.pawUp ? I.bodyPaw : I.body);
     if (acc < 9 && I.neck[acc] >= 0) L(I.neck[acc]);
+    // The head (ears, face, hats) may turn a little towards the tilt: parallax.
+    const int hx = x + (int)lroundf(pose.lookX), hy = y + (int)lroundf(pose.lookY);
+    auto H = [&](int id) { av::drawLayer(id, hx, hy, k, B, B); };
     ear(I.earL, av::kEarPivotLX, pose.earL);
     ear(I.earR, av::kEarPivotRX, -pose.earR);
     if (pose.pawUp) L(I.paw);
-    L(I.head);
+    H(I.head);
     int e = 0;
     switch (eyes) {
       case Eyes::Happy: e = 1; break;
@@ -248,14 +251,14 @@ void drawSitting(lgfx::LGFXBase* g, int x, int y, int s, Eyes eyes, Mouth mouth,
       case Eyes::Sad: e = 4; break;
       default: break;
     }
-    L(I.eye[e]);
-    if (e == 0 && pose.lids >= 1 && pose.lids <= 2) L(I.lid[pose.lids - 1]);
-    L(I.mouth[(int)mouth & 3]);
-    if (acc == 4 || eyes == Eyes::Sunglasses) L(I.glasses);
+    H(I.eye[e]);
+    if (e == 0 && pose.lids >= 1 && pose.lids <= 2) H(I.lid[pose.lids - 1]);
+    H(I.mouth[(int)mouth & 3]);
+    if (acc == 4 || eyes == Eyes::Sunglasses) H(I.glasses);
     const bool hat = acc < 9 && I.hat[acc] >= 0;
-    if (hat) L(I.hat[acc]);
-    if (!hat && pose.eventHat && pose.eventHat < 5) L(I.eventHat[pose.eventHat]);
-    if (crown && !hat && !pose.eventHat) L(I.crown);
+    if (hat) H(I.hat[acc]);
+    if (!hat && pose.eventHat && pose.eventHat < 5) H(I.eventHat[pose.eventHat]);
+    if (crown && !hat && !pose.eventHat) H(I.crown);
     drawExtras(g, p, x, y, s, pose, true);
     return;
   }

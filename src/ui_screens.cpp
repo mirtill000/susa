@@ -22,6 +22,7 @@ using namespace uistyle;
 
 namespace {
 
+constexpr int kWalkBtnY = 400;
 constexpr int kRelaxChipY = 372;
 constexpr int kAgendaY0 = 124;
 constexpr int kAgendaRowH = 48;
@@ -170,6 +171,10 @@ HitResult UiRenderer::hitTest(const UiModel& m, int x, int y) const {
       } else if (x < 105 && abs(y - (cy_ - 30)) < 90) r.hit = Hit::Prev;
       else if (x > w_ - 105 && abs(y - (cy_ - 30)) < 90) r.hit = Hit::Next;
       else if (inCircle(x, y, cx_, cy_ - 20, 150)) r.hit = Hit::Center;
+      return r;
+    }
+    if (m.overlay == Overlay::Walk) {   // only the "Done" button
+      if (abs(y - kWalkBtnY) < 32 && abs(x - cx_) < 95) r.hit = Hit::Center;
       return r;
     }
     if (m.overlay == Overlay::Arcade || m.overlay == Overlay::Shop) {
@@ -567,6 +572,14 @@ void UiRenderer::drawWatchFace(G* g, const PetState& s, const UiModel& m, uint32
     y += 26;
     break;
   }
+  if (m.imu && m.stepsToday && y < 300) {   // today's steps
+    char st[24];
+    snprintf(st, sizeof(st), it ? "%u passi" : "%u steps", (unsigned)m.stepsToday);
+    g->setFont(kFontSmall);
+    pa::drawIcon(g, pa::Icon::Paw, cx_ - txt::width(g, st) / 2 - 14, y - 6, 16,
+                 m.stepsToday >= m.stepGoal ? kYellow : kGreen);
+    txt::drawCentered(g, st, cx_ + 4, y, kDim);
+  }
   // Pepita, small, at the bottom
   if (s.asleep || m.night) {
     pa::drawSleeping(g, cx_ - 54, 340, 3);
@@ -595,8 +608,69 @@ void UiRenderer::drawOverlay(G* g, const PetState& s, const UiModel& m, uint32_t
     case Overlay::Answer: drawAnswer(g, s, m, now); break;
     case Overlay::NoteView: drawNoteView(g, m); break;
     case Overlay::Relax: drawRelax(g, m, now); break;
+    case Overlay::Walk: drawWalk(g, s, m, now); break;
     default: break;
   }
+}
+
+// ---- Real walk with Pepita (steps from the motion sensor) -----------------------------------------
+void UiRenderer::drawWalk(G* g, const PetState& s, const UiModel& m, uint32_t now) {
+  const bool it = m.italian;
+  // Today's step goal around the bezel.
+  const float goal = min(1.0f, m.stepsToday / (float)max<uint32_t>(1, m.stepGoal));
+  g->fillArc(cx_, cy_, 228, 220, 0, 360, kFaint);
+  if (goal > 0) g->fillArc(cx_, cy_, 228, 220, -90, -90 + 360 * goal, goal >= 1 ? kYellow : kGreen);
+  g->setFont(kFontSmallBold);
+  txt::drawCentered(g, it ? "Passeggiata" : "Walk", cx_, 74, kGreen);
+  // The park: sky band, trees scrolling while you walk.
+  const bool moving = m.walkLastStepMs && now - m.walkLastStepMs < 2500;
+  const int top = 92, ground = 252;
+  for (int y = top; y < ground; y += 8) {
+    const int k = (y - top) * 40 / (ground - top);
+    g->fillRect(40, y, w_ - 80, 8, rgb(14, 30 + k / 2, 64 + k));
+  }
+  g->fillRect(40, ground, w_ - 80, 10, rgb(50, 110, 45));
+  static uint32_t scrollT = 0, lastNow = 0;
+  if (moving) scrollT += min<uint32_t>(100, now - lastNow);
+  lastNow = now;
+  const int off = (int)((scrollT / 7) % 600);
+  for (int i = 0; i < 4; ++i) {
+    const int tx = 520 - ((off + i * 150) % 600);
+    if (tx > 30 && tx < w_ - 30) pa::drawTree(g, tx, ground, 70 + (i % 2) * 24);
+  }
+  if (moving) {
+    const int sc = 3, w = 36 * sc, h = 24 * sc;
+    const int x = cx_ - w / 2 - 20, y = ground - h + 8;
+    pa::drawRun(g, x, y, sc, (int)(now / 130));
+    const int lx = x + 24 * sc, ly = y + 11 * sc;
+    for (int t = 0; t < 3; ++t) g->drawLine(lx + t, ly, cx_ + 120 + t, top + 6, kRed);
+  } else {
+    pa::Pose pose;
+    pose.tail = (int8_t)roundf(sinf(now / 90.0f) * 2);
+    pose.eventHat = eventHat_;
+    pa::drawSitting(g, cx_ - 64, ground - 120, 4, pa::Eyes::Big, pa::Mouth::Tongue, m.accessory, false, pose);
+    for (int t = 0; t < 3; ++t) g->drawLine(cx_ + 10 + t, ground - 62, cx_ + 120 + t, top + 6, kRed);
+  }
+  // Numbers
+  char b[32];
+  snprintf(b, sizeof(b), "%u", (unsigned)m.walkSteps);
+  g->setFont(kFontHuge);
+  txt::drawCentered(g, b, cx_, 314, kWhite);
+  g->setFont(kFontSmall);
+  txt::drawCentered(g, it ? "passi" : "steps", cx_, 336, kDim);
+  const uint32_t el = (now - m.walkStartMs) / 1000;
+  const float km = m.walkSteps * 0.72f / 1000.0f;
+  snprintf(b, sizeof(b), "%u:%02u   %.2f km", (unsigned)(el / 60), (unsigned)(el % 60), km);
+  g->setFont(kFontSmallBold);
+  txt::drawCentered(g, b, cx_, 362, kWhite);
+  if (m.walkSteps == 0 && el < 30) {
+    g->setFont(kFontSmall);
+    txt::drawCentered(g, it ? "Cammina con me!" : "Walk with me!", cx_, 112, kYellow);
+  }
+  g->fillRoundRect(cx_ - 80, kWalkBtnY - 22, 160, 44, 22, kGreen);
+  g->setFont(kFontMed);
+  txt::drawCentered(g, it ? "Fine" : "Done", cx_, kWalkBtnY + 8, kBlack);
+  (void)s;
 }
 
 void UiRenderer::drawArcade(G* g, const PetState& s, const UiModel& m, uint32_t now) {
@@ -613,9 +687,17 @@ void UiRenderer::drawArcade(G* g, const PetState& s, const UiModel& m, uint32_t 
   txt::drawCentered(g, games::name(k, it), cx_, cy_ + 72, locked ? kDim : kWhite);
   g->setFont(kFontSmall);
   char l[48];
+  if (k >= games::Kind::Maze) {   // motion game badge
+    const char* b = m.imu ? (it ? "inclina l'orologio" : "tilt the watch")
+                          : (games::needsMotion(k) ? (it ? "serve il giroscopio" : "needs the motion sensor")
+                                                   : (it ? "versione touch" : "touch version"));
+    txt::drawCentered(g, b, cx_, cy_ + 160, m.imu ? kBlue : kDim);
+  }
   if (locked) {
     snprintf(l, sizeof(l), it ? "Si sblocca al Lv.%u" : "Unlocks at Lv.%u", need);
     txt::drawCentered(g, l, cx_, cy_ + 100, kDim);
+  } else if (!m.imu && games::needsMotion(k)) {
+    txt::drawCentered(g, it ? "Sensore di movimento non trovato" : "No motion sensor found", cx_, cy_ + 100, kDim);
   } else {
     const int best = games::best(k);
     if (best) {
@@ -719,7 +801,8 @@ void UiRenderer::drawChallenges(G* g, const UiModel& m, uint32_t now) {
     const uint8_t pct = (uint8_t)min(100, c.progress * 100 / max<int>(1, c.target));
     bar(g, cx_ - 118, y + 38, 230, 10, pct, c.done ? kGreen : kYellow);
     char p[12];
-    snprintf(p, sizeof(p), "%u/%u", min(c.progress, c.target), c.target);
+    if (c.type == progress::Metric::Steps) snprintf(p, sizeof(p), "%u", (unsigned)min(c.progress, c.target) * 100);
+    else snprintf(p, sizeof(p), "%u/%u", min(c.progress, c.target), c.target);
     g->setFont(kFontSmall);
     txt::draw(g, p, cx_ + 122, y + 48, kDim);
   }
@@ -782,6 +865,12 @@ void UiRenderer::drawBriefing(G* g, const PetState& s, const UiModel& m, uint32_
            assist::count(assist::List::Reminders));
   g->setFont(kFontSmall);
   txt::drawCentered(g, cnt, cx_, y + 4, kYellow);
+  if (m.imu && m.stepsYesterday) {
+    y += 24;
+    snprintf(cnt, sizeof(cnt), it ? "Ieri: %u passi%s" : "Yesterday: %u steps%s", (unsigned)m.stepsYesterday,
+             m.stepsYesterday >= m.stepGoal ? (it ? " - obiettivo!" : " - goal!") : "");
+    txt::drawCentered(g, cnt, cx_, y + 4, kGreen);
+  }
   // Pepita's encouragement
   const int py = max(y + 26, 290);
   pa::drawSitting(g, cx_ - 140, py + 6, 2, pa::Eyes::Happy, pa::Mouth::Tongue, m.accessory, false);
@@ -818,14 +907,16 @@ void UiRenderer::drawNoteView(G* g, const UiModel& m) {
 
 // ---- Scenery ---------------------------------------------------------------------------------------
 void UiRenderer::drawSky(G* g, const UiModel& m, uint32_t now) {
+  // Parallax: the far sky slides against the tilt.
+  const int pdx = -(int)lroundf(parX_ * 18), pdy = -(int)lroundf(parY_ * 12);
   if (m.night) {
     av::setLight(av::lightFor(0, true, false));
     drawNightSky(g, now);
     if (pa::realistic()) {
-      av::glow(cx_ + 120, 130, 90, 120, 130, 170, 80);  // moon halo
+      av::glow(cx_ + 120 + pdx, 130 + pdy, 90, 120, 130, 170, 80);  // moon halo
       drawFireflies(now);
     }
-    pa::drawIcon(g, pa::Icon::Moon, cx_ + 120, 130, 30, rgb(240, 230, 180));
+    pa::drawIcon(g, pa::Icon::Moon, cx_ + 120 + pdx, 130 + pdy, 30, rgb(240, 230, 180));
     return;
   }
   if (!m.timeValid) return;
@@ -864,7 +955,7 @@ void UiRenderer::drawSky(G* g, const UiModel& m, uint32_t now) {
   // Sun along an arc from 6:00 (left) to 20:00 (right).
   if (!grey && h >= 6 && h <= 20) {
     const float p = (h - 6) / 14.0f;
-    const int sx = cx_ - (int)(cosf(p * kPi) * 165), sy = 190 - (int)(sinf(p * kPi) * 80);
+    const int sx = cx_ - (int)(cosf(p * kPi) * 165) + pdx, sy = 190 - (int)(sinf(p * kPi) * 80) + pdy;
     const bool warm = h < 8 || h > 17.5f;
     const uint16_t sc = warm ? rgb(255, 150, 60) : rgb(255, 220, 90);
     if (pa::realistic()) {
@@ -879,7 +970,7 @@ void UiRenderer::drawSky(G* g, const UiModel& m, uint32_t now) {
     for (int i = 0; i < 3; ++i) {
       const int span = w_ + 160;
       const int x = (int)((now / (60 + i * 25) + i * 170) % span) - 80;
-      pa::drawCloud(g, x, 128 + i * 26, 70 + i * 16, rgb(70 + i * 8, 74 + i * 8, 86 + i * 8));
+      pa::drawCloud(g, x + pdx * (i + 1) / 3, 128 + i * 26 + pdy / 2, 70 + i * 16, rgb(70 + i * 8, 74 + i * 8, 86 + i * 8));
     }
   }
 }
@@ -889,8 +980,8 @@ void UiRenderer::drawFireflies(uint32_t now) {
   static const int16_t base[][2] = {{95, 160}, {372, 128}, {352, 300}, {118, 318}, {300, 82}, {60, 240}};
   const float t = now / 1000.0f;
   for (int i = 0; i < 6; ++i) {
-    const int x = base[i][0] + (int)(sinf(t * 0.35f + i * 1.3f) * 22);
-    const int y = base[i][1] + (int)(cosf(t * 0.27f + i * 2.1f) * 16);
+    const int x = base[i][0] + (int)(sinf(t * 0.35f + i * 1.3f) * 22) - (int)lroundf(parX_ * (8 + i * 3));
+    const int y = base[i][1] + (int)(cosf(t * 0.27f + i * 2.1f) * 16) - (int)lroundf(parY_ * (6 + i * 2));
     const float pulse = 0.5f + 0.5f * sinf(t * (1.1f + i * 0.17f) + i);
     const uint8_t st = (uint8_t)(60 + pulse * 150);
     av::glow(x, y, 26, 110, 170, 40, st);

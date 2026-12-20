@@ -8,6 +8,7 @@
 #include "clock_service.h"
 #include "events.h"
 #include "games.h"
+#include "motion.h"
 #include "intents.h"
 #include "progress.h"
 #include "settings.h"
@@ -267,5 +268,63 @@ int main() {
   ev("80_event_valentine", events::Kind::Valentine, true, 2, Mood::Happy, 12);
   ev("81_event_birthday", events::Kind::PetBirthday, true, 1, Mood::Happy, 16);
   { UiModel e = model(); e.watchFace = true; e.eventKind = (uint8_t)events::Kind::Christmas; e.eventPeak = true; e.day = 25; e.wday = 5; shot("82_watch_face_christmas", base(), e); }
+
+  // v3.3: motion games, parallax, gestures, real walk
+  m = model(); m.imu = true; m.overlay = Overlay::Arcade;
+  s = base(); s.xp = 8 * 20 * 20;   // everything unlocked
+  m.overlaySel = (int)games::Kind::Maze - 1; shot("83_arcade_maze", s, m);
+  m.imu = false; m.overlaySel = (int)games::Kind::Says - 1; shot("84_arcade_says_no_imu", s, m);
+  auto playFn = [&](const char* name, games::Kind k, int frames, auto bot) {
+    games::quit();
+    games::start(k, gFakeMs, 466, 466);
+    games::Input none; none.imu = true;
+    for (int i = 0; i < 80; ++i) { gFakeMs += 33; games::update(gFakeMs, none); }
+    for (int i = 0; i < frames; ++i) {
+      gFakeMs += 33;
+      games::Input x; x.imu = true;
+      bot(x, i);
+      games::update(gFakeMs, x);
+    }
+    UiModel mm = model(); mm.imu = true;
+    ui.render(base(), mm, gFakeMs);
+    save(name);
+  };
+  playFn("85_game_maze", games::Kind::Maze, 45, [](games::Input& i, int) { i.tx = 0.5f; i.ty = 0.1f; });
+  playFn("86_game_balance", games::Kind::Balance, 300, [](games::Input& i, int) {
+    const games::View& v = games::view(); i.tx = max(-1.0f, min(1.0f, v.angle * 2.2f + v.angVel * 0.9f - 0.05f)); });
+  playFn("87_game_sled", games::Kind::Sled, 75, [](games::Input& i, int f) { i.tx = sinf(f / 15.0f) * 0.5f; });
+  playFn("88_game_frisbee_aim", games::Kind::Frisbee, 25, [](games::Input& i, int) { i.imu = false; i.touching = true; });
+  playFn("89_game_frisbee_flight", games::Kind::Frisbee, 30, [](games::Input& i, int f) {
+    if (f == 2) { i.gestures = motion::kFlick; i.flick = 0.55f; } });
+  playFn("90_game_frisbee_catch", games::Kind::Frisbee, 52, [](games::Input& i, int f) {
+    const games::View& v = games::view();
+    if (f == 2) { i.gestures = motion::kFlick; i.flick = ((v.zoneMin + v.zoneMax) / 2 - v.windM) / 48; } });
+  playFn("91_game_says", games::Kind::Says, 40, [](games::Input& i, int) {});
+  playFn("92_game_says_wrong", games::Kind::Says, 50, [](games::Input& i, int f) { if (f > 30) i.tx = 0.8f; });
+  playFn("93_game_fireflies", games::Kind::Fireflies, 120, [](games::Input& i, int f) { i.tx = sinf(f / 20.0f) * 0.5f; i.ty = cosf(f / 26.0f) * 0.4f; });
+  playFn("94_game_steady", games::Kind::Steady, 400, [](games::Input& i, int) {
+    const games::View& v = games::view(); i.tx = -v.driftX + 0.12f; i.ty = -v.driftY - 0.05f; });
+  {
+    games::quit(); games::start(games::Kind::Balance, gFakeMs, 466, 466);
+    UiModel mm = model(); mm.imu = true; ui.render(base(), mm, gFakeMs + 500); save("95_game_intro_balance");
+    games::quit();
+  }
+  // Home parallax and gestures
+  gFakeMs += 3000; ui.render(base(), model(), gFakeMs);   // let any idle quirk finish
+  m = model(); m.imu = true; m.tiltX = -1; m.tiltY = 0.4f; film("96_parallax_left", base(), m, 8);
+  m.tiltX = 1; m.tiltY = -0.4f; m.hour = 22; m.night = true; s = base(); film("97_parallax_right_night", s, m, 8);
+  m = model(); m.imu = true; s = base();
+  m.shakeOffMs = gFakeMs + 33; film("98_shake_off_water", inScene(Activity::Bath, 2500), m, 12);
+  m.shakeOffMs = 0; m.calledMs = gFakeMs + 33; film("99_double_tap_called", s, m, 8);
+  // Real walk
+  m = model(); m.imu = true; m.overlay = Overlay::Walk; m.walkStartMs = gFakeMs - 754000; m.walkSteps = 1284;
+  m.walkLastStepMs = gFakeMs + 20000; m.stepsToday = 4210; m.stepGoal = 6000;
+  shot("100_walk_live", base(), m);
+  m.walkStartMs = gFakeMs + 20000 - 6000; m.walkSteps = 0; m.walkLastStepMs = 0; m.stepsToday = 6420;
+  shot("101_walk_start_goal", base(), m);
+  m = model(); m.imu = true; m.watchFace = true; m.stepsToday = 7350; m.stepGoal = 6000; shot("102_watch_face_steps", base(), m);
+  m = model(); m.imu = true; m.overlay = Overlay::Briefing; m.stepsYesterday = 8120; m.stepGoal = 6000;
+  s = base(); strcpy(s.last_reply, "Ieri 8000 passi, che campionessa! Oggi pausa al parco?");
+  shot("103_briefing_steps", s, m);
   return 0;
 }

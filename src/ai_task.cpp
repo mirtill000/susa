@@ -15,6 +15,7 @@
 #include "config.h"
 #include "diary.h"
 #include "intents.h"
+#include "motion.h"
 #include "progress.h"
 #include "relax.h"
 #include "settings.h"
@@ -215,6 +216,9 @@ String briefingFacts() {
   }
   b += String("open to-dos: ") + assist::count(assist::List::Todo) + "; ";
   b += String("shopping items: ") + assist::count(assist::List::Shopping);
+  if (motion::present() && motion::stepsYesterday() > 0) {
+    b += String("; steps yesterday: ") + motion::stepsYesterday() + " (goal " + motion::stepGoal() + ")";
+  }
   return b;
 }
 
@@ -557,6 +561,8 @@ void printStatus() {
                   WiFi.localIP().toString().c_str(), WiFi.RSSI());
   }
   Serial.printf("Web panel  : %s\n", portal::panelInfo().c_str());
+  Serial.printf("Motion     : %s, steps today %u, yesterday %u\n", motion::chipName(),
+                (unsigned)motion::stepsToday(), (unsigned)motion::stepsYesterday());
   tm t;
   if (clk::localTime(t)) {
     Serial.printf("Clock      : %02d:%02d %s%s\n", t.tm_hour, t.tm_min,

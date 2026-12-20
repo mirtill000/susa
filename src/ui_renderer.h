@@ -25,7 +25,7 @@
 enum class Page : uint8_t { Home = 0, Needs, Agenda, Tools, Timer, Memory, Style, Count };
 
 // Full-screen panels opened from the menu (or by events) on top of the pages.
-enum class Overlay : uint8_t { None = 0, Arcade, Shop, Challenges, Briefing, Answer, NoteView, Relax };
+enum class Overlay : uint8_t { None = 0, Arcade, Shop, Challenges, Briefing, Answer, NoteView, Relax, Walk };
 
 constexpr int kMenuItems = 11;
 constexpr int kAgendaTabs = 5;   // notes, shopping, to-do, reminders, calendar
@@ -59,6 +59,15 @@ struct UiModel {
   uint8_t eventHat = 0;           // pa::EventHat of the seasonal event (0 = none)
   uint8_t eventKind = 0;          // events::Kind
   bool eventPeak = false;         // the big day itself
+  // Motion (v3.3)
+  bool imu = false;               // accelerometer present
+  float tiltX = 0, tiltY = 0;     // smoothed tilt for the home parallax (-1..1)
+  uint32_t shakeOffMs = 0;        // Pepita shakes off the water (shake after the bath)
+  uint32_t calledMs = 0;          // double tap on the glass: she turns and barks
+  bool dnd = false;               // face down: do not disturb, she sleeps
+  uint32_t stepsToday = 0, stepsYesterday = 0, stepGoal = 6000;
+  uint32_t walkStartMs = 0, walkSteps = 0;   // live real walk (Overlay::Walk)
+  uint32_t walkLastStepMs = 0;              // last time the walk count went up
   char noteText[assist::kTextBytes] = {0};  // NoteView
   bool voiceRecording = false;
   bool voiceWaiting = false;      // clip sent, waiting for transcript/reply
@@ -90,6 +99,7 @@ class UiRenderer {
  public:
   bool begin();
   void render(const PetState& s, const UiModel& m, uint32_t nowMs);
+  void yawn(uint32_t nowMs);                   // stretch and yawn (woken up)
 
   // ---- Hit testing (screen coordinates) ----
   // Pages Agenda/Tools and all overlays.
@@ -160,6 +170,14 @@ class UiRenderer {
   void drawGameRunner(G* g, const UiModel& m, uint32_t now);
   void drawGameRhythm(G* g, const UiModel& m, uint32_t now);
   void drawGameIcon(G* g, int kind, int cx, int cy, int size, bool locked);
+  void drawGameMaze(G* g, const UiModel& m, uint32_t now);
+  void drawGameBalance(G* g, const UiModel& m, uint32_t now);
+  void drawGameSled(G* g, const UiModel& m, uint32_t now);
+  void drawGameFrisbee(G* g, const UiModel& m, uint32_t now);
+  void drawGameSays(G* g, const UiModel& m, uint32_t now);
+  void drawGameFireflies(G* g, const UiModel& m, uint32_t now);
+  void drawGameSteady(G* g, const UiModel& m, uint32_t now);
+  void drawWalk(G* g, const PetState& s, const UiModel& m, uint32_t now);
   void refreshCache(uint32_t now);
 
   // Pieces
@@ -238,6 +256,7 @@ class UiRenderer {
   uint32_t testUntilMs_ = 0;
   uint32_t frames_ = 0;
   uint8_t eventHat_ = 0;
+  float parX_ = 0, parY_ = 0;      // home parallax from the tilt (-1..1)
   uint32_t lastFrameUs_ = 0;
   int w_ = 466, h_ = 466, cx_ = 233, cy_ = 233;
   Anim a_;

@@ -10,7 +10,9 @@
 namespace progress {
 
 enum class Metric : uint8_t {
-  Games = 0, Pomodoro, Walk, Bath, Pet, Water, Note, Trick, CatchScore, Feed, Count
+  Games = 0, Pomodoro, Walk, Bath, Pet, Water, Note, Trick, CatchScore, Feed,
+  Steps,          // real steps (x100), only with a motion sensor
+  Count
 };
 
 struct Challenge {
@@ -39,6 +41,8 @@ void addCoins(int n);
 bool spend(int n);
 void track(Metric m, int amount = 1);
 void trackScore(const char* game, int score);
+void setStepsAvailable(bool on);  // before begin(): step challenges only with an IMU
+void setSteps(uint32_t stepsToday);  // UI task, every few seconds
 void newDayIfNeeded();        // UI task, once a second
 void challengeText(const Challenge& c, bool italian, char* buf, size_t size);
 

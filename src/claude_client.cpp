@@ -17,6 +17,7 @@
 #include <new>
 
 #include "events.h"
+#include "motion.h"
 #include "clock_service.h"
 #include "config.h"
 #include "net_http.h"
@@ -83,7 +84,13 @@ void ClaudeClient::setPersona(const Persona& p) {
        "GAME: comment the score of the arcade game in field game (catch: balls caught, 8+ is "
        "great; reflex: milliseconds, under 300 is great; orbit: hits out of 10; simon: "
        "sequence remembered, 7+ is great; dig: points, 12+ is great; runner: points, 30+ is "
-       "great; rhythm: points); POMODORO: the owner finished a focus session, "
+       "great; rhythm: points; maze: 10 per bone plus seconds left, 60+ is great; balance: treats stacked on the nose, "
+       "12+ is great; sled: points, 30+ is great; frisbee: points out of 15, 10+ is great; says: "
+       "\"Pepita says\" moves done right, 12+ is great; firefly: fireflies caught, 20+ is great; "
+       "steady: seconds with a steady hand, 40+ is great); WALK with field walk_steps: you "
+       "really walked with the owner (the watch counted the steps): never refuse it, be happy "
+       "and mention the steps or the distance; field steps_today: the owner's steps today, "
+       "praise an active day or suggest a little walk when the day was lazy; POMODORO: the owner finished a focus session, "
        "cheer and suggest a short break; MORNING: greet the new day; CHECK_IN: speak "
        "spontaneously about your state, the time of day or something you remember; "
        "BUTTON_PRESS: a poke, tiny reaction. At night be sleepy and whisper. "
@@ -107,7 +114,7 @@ void ClaudeClient::setPersona(const Persona& p) {
        "\"YYYY-MM-DD HH:MM\" local time for reminders (use date and time from the "
        "snapshot; \"\" otherwise); reply confirms it. Otherwise action.type = none. "
        "If field action_done is present the watch already did it: just confirm it warmly "
-       "and set action.type none. Use weather and the date when relevant. If field event is "
+       "and set action.type none. Use weather and the date when relevant. If field festivity is "
        "present a festivity is on (Christmas, Halloween, a birthday...): add a festive touch now "
        "and then, warmer on the big day, without repeating it in every reply.";
   system_ = s;
@@ -168,7 +175,10 @@ String ClaudeClient::buildUserTurn(const PetState& s, const AskContext& ctx) con
     doc["score"] = ctx.value;
   } else if (ctx.event == PetEvent::Pomodoro) {
     doc["sessions_today"] = ctx.value;
+  } else if (ctx.event == PetEvent::Walk && ctx.value > 0) {
+    doc["walk_steps"] = ctx.value;
   }
+  if (motion::present() && motion::stepsToday() > 0) doc["steps_today"] = motion::stepsToday();
   doc["hunger"] = s.hunger;
   doc["happiness"] = s.happiness;
   doc["energy"] = s.energy;
@@ -206,7 +216,7 @@ String ClaudeClient::buildUserTurn(const PetState& s, const AskContext& ctx) con
   {
     char ev[96];
     events::promptNote(ev, sizeof(ev));
-    if (ev[0]) doc["event"] = ev;
+    if (ev[0]) doc["festivity"] = ev;   // "event" is the PetEvent above
   }
   doc["daypart"] = ctx.night ? "night" : (ctx.evening ? "bedtime soon" : clk::dayPartName(clk::dayPart()));
   if (s.age_minutes > s.last_walk_age) {

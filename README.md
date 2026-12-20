@@ -53,6 +53,48 @@ away (panel → *Aspetto di Pepita*).
   - Settings are no longer read inside the pet lock.
   - PSRAM is cleaned up properly if the avatar fails to load.
 
+**3.3 – the watch feels you move.** The firmware now uses the accelerometer
+and gyroscope (auto-detected by M5Unified; see [Motion sensor](#motion-sensor)).
+
+![3.3: tilt games, parallax, shake after the bath, real walk, steps](docs/novita_3_3.png)
+
+- **7 motion games** in the arcade, now with 14 games:
+  - *Labirinto dell'osso* (Lv.2): roll the ball through 3 mazes to the bone.
+    Watch out for the holes.
+  - *Pepita equilibrista* (Lv.3): a tower of treats on her nose. Tilt to keep
+    it standing in the wind.
+  - *Slitta sulla neve* (Lv.4): steer the sled downhill. Dodge trees and
+    snowmen, grab kibble and gifts. 3 lives.
+  - *Lancia il frisbee* (Lv.2): snap your wrist, and the strength sets the
+    distance. Land it in the zone and she catches it in mid-air.
+  - *Pepita dice* (Lv.5): tilt left, right or forward, shake, twist. Do it only
+    when the bubble says "Pepita dice".
+  - *Caccia alle lucciole* (Lv.1): move the net and catch fireflies while they
+    glow. The golden one is worth 3.
+  - *Mano ferma* (Lv.1): keep the bubble inside a ring that keeps shrinking.
+- **Parallax home:** the sky, the moon and the props slide against the tilt.
+  Pepita turns her head towards it.
+- **Gestures with Pepita:**
+  - Shake the watch after the bath and she shakes the water off.
+  - Rock it gently in the evening and she falls asleep with the lullaby.
+  - Knock twice on the glass and she turns and barks.
+- **Face down = do not disturb:** muted, screen off, Pepita sleeps. Turn it back
+  up and she wakes with a yawn.
+- **Raise to wake** (a double tap also works).
+- **Quick gestures:**
+  - Shake on the dice tool to roll.
+  - Snap the wrist to dismiss a notification or a panel.
+  - Twist the wrist to snooze a reminder by 10 minutes.
+- **Real walks and steps:**
+  - A pedometer counts today's steps (and keeps yesterday's).
+  - *Passeggiata* opens a live walk screen: Pepita trots on the leash while
+    you walk, with steps, time, distance and the daily goal (6000) on the bezel.
+  - At the end you earn XP and kibble, and Claude comments on the walk.
+  - Also new: a *Cammina N passi* daily challenge, steps on the watch face,
+    and yesterday's steps in the morning briefing.
+- **Fix:** the seasonal note no longer overwrote the event field sent to
+  Claude. It is now called `festivity`.
+
 ## Features
 
 | | |
@@ -73,7 +115,7 @@ away (panel → *Aspetto di Pepita*).
 
 | | |
 |---|---|
-| **Arcade room** (B → *Sala giochi*) | 7 games, unlocked by level: *Acchiappa la pallina*, *Riflessi* (Lv.1), *Lancio rotante* (Lv.2: the aim spins around Pepita, tap when it points at the bone), *Zampe in memoria* (Simon, Lv.3), *Scava l'osso* (dig a 5×5 garden, numbers tell how far the bone is, Lv.4), *Corsa nel parco* (runner, tap to jump, Lv.6), *Ritmo a quattro zampe* (tap on the beat, Lv.8). Records in NVS, Claude comments every score |
+| **Arcade room** (B → *Sala giochi*) | 7 touch games (plus 7 motion games in 3.3), unlocked by level: *Acchiappa la pallina*, *Riflessi* (Lv.1), *Lancio rotante* (Lv.2: the aim spins around Pepita, tap when it points at the bone), *Zampe in memoria* (Simon, Lv.3), *Scava l'osso* (dig a 5×5 garden, numbers tell how far the bone is, Lv.4), *Corsa nel parco* (runner, tap to jump, Lv.6), *Ritmo a quattro zampe* (tap on the beat, Lv.8). Records in NVS, Claude comments every score |
 | **Kibble coins** | Earned in games (max 12 per round), from care actions, daily challenges and gifts. Spent in the shop and at the vet (10) |
 | **Daily challenges + streak** | 3 new challenges every day (water, meals, walks, notes, game scores…). +10 coins each, a bonus when all 3 are done, a streak counter for consecutive days |
 | **Livelier animations** | Tail wagging, blinking, head tilt, sniffing, scratching, stretching, yawning, a bounce when you tap her, 7 tricks (*seduta*, *zampa*, *rotola*, *salta*, *abbaia*, *gira*, *fai il morto*) |
@@ -112,8 +154,9 @@ src/
   voice.*                 push-to-talk recording (PSRAM) + speech-to-text upload
   net_http.*              HTTPS POST on ESP-IDF esp_http_client (verified TLS)
   companion.*             day/night transitions, reminders, needs -> questions, Pomodoro
-  games.*                 the 7 games (logic, records, rewards)
+  games.*                 the 14 games (logic, records, rewards)
   ui_games.cpp            drawing of the arcade games
+  motion.*                IMU: tilt, gestures, pedometer (UI task, ~100 Hz)
   ui_screens.cpp          agenda, tools, watch face, arcade, shop, challenges,
                           briefing, answers, sky/weather/seasons, decor
   ui_style.h              shared colours, fonts and timings
@@ -271,8 +314,22 @@ for the StopWatch.
 | Relax | arrows = choose the sound (switches at once while playing), tap the centre = play / stop, *Timer* chip = off → 15 → 30 → 60 min, *Vol* chip = 3 levels. Sounds keep playing when you leave the screen |
 | Reminder notice | ✓ = done, +10' = snooze 10 minutes |
 | Power button click | back to Home / quit a game |
+| Walk screen | *Fine* or the power button ends the walk (A/B do nothing, so a sleeve cannot end it) |
 
 The screen dims after 45 s (very dim at night); the first touch only wakes it.
+
+**Gestures** (only when a motion sensor is found):
+
+| Gesture | Action |
+|---|---|
+| Raise the wrist / double tap | wake the screen |
+| Face down on the table | do not disturb: muted, screen off, Pepita sleeps; face up = awake |
+| Double tap on the glass (home) | call Pepita: she turns and barks |
+| Shake (home, within 2 min of the bath) | she shakes the water off |
+| Gentle rocking for a few seconds (home) | evening: she falls asleep and the lullaby starts; daytime: she enjoys it |
+| Shake (Tools → dice) | roll the dice / flip the coin |
+| Wrist snap | dismiss a notification (not questions or reminders) or close an answer / briefing / note |
+| Wrist twist (reminder on screen) | snooze 10 minutes |
 
 ## Screen previews on a PC
 
@@ -283,7 +340,7 @@ tools/screen_preview/build.sh  # -> tools/screen_preview/shots/*.png, docs/scree
 ```
 
 It compiles the real `ui_renderer.cpp` / `ui_screens.cpp` / `ui_games.cpp` / `pet_art.cpp` / `ui_text.cpp` against
-M5GFX's desktop backend and renders 82 scenes (`preview.cpp`). Edit the pixel
+M5GFX's desktop backend and renders 103 scenes (`preview.cpp`). Edit the pixel
 art in `src/sprite_data.h` and check it in seconds.
 
 ## The realistic avatar
@@ -385,10 +442,51 @@ This writes `relax_1.wav` … `relax_6.wav` (40 s each).
 - **Gift:** on the big day, between 8:00 and 22:00, she greets you once per
   event and year with golden kibble (30–80). The gift is saved in NVS
   namespace `events`.
-- **Claude:** gets an `event` field ("Christmas season", "today is YOUR
+- **Claude:** gets a `festivity` field ("Christmas season", "today is YOUR
   birthday: you turn 2"…).
 - **Watch face:** shows the event's name on the big day.
 - **Turn off:** panel → *Eventi stagionali*.
+
+## Motion sensor
+
+M5Unified probes the internal I²C bus at boot (BMI270, LSM6DS3TR-C, MPU6886…).
+`status` and `imu` print what was found. If no sensor is found, the motion
+features hide themselves:
+
+- the motion games use touch instead (the finger's offset from the centre acts
+  as the tilt; for the frisbee, hold and release);
+- *Pepita dice* is locked;
+- *Passeggiata* is the usual virtual walk.
+
+`src/motion.cpp` runs in the UI task. Between frames it samples the sensor
+about every 10 ms, so there is no second task on the I²C bus that the touch
+and the power chip also use.
+
+- **Tilt:** gravity low-passed over 90 ms, slower during jolts so a knock does
+  not move it. Games take the pose you hold when they start as "level".
+- **Gestures:**
+  - **Shake:** 3 jolts over 0.9 g within a second.
+  - **Snap:** a gyro burst over 260 °/s around the y/z axes. Its peak sets the
+    strength, 0–1.
+  - **Twist:** the forearm axis one way and back within 0.7 s.
+  - **Double tap:** two jerks over 0.45 g, 110–500 ms apart, with the watch
+    otherwise still.
+  - **Rocking:** 6 regular half-swings (0.3–1.8 s each) with no steps.
+  - **Face down:** screen down and still for 1.2 s.
+  - **Raise:** the screen turns up after hanging, then stops.
+- **Steps:** peaks of the band-passed acceleration magnitude, 0.28–1.8 s
+  apart. Only a regular rhythm counts: the first 6 steps are confirmed
+  together, shakes are ignored. Today and yesterday are kept in NVS namespace
+  `motion`, saved every 250 steps or 10 minutes.
+
+**Axis check:** the sensor can be mounted rotated. Type `imu` on the serial
+console and tilt the watch:
+
+- right side down must make `x` go **+**;
+- bottom edge (6 o'clock) down must make `y` go **+**.
+
+If it doesn't, `imu axes N` fixes it (bit0 swaps x/y, bit1 −x, bit2 −y,
+bit3 −z). It is saved.
 
 ## MJPEG clips (optional)
 
@@ -422,6 +520,10 @@ New in 3.2: `relax <rain|waves|noise|fire|lullaby|breath|stop>` and
 `event <xmas|newyear|valentine|easter|halloween|bday|owner|off> [peak]`. Add
 `peak` to simulate the big day, including the greeting and the gift (once a
 year).
+
+New in 3.3: `imu [axes N]`, `gesture <shake|flick|tap|rock|down|up|raise|twist>`
+(inject a gesture, also without a sensor) and `steps <n>` (add steps, e.g. during
+a walk).
 
 ### Voice commands handled on the watch
 
@@ -483,6 +585,15 @@ note", "remind me at 6 pm to…", "add milk to the shopping list") work as well.
   - **Relax sounds.** They were checked only as WAV renders on a PC (levels,
     no clipping). How loud they are on the little speaker still has to be
     heard.
+- 3.3 has not been tried on the watch yet:
+  - **The motion sensor itself.** M5Unified's board table has no StopWatch-specific
+    entry for the IMU: it probes the usual chips on the internal bus. Check
+    `status` / `imu`, and the axis signs as described above.
+  - **Thresholds.** Gesture and step thresholds were tuned on simulated
+    signals, not on a wrist. If shakes or steps are missed or over-counted,
+    the constants are at the top of each detector in `src/motion.cpp`.
+- Do not disturb mutes the reminders and alarms as well. They are kept and
+  shown when you turn the watch up.
 - Relax sounds play even when the chimes are muted (B hold), because you
   started them on purpose. Muting stops them for a moment, and the next block
   starts them again.

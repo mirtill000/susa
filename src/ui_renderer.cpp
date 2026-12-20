@@ -195,6 +195,11 @@ int UiRenderer::dogScale(const PetState& s) const {
   }
 }
 
+void UiRenderer::yawn(uint32_t now) {
+  a_.quirk = Quirk::Yawn;
+  a_.quirkStartMs = now;
+}
+
 // ---- Animation state -------------------------------------------------------------------
 void UiRenderer::updateAnim(const PetState& s, const UiModel& m, uint32_t now) {
   // Idle quirks: a sneeze, a scratch, chasing the tail, a yawn.
@@ -243,6 +248,9 @@ void UiRenderer::render(const PetState& s, const UiModel& m, uint32_t now) {
   av::setLight(av::neutralLight());
   pa::setRealistic(!m.pixelArt);
   eventHat_ = m.eventHat;
+  const bool home = m.page == Page::Home && m.overlay == Overlay::None && !m.menuOpen && !games::active();
+  parX_ = home ? m.tiltX : 0;
+  parY_ = home ? m.tiltY : 0;
 
   if ((int32_t)(testUntilMs_ - now) > 0) {
     drawTestPattern(g);
@@ -456,11 +464,12 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
   if (allowScene && c_.wx.valid && weather::wet(c_.wx) && progress::ownsAccessory(8)) acc = 8;
   const int size = 32 * sc;
   const int ground = cy + size / 2;
-  if (allowScene) drawEventScene(g, m, cx, ground, size, now, false);
-  if (allowScene) drawDecor(g, cx, ground, size);
+  const int pcx = cx - (int)lroundf(parX_ * 14);   // props further back move the other way
+  if (allowScene) drawEventScene(g, m, pcx, ground, size, now, false);
+  if (allowScene) drawDecor(g, pcx, ground, size);
 
   // ---- Sleeping on the cushion (night, or napping) ----
-  if (act == Activity::None && (s.asleep || (m.night && s.mood == Mood::Sleepy))) {
+  if (act == Activity::None && (s.asleep || m.dnd || (m.night && s.mood == Mood::Sleepy))) {
     const int w = 36 * sc, h = 18 * sc;
     pa::drawCushion(g, cx, cy + h / 2 - sc, w + 30, h / 2 + 34, pg.cushion);
     pa::drawSleeping(g, cx - w / 2, cy - h / 2 + bob / 2, sc);
@@ -650,7 +659,29 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
     lift += fabsf(sinf(t * kPi * 2)) * 22 * (1 - t);
     eyes = pa::Eyes::Happy;
   }
-  applyBlink(eyes, pose, sleepy && q == Quirk::None, now);
+  // Shaken after the bath: she shakes the water off, ears flapping.
+  const uint32_t shk = now - m.shakeOffMs;
+  const bool shaking = allowScene && m.shakeOffMs && shk < 1500;
+  // Double tap on the glass: she turns to you and barks.
+  const uint32_t cal = now - m.calledMs;
+  const bool called = allowScene && m.calledMs && cal < 1600 && !shaking;
+  if (called) {
+    eyes = pa::Eyes::Big;
+    mouth = (cal / 220) & 1 ? pa::Mouth::Open : pa::Mouth::Smile;
+    if (cal < 500) lift += sinf(cal / 500.0f * kPi) * 16;
+    pose.tail = (int8_t)roundf(sinf(now / 60.0f) * 2);
+  }
+  if (shaking) {
+    eyes = pa::Eyes::Closed;
+    mouth = pa::Mouth::Flat;
+    const float amp = shk < 1100 ? 1.0f : (1500 - shk) / 400.0f;
+    dx += (int)lroundf(sinf(shk / 24.0f) * 7 * amp);
+  }
+  if (!shaking && !called && allowScene) {   // looks where you tilt the watch
+    pose.lookX = parX_ * 5 * sc / 4.0f;
+    pose.lookY = parY_ * 3 * sc / 4.0f;
+  }
+  applyBlink(eyes, pose, sleepy && q == Quirk::None && !called, now);
 
   if (act == Activity::Welcome) {  // jumping for joy
     const float p = (since % 700) / 700.0f;
@@ -658,9 +689,30 @@ void UiRenderer::drawDogScene(G* g, const PetState& s, const UiModel& m, int cx,
   }
   const float yTop = cy - size / 2 + sinf(now / 450.0f) * 2 - lift;
   earPhysics(pose, yTop, size, now);
+  if (shaking) {   // ears flap opposite ways
+    const float f = sinf(shk / 24.0f) * 0.45f * (shk < 1100 ? 1.0f : (1500 - shk) / 400.0f);
+    pose.earL += f;
+    pose.earR -= f;
+  }
   const int x = cx - size / 2 + dx, y = (int)lroundf(yTop);
   pa::drawSitting(g, x, y, sc, eyes, mouth, acc, crown, pose);
   if (allowScene) drawEventScene(g, m, cx, ground, size, now, true);
+  if (shaking) {   // drops flying off
+    for (int i = 0; i < 14; ++i) {
+      const float a = i * 0.45f + (i & 1) * 3.1f;
+      const float t = ((shk + i * 97) % 600) / 600.0f;
+      const int r = size / 3 + (int)(t * size * 0.55f);
+      const int px = cx + (int)(cosf(a) * r), py = y + size / 2 + (int)(sinf(a) * r * 0.7f) - (int)(t * 20);
+      g->fillCircle(px, py, 3 + (i % 3), rgb(140, 200, 255));
+      g->drawPixel(px - 1, py - 1, kWhite);
+    }
+    g->setFont(kFontMed);
+    txt::drawCentered(g, "Brrr!", cx, y - 6, kWhite);
+  }
+  if (called && (cal / 220) & 1) {
+    g->setFont(kFontMed);
+    txt::draw(g, m.italian ? "Bau!" : "Woof!", cx + size / 2 - 6, y + 20, kYellow);
+  }
 
   // ---- Scene props in front / around ----
   if (act == Activity::Eat) {
@@ -739,7 +791,7 @@ void UiRenderer::drawHome(G* g, const PetState& s, const UiModel& m, uint32_t no
   if (!scene && drawClipIfAny(g, s.mood, now)) {
     // MJPEG clip replaces the pixel-art dog
   } else {
-    drawDogScene(g, s, m, cx_, kDogCY, dogScale(s), now, true);
+    drawDogScene(g, s, m, cx_ + (int)lroundf(parX_ * 6), kDogCY + (int)lroundf(parY_ * 4), dogScale(s), now, true);
   }
   drawWeatherFx(g, m, now);
   if (scene && now - a_.replyShownMs < kReplyFreshMs) {
@@ -1052,6 +1104,11 @@ void UiRenderer::drawGame(G* g, const PetState& s, const UiModel& m, uint32_t no
       case games::Kind::Simon: snprintf(line, sizeof(line), it ? "%d di fila!" : "%d in a row!", v.score); break;
       case games::Kind::Dig: snprintf(line, sizeof(line), it ? "%d punti" : "%d points", v.score); break;
       case games::Kind::Runner: snprintf(line, sizeof(line), it ? "%d punti" : "%d points", v.score); break;
+      case games::Kind::Balance: snprintf(line, sizeof(line), it ? "%d biscotti!" : "%d treats!", v.score); break;
+      case games::Kind::Frisbee: snprintf(line, sizeof(line), "%d / %d", v.score, games::kFrisbeeThrows * 3); break;
+      case games::Kind::Says: snprintf(line, sizeof(line), it ? "%d mosse giuste" : "%d right moves", v.score); break;
+      case games::Kind::Fireflies: snprintf(line, sizeof(line), it ? "%d lucciole" : "%d fireflies", v.score); break;
+      case games::Kind::Steady: snprintf(line, sizeof(line), "%d s", v.score); break;
       default: snprintf(line, sizeof(line), it ? "%d punti" : "%d points", v.score); break;
     }
     g->setFont(kFontBig);
@@ -1081,6 +1138,13 @@ void UiRenderer::drawGame(G* g, const PetState& s, const UiModel& m, uint32_t no
     case games::Kind::Dig: drawGameDig(g, m, now); return;
     case games::Kind::Runner: drawGameRunner(g, m, now); return;
     case games::Kind::Rhythm: drawGameRhythm(g, m, now); return;
+    case games::Kind::Maze: drawGameMaze(g, m, now); return;
+    case games::Kind::Balance: drawGameBalance(g, m, now); return;
+    case games::Kind::Sled: drawGameSled(g, m, now); return;
+    case games::Kind::Frisbee: drawGameFrisbee(g, m, now); return;
+    case games::Kind::Says: drawGameSays(g, m, now); return;
+    case games::Kind::Fireflies: drawGameFireflies(g, m, now); return;
+    case games::Kind::Steady: drawGameSteady(g, m, now); return;
     default: break;
   }
   if (v.kind == games::Kind::Catch) {

@@ -39,6 +39,7 @@
 #include "config.h"
 #include "diary.h"
 #include "games.h"
+#include "motion.h"
 #include "pet_state.h"
 #include "progress.h"
 #include "settings.h"
@@ -76,6 +77,14 @@ struct UiCtl {
   bool watchFaceEnabled = true;
   uint32_t lastRenderMs = 0;
   int lastRenderMinute = -1;
+  // Motion (v3.3)
+  bool dnd = false;               // face down: muted, screen off, Pepita sleeps
+  bool dndPrevMuted = false;
+  uint32_t dndSinceMs = 0;
+  uint32_t lastBathSceneMs = 0;   // a shake soon after the bath = she shakes off
+  uint32_t walkSteps0 = 0;
+  games::Phase lastGamePhase = games::Phase::Result;
+  float parBaseX = 0, parBaseY = 0;
 };
 UiCtl gC;
 
@@ -105,6 +114,7 @@ bool sleepingNow(uint32_t now) {
 void applyBrightness(uint32_t now) {
   uint8_t want = UI_BRIGHTNESS_ACTIVE;
   if (gC.dimmed) want = gC.m.night ? UI_BRIGHTNESS_NIGHT : UI_BRIGHTNESS_DIM;
+  if (gC.dnd) want = 0;   // face down: nobody is looking
   if (want != gC.brightness) {
     gC.brightness = want;
     M5.Display.setBrightness(want);
@@ -134,7 +144,18 @@ void runMenuItem(int i, uint32_t now) {
   switch (i) {
     case 0: post(PetEvent::Feed, now); break;
     case 1: post(PetEvent::Play, now); break;
-    case 2: post(PetEvent::Walk, now); break;
+    case 2:
+      if (motion::present()) {   // a real walk: steps from the motion sensor
+        if (sleepingNow(now)) break;
+        openOverlay(Overlay::Walk, now);
+        gC.m.walkStartMs = now;
+        gC.m.walkSteps = 0;
+        gC.m.walkLastStepMs = 0;
+        gC.walkSteps0 = motion::stepsToday();
+      } else {
+        post(PetEvent::Walk, now);
+      }
+      break;
     case 3: post(PetEvent::Bath, now); break;
     case 4:
       if (sleepingNow(now)) break;
@@ -189,7 +210,35 @@ void clampAgendaScroll() {
   gC.m.agendaScroll = constrain(gC.m.agendaScroll, 0, maxScroll);
 }
 
+// End of a real walk: rewards by steps, Claude comments (value = steps).
+void finishWalk(uint32_t now) {
+  gC.m.overlay = Overlay::None;
+  const uint32_t steps = gC.m.walkSteps;
+  const bool it = gC.m.italian;
+  if (steps < 100) {   // too short to count: a quick virtual stroll
+    post(PetEvent::Walk, now);
+    return;
+  }
+  const uint32_t xp = min<uint32_t>(60, 10 + steps / 100);
+  const int coins = (int)min<uint32_t>(15, steps / 250);
+  gPet.addXp(xp);
+  if (coins) progress::addCoins(coins);
+  gPet.modify([steps](PetState& s) { s.bond = min<int>(100, s.bond + (steps >= 1000 ? 3 : 1)); });
+  char t[48];
+  snprintf(t, sizeof(t), it ? "%u passi insieme! +%d" : "%u steps together! +%d", (unsigned)steps, coins);
+  toast(t, now);
+  sfx::play(sfx::Id::Play);
+  if (ai::post(PetEvent::Walk, (int)steps)) gC.m.page = Page::Home;
+  motion::saveSteps();
+}
+
 void handleOverlay(const m5::touch_detail_t& t, uint32_t now) {
+  if (gC.m.overlay == Overlay::Walk) {   // buttons do not close it by mistake: only BtnPWR / "Done"
+    if (M5.BtnPWR.wasClicked() || (t.wasClicked() && gUi.hitTest(gC.m, t.x, t.y).hit == Hit::Center)) {
+      finishWalk(now);
+    }
+    return;
+  }
   if (M5.BtnPWR.wasClicked() || M5.BtnA.wasClicked() || M5.BtnB.wasClicked()) {
     gC.m.overlay = Overlay::None;
     sfx::play(sfx::Id::Click);
@@ -230,6 +279,9 @@ void handleOverlay(const m5::touch_detail_t& t, uint32_t now) {
       if (levelForXp(gPet.snapshot().xp) < games::unlockLevel(k)) {
         sfx::play(sfx::Id::GameMiss);
         toast(it ? "Ancora bloccato: cresci di livello!" : "Locked: level up first!", now);
+      } else if (games::needsMotion(k) && !motion::present()) {
+        sfx::play(sfx::Id::GameMiss);
+        toast(it ? "Serve il sensore di movimento" : "Needs the motion sensor", now);
       } else if (!sleepingNow(now)) {
         gC.m.overlay = Overlay::None;
         games::start(k, now, gUi.width(), gUi.height());
@@ -420,6 +472,13 @@ void handleInput(const PetState& s, uint32_t now) {
     in.y = t.y;
     in.tapped = t.wasPressed();
     in.button = M5.BtnA.wasClicked() || M5.BtnB.wasClicked();
+    const motion::State& ms = motion::state();
+    in.imu = ms.present;
+    in.tx = ms.tiltX;
+    in.ty = ms.tiltY;
+    in.gestures = ms.events;
+    in.flick = ms.flickStrength;
+    in.motionLevel = ms.motionLevel;
     if (M5.BtnPWR.wasClicked()) games::quit();
     if (games::update(now, in)) {
       const games::View& v = games::view();
@@ -591,6 +650,38 @@ void refreshModel(const PetState& s, uint32_t now) {
     gC.m.day = t.tm_mday;
     gC.m.wday = t.tm_wday;
   }
+  // Motion: parallax tilt relative to how the watch is usually held, steps, walk.
+  {
+    const motion::State& ms = motion::state();
+    gC.m.imu = ms.present;
+    gC.m.dnd = gC.dnd;
+    if (ms.present) {
+      gC.parBaseX += (ms.rawTiltX - gC.parBaseX) * 0.01f;   // ~3 s at 30 fps
+      gC.parBaseY += (ms.rawTiltY - gC.parBaseY) * 0.01f;
+      const float tx = constrain((ms.rawTiltX - gC.parBaseX) * 2.5f, -1.0f, 1.0f);
+      const float ty = constrain((ms.rawTiltY - gC.parBaseY) * 2.5f, -1.0f, 1.0f);
+      gC.m.tiltX += (tx - gC.m.tiltX) * 0.25f;
+      gC.m.tiltY += (ty - gC.m.tiltY) * 0.25f;
+    }
+    gC.m.stepsToday = motion::stepsToday();
+    gC.m.stepsYesterday = motion::stepsYesterday();
+    gC.m.stepGoal = motion::stepGoal();
+    if (gC.m.overlay == Overlay::Walk) {
+      const uint32_t today = motion::stepsToday();
+      if (today < gC.walkSteps0) gC.walkSteps0 = 0;   // midnight during the walk
+      const uint32_t w = today - gC.walkSteps0;
+      if (w != gC.m.walkSteps) {
+        gC.m.walkSteps = w;
+        gC.m.walkLastStepMs = now;
+      }
+    }
+    static uint32_t lastStepsMs = 0;
+    if (ms.present && now - lastStepsMs > 5000) {
+      lastStepsMs = now;
+      progress::setSteps(gC.m.stepsToday);
+    }
+    if (s.activity == Activity::Bath) gC.lastBathSceneMs = now;
+  }
   gC.m.watchFace = gC.dimmed && gC.watchFaceEnabled && !games::active() && !gC.m.setupMode;
   if (gC.m.page != Page::Tools && gC.m.tool != tools::Tool::None && gC.dimmed) gC.m.tool = tools::Tool::None;
   if (gC.lastBatteryMs == 0 || now - gC.lastBatteryMs > 10000) {
@@ -615,7 +706,7 @@ void refreshModel(const PetState& s, uint32_t now) {
   if (s.notice.seq != gC.lastNoticeSeq) {
     gC.lastNoticeSeq = s.notice.seq;
     gC.noticeSinceMs = now;
-    if (s.notice.kind != NoticeKind::None) wake(now);
+    if (s.notice.kind != NoticeKind::None && !gC.dnd) wake(now);
   }
   // Unanswered notices go away by themselves (questions count as "no",
   // reminders are snoozed).
@@ -647,16 +738,132 @@ void refreshModel(const PetState& s, uint32_t now) {
     gC.lastBriefingSeq = s.briefing_seq;
   }
   // Panels close by themselves after a while.
-  if (gC.m.overlay != Overlay::None) {
+  if (gC.m.overlay != Overlay::None && gC.m.overlay != Overlay::Walk) {
     const uint32_t ttl = gC.m.overlay == Overlay::Answer || gC.m.overlay == Overlay::Briefing ? 120000UL : 60000UL;
     if (now - gC.lastInputMs > ttl && now - gC.m.overlaySinceMs > ttl) gC.m.overlay = Overlay::None;
   }
   if (s.levelup_seq != gC.lastLevelSeq) {
     if (gC.lastLevelSeq != 0 || s.levelup_seq > 1) {
       sfx::play(sfx::Id::LevelUp);
-      wake(now);
+      if (!gC.dnd) wake(now);
     }
     gC.lastLevelSeq = s.levelup_seq;
+  }
+}
+
+// ---- Gestures (motion sensor) -------------------------------------------------------------------
+void enterDnd(uint32_t now) {
+  if (gC.dnd) return;
+  gC.dnd = true;
+  gC.dndSinceMs = now;
+  gC.dndPrevMuted = sfx::muted();
+  sfx::setMuted(true);      // not saved: back as it was when turned up
+  gC.dimmed = true;
+  gC.m.menuOpen = false;
+  Serial.println(F("[motion] face down: do not disturb"));
+}
+
+void leaveDnd(uint32_t now) {
+  if (!gC.dnd) return;
+  gC.dnd = false;
+  sfx::setMuted(gC.dndPrevMuted);
+  wake(now);
+  if (now - gC.dndSinceMs > 60000) {
+    gUi.yawn(now);
+    toast(gC.m.italian ? "Uaaah... buongiorno!" : "Yawn... good morning!", now);
+  }
+  Serial.println(F("[motion] face up"));
+}
+
+void handleMotion(const PetState& s, uint32_t now) {
+  const motion::State& ms = motion::state();
+  const uint16_t ev = ms.events;
+  if (!ev) return;
+  const bool it = gC.m.italian;
+  if (games::active() || gC.m.voiceRecording || gC.m.voiceWaiting || gC.m.setupMode) return;
+  // (10) Face down = do not disturb; turned back up = awake.
+  if (ev & motion::kFaceDown) enterDnd(now);
+  if (ev & motion::kFaceUp) leaveDnd(now);
+  if (gC.dnd) return;
+  // (14) Raise to wake, a double tap also wakes.
+  if (gC.dimmed && (ev & (motion::kRaise | motion::kDoubleTap))) {
+    wake(now);
+    companion::userActive(now, ai::postSimple);
+    return;
+  }
+  if (gC.dimmed) return;
+  const bool notice = s.notice.kind != NoticeKind::None;
+  // (15) Twist: snooze the reminder 10 minutes.  Flick: dismiss a notification / panel.
+  if ((ev & motion::kTwist) && notice && s.notice.kind == NoticeKind::Reminder) {
+    answerNotice(s, false, now);
+    wake(now);
+    return;
+  }
+  if (ev & motion::kFlick) {
+    if (notice && s.notice.kind != NoticeKind::Ask && s.notice.kind != NoticeKind::Reminder) {
+      gPet.clearNotice();
+      sfx::play(sfx::Id::Click);
+      wake(now);
+      return;
+    }
+    if (!notice && (gC.m.overlay == Overlay::Answer || gC.m.overlay == Overlay::Briefing ||
+                    gC.m.overlay == Overlay::NoteView)) {
+      gC.m.overlay = Overlay::None;
+      sfx::play(sfx::Id::Click);
+      wake(now);
+      return;
+    }
+  }
+  if (notice || gC.m.overlay != Overlay::None || gC.m.menuOpen) return;
+  // (15) Shake on the dice tool rolls it.
+  if ((ev & motion::kShake) && gC.m.page == Page::Tools && gC.m.tool == tools::Tool::Dice) {
+    tools::roll(now, tools::coinMode());
+    sfx::play(sfx::Id::Play);
+    wake(now);
+    return;
+  }
+  if (gC.m.page != Page::Home) return;
+  // (9) Shaken after the bath: she shakes the water off.
+  if ((ev & motion::kShake) && gC.lastBathSceneMs && now - gC.lastBathSceneMs < 120000) {
+    gC.m.shakeOffMs = now;
+    gC.lastBathSceneMs = 0;
+    sfx::play(sfx::Id::Play);
+    gPet.modify([](PetState& st) {
+      st.happiness = min<int>(100, st.happiness + 3);
+      st.hygiene = min<int>(100, st.hygiene + 2);
+    });
+    toast(it ? "Brrr! Asciutta!" : "Brrr! All dry!", now);
+    wake(now);
+    return;
+  }
+  // (9) Double tap on the glass: you call her.
+  if (ev & motion::kDoubleTap) {
+    if (s.asleep || gC.m.night) {
+      toast(it ? "Shh... dorme" : "Shh... she's asleep", now);
+      return;
+    }
+    gC.m.calledMs = now;
+    sfx::play(sfx::Id::Bark);
+    gPet.modify([](PetState& st) {
+      st.happiness = min<int>(100, st.happiness + 1);
+      st.last_interaction_ms = millis();
+    });
+    wake(now);
+    return;
+  }
+  // (9) Rocked gently in the evening: she falls asleep with the lullaby.
+  if (ev & motion::kRock) {
+    const bool evening = gC.m.night || (gC.m.timeValid && (gC.m.hour >= 19 || gC.m.hour < 7));
+    if (evening) {
+      relax::start(relax::Sound::Lullaby, now);
+      gPet.modify([](PetState& st) { st.mood = Mood::Sleepy; });
+      toast(it ? "Ninna nanna, Pepita..." : "Lullaby time...", now);
+    } else {
+      gC.m.bounceMs = now;
+      sfx::play(sfx::Id::Pet);
+      toast(it ? "Che bello farsi cullare!" : "She loves being rocked!", now);
+    }
+    wake(now);
   }
 }
 
@@ -669,18 +876,39 @@ void uiTaskMain(void*) {
   for (;;) {
     const uint32_t now = millis();
     M5.update();
+    motion::poll(now);
+    motion::frame(now);
     PetState s = gPet.snapshot();
     refreshModel(s, now);
     handleInput(s, now);
+    handleMotion(s, now);
     serviceVoice(s, now);
+    // Tilt games: the pose when the game starts is "level".
+    if (games::active()) {
+      const games::Phase ph = games::view().phase;
+      if (ph == games::Phase::Running && gC.lastGamePhase == games::Phase::Intro &&
+          games::tiltGame(games::view().kind)) {
+        motion::setNeutral();
+      }
+      gC.lastGamePhase = ph;
+    } else {
+      gC.lastGamePhase = games::Phase::Result;
+    }
     if (games::active() && !M5.Touch.isEnabled()) {
       games::Input none;
+      const motion::State& ms = motion::state();
+      none.imu = ms.present;
+      none.tx = ms.tiltX;
+      none.ty = ms.tiltY;
+      none.gestures = ms.events;
+      none.flick = ms.flickStrength;
+      none.motionLevel = ms.motionLevel;
       games::update(now, none);
     }
 
     companion::tick(now, ai::postSimple);
     events::tick(now);
-    if (gPet.tick(now, companion::night())) checkLowStats(gPet.snapshot(), now);
+    if (gPet.tick(now, companion::night() || gC.dnd)) checkLowStats(gPet.snapshot(), now);
     applyBrightness(now);
 
     if (gReqTestPattern) {
@@ -710,8 +938,19 @@ void uiTaskMain(void*) {
       frames = 0;
       fpsT0 = t;
     }
-    if (xTaskGetTickCount() - lastWake >= period) lastWake = xTaskGetTickCount();
-    else vTaskDelayUntil(&lastWake, period);
+    // Wait for the next frame, sampling the motion sensor every ~10 ms meanwhile
+    // (steps, taps and shakes need more than 30 samples a second).
+    if (xTaskGetTickCount() - lastWake >= period) {
+      lastWake = xTaskGetTickCount();
+    } else {
+      for (;;) {
+        const TickType_t el = xTaskGetTickCount() - lastWake;
+        if (el >= period) break;
+        vTaskDelay(min<TickType_t>(period - el, pdMS_TO_TICKS(10)));
+        motion::poll(millis());
+      }
+      lastWake += period;
+    }
   }
 }
 
@@ -740,6 +979,9 @@ void printHelp() {
       "  notify <text>           phone-notification test\n"
       "  relax <rain|waves|noise|fire|lullaby|breath|stop>  sleep / relax sounds\n"
       "  event <xmas|newyear|valentine|easter|halloween|bday|owner|off> [peak]  event test\n"
+      "  imu [axes <0-15>]       motion sensor: tilt, steps, axis mapping\n"
+      "  gesture <shake|flick|tap|rock|down|up|raise|twist>  inject a gesture\n"
+      "  steps <n>               add steps (walk test)\n"
       "  weather | cal           refresh weather / calendar now\n"
       "  briefing                morning briefing\n"
       "  forget                  erase what the pet remembers about you\n"
@@ -891,6 +1133,17 @@ void handleCommand(String line) {
       events::setOverride(k == 0 ? events::Kind::Count : (events::Kind)k, arg.indexOf("peak") > 0);
       Serial.printf("event: %s\n", k == 0 ? "calendar" : events::name((events::Kind)k, false));
     }
+  } else if (cmd == "imu") {
+    if (arg.startsWith("axes")) motion::setAxes((uint8_t)arg.substring(4).toInt());
+    motion::printDebug();
+  } else if (cmd == "gesture") {
+    static const char* const kG[] = {"shake", "flick", "tap", "rock", "down", "up", "raise", "twist"};
+    int k = -1;
+    for (int i = 0; i < 8; ++i) if (arg.startsWith(kG[i])) k = i;
+    if (k < 0) Serial.println(F("gesture <shake|flick|tap|rock|down|up|raise|twist>"));
+    else motion::inject((uint16_t)(1u << k));
+  } else if (cmd == "steps") {
+    motion::addSteps((uint32_t)max(0L, arg.toInt()));
   } else if (cmd == "weather") {
     weather::requestRefresh();
   } else if (cmd == "cal") {
@@ -986,6 +1239,8 @@ void setup() {
   sfx::setMuted(!st.sound);
   voice::begin();
   companion::begin();
+  motion::begin();
+  progress::setStepsAvailable(motion::present());
   progress::begin();
   events::begin();
   assist::begin();

@@ -36,8 +36,9 @@ struct Def {
 const Def kPool[] = {
     {Metric::Games, 2}, {Metric::Pomodoro, 1}, {Metric::Walk, 1}, {Metric::Bath, 1},
     {Metric::Pet, 3},   {Metric::Water, 4},    {Metric::Note, 1}, {Metric::Trick, 2},
-    {Metric::CatchScore, 8}, {Metric::Feed, 2},
+    {Metric::CatchScore, 8}, {Metric::Feed, 2}, {Metric::Steps, 40},
 };
+bool gStepsOk = false;
 constexpr int kPoolN = sizeof(kPool) / sizeof(kPool[0]);
 
 // dayNumber() = year * 400 + day of year: handle the new-year step.
@@ -82,7 +83,7 @@ void pickChallenges(int day) {
     do {
       h = h * 1103515245u + 12345u;
       k = (h >> 8) % kPoolN;
-    } while (k == used[0] || k == used[1]);
+    } while (k == used[0] || k == used[1] || (!gStepsOk && kPool[k].m == Metric::Steps));
     used[i] = k;
     gS.ch[i] = Challenge{kPool[k].m, kPool[k].target, 0, false};
   }
@@ -198,6 +199,15 @@ static void advance(Metric m, int amount, bool absolute) {
 
 void track(Metric m, int amount) { advance(m, amount, false); }
 
+void setStepsAvailable(bool on) { gStepsOk = on; }
+
+void setSteps(uint32_t steps) {
+  static uint32_t last = UINT32_MAX;
+  if (steps / 100 == last / 100) return;
+  last = steps;
+  advance(Metric::Steps, (int)min<uint32_t>(255, steps / 100), true);
+}
+
 void trackScore(const char* game, int score) {
   advance(Metric::Games, 1, false);
   if (game && !strcmp(game, "catch")) advance(Metric::CatchScore, score, true);
@@ -216,6 +226,7 @@ void challengeText(const Challenge& c, bool it, char* buf, size_t n) {
     case Metric::Trick: snprintf(buf, n, it ? "%d comandi a voce" : "%d voice tricks", t); break;
     case Metric::CatchScore: snprintf(buf, n, it ? "%d palline in Acchiappa" : "%d balls in Catch", t); break;
     case Metric::Feed: snprintf(buf, n, it ? "%d pappe" : "%d meals", t); break;
+    case Metric::Steps: snprintf(buf, n, it ? "Cammina %d passi" : "Walk %d steps", t * 100); break;
     default: snprintf(buf, n, "?"); break;
   }
 }

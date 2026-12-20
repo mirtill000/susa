@@ -8,6 +8,14 @@
 //    Dig    : find the buried bone, each hole tells how far it is (3 bones).
 //    Runner : run in the park, tap to jump puddles and fences (60 s).
 //    Rhythm : tap when the paw notes reach the ring, keep the combo.
+//  v3.3 - motion games (tilt the watch; touch fallback without an IMU):
+//    Maze     : roll the ball through the maze to the bone (3 levels, holes).
+//    Balance  : Pepita balances a tower of treats on her nose.
+//    Sled     : steer the sled downhill, dodge trees, grab kibble and gifts.
+//    Frisbee  : flick the wrist to throw, land it in the zone (hold/release).
+//    Says     : "Pepita says": do the move only when she says so.
+//    Fireflies: move the net and catch the fireflies while they glow.
+//    Steady   : keep the bubble inside the shrinking ring.
 //  Finished games give XP, golden kibble and count for the daily challenges.
 // -----------------------------------------------------------------------------
 #pragma once
@@ -16,7 +24,10 @@
 
 namespace games {
 
-enum class Kind : uint8_t { None = 0, Catch, Reflex, Orbit, Simon, Dig, Runner, Rhythm, Count };
+enum class Kind : uint8_t {
+  None = 0, Catch, Reflex, Orbit, Simon, Dig, Runner, Rhythm,
+  Maze, Balance, Sled, Frisbee, Says, Fireflies, Steady, Count
+};
 enum class Phase : uint8_t { Intro = 0, Running, Result };
 
 constexpr int kGameCount = (int)Kind::Count - 1;   // playable games
@@ -32,6 +43,19 @@ constexpr uint32_t kRunnerMs = 60000;
 constexpr int kRunnerObstacles = 4;
 constexpr int kRhythmNotes = 24;
 constexpr int kRhythmLive = 6;
+constexpr int kMazeMax = 7;
+constexpr int kMazeLevels = 3;
+constexpr uint32_t kMazeMs = 120000;
+constexpr int kBalanceMax = 30;
+constexpr uint32_t kSledMs = 45000;
+constexpr int kSledThings = 10;
+constexpr int kFrisbeeThrows = 5;
+constexpr uint32_t kFrisbeeFlightMs = 1500;
+constexpr int kSaysRounds = 20;
+constexpr int kSaysErrors = 3;
+constexpr int kFlies = 6;
+constexpr uint32_t kFliesMs = 45000;
+constexpr uint32_t kSteadyMaxMs = 60000;
 
 struct Ball {
   float x = 0, y = 0, vy = 0;
@@ -51,6 +75,23 @@ struct Note {
   uint8_t state = 0;    // 0 flying, 1 hit perfect, 2 hit good, 3 missed
   uint32_t resolvedMs = 0;
 };
+
+struct Thing {            // sled: 0 tree, 1 kibble, 2 gift, 3 snowman
+  float x = 0, y = 0;
+  uint8_t type = 0;
+  bool active = false;
+};
+
+struct Fly {
+  float x = 0, y = 0, vx = 0, vy = 0;
+  uint16_t phase = 0;
+  bool gold = false;
+  bool active = false;
+  uint32_t caughtMs = 0;    // respawn delay / sparkle
+  float hold = 0;           // seconds inside the net while glowing
+};
+
+enum class Move : uint8_t { Left = 0, Right, Forward, Shake, Twist, Count, None = 255 };
 
 struct View {
   Kind kind = Kind::None;
@@ -114,6 +155,47 @@ struct View {
   int perfect = 0, good = 0, miss = 0;
   uint32_t beatMs = 620;
   uint32_t nextNoteMs = 0;
+
+  // ---- motion games ----
+  float px = 0, py = 0, vx = 0, vy = 0;   // the ball / sled / net / bubble
+  int lives = 0;
+  // Maze
+  uint8_t maze[kMazeMax][kMazeMax] = {};  // wall bits: N 1, E 2, S 4, W 8
+  int mazeN = 5, mazeCell = 56, mazeX0 = 0, mazeY0 = 0;
+  int mazeLevel = 0;
+  int goalC = 0, goalR = 0;
+  int8_t holes[4][2] = {};
+  int holeCount = 0;
+  uint32_t fellMs = 0, levelDoneMs = 0;
+  // Balance
+  float angle = 0, angVel = 0, wind = 0;
+  uint32_t windUntilMs = 0, nextTreatMs = 0, droppedMs = 0;
+  int stack = 0;
+  // Sled
+  Thing things[kSledThings];
+  uint32_t stunUntilMs = 0;
+  float sledScroll = 0;
+  // Frisbee
+  int discs = 0;
+  float zoneMin = 0, zoneMax = 0;         // metres
+  float discDist = 0, power = 0, windM = 0;
+  uint32_t discMs = 0;                    // flight start (0 = aiming)
+  bool charging = false, btnCharge = false;
+  int lastPoints = -1;
+  // Says
+  Move cmd = Move::None;
+  bool says = true;
+  uint8_t saysState = 0;                  // 0 back to neutral, 1 command live, 2 feedback
+  uint32_t cmdUntilMs = 0, holdSinceMs = 0;
+  Move heldMove = Move::None;
+  Move done = Move::None;
+  int errors = 0, saysRound = 0;
+  bool lastOk = false;
+  // Fireflies
+  Fly flies[kFlies];
+  // Steady
+  float ringR = 130, driftX = 0, driftY = 0;
+  uint32_t outSinceMs = 0;
 };
 
 struct Input {
@@ -121,6 +203,12 @@ struct Input {
   int x = 0, y = 0;
   bool tapped = false;          // touch went down this frame (x, y valid)
   bool button = false;          // any button click
+  // Motion (v3.3)
+  bool imu = false;             // a real accelerometer is present
+  float tx = 0, ty = 0;         // tilt -1..1 (right side down = +x, bottom edge down = +y)
+  uint16_t gestures = 0;        // motion::Gesture bits this frame
+  float flick = 0;              // strength of this frame's flick (0..1)
+  float motionLevel = 0;        // 0..1
 };
 
 void start(Kind k, uint32_t nowMs, int screenW, int screenH);
@@ -135,10 +223,16 @@ const char* tag(Kind k);              // short id for Claude / stats ("catch"...
 uint8_t unlockLevel(Kind k);
 int best(Kind k);                     // record (0 = none)
 bool lowerIsBetter(Kind k);
+bool needsMotion(Kind k);             // cannot be played without an IMU
+bool tiltGame(Kind k);                // uses tilt (neutral pose captured at start)
 // Geometry shared with the renderer.
 constexpr int kRingR = 176;           // Orbit/Rhythm ring radius
 constexpr int kDigCell = 56;
 constexpr int kRunnerGround = 330;
 constexpr int kRunnerDogX = 130;
+constexpr int kSledY = 150;
+constexpr int kFrisbeeGround = 330;
+constexpr float kFrisbeeMaxM = 50;     // field length shown
+constexpr int kFrisbeeX0 = 70, kFrisbeeX1 = 410;
 
 }  // namespace games

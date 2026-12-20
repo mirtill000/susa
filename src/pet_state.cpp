@@ -386,7 +386,7 @@ void PetStore::applyOfflineReaction(PetEvent ev, FallbackReason why, int value) 
       dha = +8; mood = Mood::Happy; reply = pick(kPet, salt); xp = 3;
       break;
     case PetEvent::Walk:
-      if (s.energy < 15) {
+      if (s.energy < 15 && value <= 0) {   // a real walk (value = steps) already happened
         dha = -2; mood = Mood::Sleepy; reply = pick(kTired, salt);
       } else {
         dh = +6; dha = +15; de = -12; dhy = -8; mood = Mood::Happy; reply = pick(kWalk, salt);

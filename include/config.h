@@ -29,7 +29,7 @@
 #define PET_BREED "Cavalier King Charles"
 // Language hint given to Claude: "it", "en" or "it+en".
 #define PET_DEFAULT_LANGUAGE "it"
-#define FW_VERSION "3.2.0"
+#define FW_VERSION "3.3.0"
 
 // ---- Time ------------------------------------------------------------------------
 // POSIX TZ string (Europe/Rome). Editable from the web portal.

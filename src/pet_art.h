@@ -42,6 +42,7 @@ struct Pose {
   float earL = 0, earR = 0, earStretch = 1;
   uint8_t lids = 0;         // upper eyelids over open eyes: 0 up, 1 = 1/3, 2 = 2/3 (smooth blink)
   uint8_t eventHat = 0;     // EventHat: worn when there is no hat accessory
+  float lookX = 0, lookY = 0;  // head turned towards (screen px, realistic avatar; parallax)
 };
 
 enum class EventHat : uint8_t { None = 0, Santa, Witch, Bunny, Party };
