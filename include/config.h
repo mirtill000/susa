@@ -29,7 +29,7 @@
 #define PET_BREED "Cavalier King Charles"
 // Language hint given to Claude: "it", "en" or "it+en".
 #define PET_DEFAULT_LANGUAGE "it"
-#define FW_VERSION "3.3.0"
+#define FW_VERSION "3.4.0"
 
 // ---- Time ------------------------------------------------------------------------
 // POSIX TZ string (Europe/Rome). Editable from the web portal.
@@ -100,7 +100,9 @@
 // ---- Display / UI ----------------------------------------------------------------------------
 #define UI_TARGET_FPS 30
 #define UI_SAFE_RADIUS 200           // everything drawn stays inside this radius
-#define UI_BRIGHTNESS_ACTIVE 180
+#define UI_BRIGHTNESS_ACTIVE 180         // medium (settings: brightness)
+#define UI_BRIGHTNESS_LOW 90
+#define UI_BRIGHTNESS_HIGH 255
 #define UI_BRIGHTNESS_DIM 40
 #define UI_BRIGHTNESS_NIGHT 12
 #define UI_DIM_AFTER_MS 45000UL

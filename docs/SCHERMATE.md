@@ -1,9 +1,56 @@
-# CavieBuddy 3.3 – recap di funzionalità e schermate (per i mockup)
+# CavieBuddy 3.4 – recap di funzionalità e schermate
 
 Questo documento descrive **ogni schermata** dell'orologio, cosa contiene, da
 dove si apre, gli stati possibili e le interazioni. Tra parentesi quadre c'è il
 nome dell'anteprima corrispondente in `tools/screen_preview/shots/` (la si
 rigenera con `tools/screen_preview/build.sh`).
+
+---
+
+## Novità 3.4 – grafica dai mockup
+
+La versione 3.4 ridisegna l'interfaccia seguendo i mockup. Dove le sezioni qui
+sotto descrivono la grafica 3.3 (sfondi neri, card piatte), vale ora questo:
+
+- **Sfondo delle pagine:** vignettatura prugna scura con anelli tenui e un
+  bordo lucido (`ui::pageBg`).
+- **Titoli:** icona + testo bianco in alto (es. ⚙ Impostazioni, ⏱ Cronometro).
+- **Componenti "vetro"** (`src/ui_kit.*`): card traslucide `#221B2C` con bordo
+  `#483E58`, pulsanti a pillola rosa `#EC548C`, dischi con gradiente,
+  interruttori, caselle di spunta, barre arrotondate.
+- **Home:** una stanza dipinta (libreria, pianta, lampada, quadretto con la
+  zampa, tappeto a righe, parquet) in tre versioni: giorno, sera con la
+  lampada accesa, notte [01, 104, 04]. La finestra mostra il cielo reale
+  (ora, sole/luna, nuvole, pioggia, neve, nebbia) [105]. Nome in serif con
+  ombra. Durante la passeggiata e la scena "Passeggiata" lo sfondo è un parco
+  autunnale [06, 100–101].
+- **Scene di cura:** al posto del nome, un titolo con icona ("Mangia",
+  "Gioca", "Bagnetto"...) e una pillola rosa con la didascalia [111].
+- **Pagine ridisegnate:** Stato (ritratto a sinistra, barre a destra) [23],
+  Agenda (riga di icone per le schede) [24–27], Strumenti (4 dischi con
+  gradiente) [28], Cronometro (card dei giri + 3 pulsanti tondi: Giro, Azzera,
+  play/pausa) [29], Pomodoro (anello rosa, pomodori della sessione, pulsanti
+  laterali play/pausa e stop) [33, 112], Memoria (fatti in pillole) [34],
+  Stile, notifiche (schermo attenuato dietro la card), Voce ("Parla con
+  Pepita", disco del microfono e onda ai lati) [52], Sala giochi (riquadri con
+  "Gioca!") [44], Negozio (prezzo e "Compra") [46–47], Attività di oggi
+  (checklist) [48], Relax [69–74].
+- **Nuove schermate:**
+  - **Level Up!** [110]: raggi dal centro, titolo ad arco giallo, Pepita,
+    nastro rosa "Lv.N", "Brava Pepita! Hai raggiunto il livello N!", "tocca per
+    continuare". Dura 5 s o fino a un tocco/tasto.
+  - **Meteo** [106–107]: ottava pagina (dopo Stile). Città, temperatura grande
+    con l'icona, cielo e skyline con le finestre accese che cambiano con l'ora
+    e il tempo, condizione, min/max e probabilità di pioggia.
+  - **Impostazioni** [108] (menu): Audio (interruttore), Luminosità (bassa /
+    media / alta, salvata), Wi-Fi (rete attuale; tocco = modalità
+    configurazione), Lingua (IT / EN / IT+EN), Info (versione e IP).
+  - **Trucchi** [109] (menu): 7 pulsanti (Seduta, Zampa, Rotola, Salta,
+    Abbaia, Gira, Fai il morto) e il suggerimento "oppure tieni premuto A e
+    dillo!".
+- **Menu azioni** [37, 113]: 12 pulsanti (vedi §9).
+- **Pallini pagina:** ora sono 8 (Home, Stato, Agenda, Strumenti, Pomodoro,
+  Memoria, Stile, Meteo).
 
 ---
 
@@ -234,9 +281,9 @@ Pagina 7.
 
 ---
 
-## 9. Menu azioni (B) [37, 75]
-Sfondo nero (stellato di notte). 11 pulsanti tondi (r 38, Card con bordo
-colorato) su un anello di raggio 158, in senso orario dall'alto:
+## 9. Menu azioni (B) [37, 75, 113]
+Sfondo prugna (con le stelle di notte). 12 pulsanti tondi di vetro (r 35)
+con il bordo colorato, su un anello di raggio 160, in senso orario dall'alto:
 
 | # | Voce | Icona e colore |
 |---|---|---|
@@ -244,13 +291,16 @@ colorato) su un anello di raggio 158, in senso orario dall'alto:
 | 2 | Gioco | pallina, giallo |
 | 3 | Passeggiata | albero, verde |
 | 4 | Bagnetto | vasca, blu |
-| 5 | Sala giochi | gamepad, viola |
-| 6 | Negozio | borsa, arancio |
-| 7 | Sfide | coppa, giallo |
-| 8 | Veterinario | croce, rosso |
-| 9 | Buongiorno | sole che sorge, arancio |
-| 10 | Relax | luna, lilla |
-| 11 | Configura | ingranaggio, grigio |
+| 5 | Trucchi | zampa, rosa |
+| 6 | Sala giochi | gamepad, viola |
+| 7 | Negozio | borsa, arancio |
+| 8 | Attività | coppa, giallo |
+| 9 | Veterinario | croce, rosso |
+| 10 | Buongiorno | sole che sorge, arancio |
+| 11 | Relax | luna, lilla |
+| 12 | Impostazioni | ingranaggio, grigio |
+
+La configurazione Wi-Fi si apre ora da *Impostazioni → Wi-Fi*.
 
 Al centro: "Cosa facciamo?" e, sotto in grigio, "B: chiudi". Di notte giochi
 e passeggiate rispondono con il toast "Shh... ora si dorme".
@@ -362,7 +412,7 @@ A faccia in giù: schermo spento e muto (non disturbare).
 - Oggetti: cappellino da festa, coroncina di fiori, sciarpa, impermeabile;
   cuscino blu e rosa, tappeto, osso giocattolo, cuccia.
 
-## 16. Sfide di oggi [48]
+## 16. Attività di oggi (sfide) [48]
 - Titolo giallo.
 - 3 card con un cerchio (verde ✓ se fatta), il testo ("Detta una nota", "Gioca
   2 partite", "2 comandi a voce", **v3.3** "Cammina 4000 passi"), una barra e
@@ -519,3 +569,4 @@ Barre colorate con "TEST" e i dati del display (4 s, comando seriale
 21. Passeggiata reale (in corsa / ferma / obiettivo raggiunto)
 22. Configurazione (QR), aggiornamento OTA, toast, coriandoli del livello
 23. Pagine web: configurazione e pannello
+24. **v3.4** Level Up, Meteo, Impostazioni, Trucchi, titoli delle scene

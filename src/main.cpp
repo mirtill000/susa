@@ -29,6 +29,7 @@
 #include <Arduino.h>
 #include <LittleFS.h>
 #include <M5Unified.h>
+#include <WiFi.h>
 
 #include "ai_task.h"
 #include "assistant.h"
@@ -69,6 +70,7 @@ struct UiCtl {
   uint32_t voiceReplySeq = 0;
   uint32_t voiceSentMs = 0;
   uint32_t lastBatteryMs = 0;
+  uint32_t lastNetInfoMs = 0;     // Wi-Fi name / IP for the settings panel
   uint32_t lastNoticeSeq = 0;
   uint32_t noticeSinceMs = 0;
   uint32_t lastLevelSeq = 0;
@@ -112,7 +114,8 @@ bool sleepingNow(uint32_t now) {
 }
 
 void applyBrightness(uint32_t now) {
-  uint8_t want = UI_BRIGHTNESS_ACTIVE;
+  static const uint8_t kActive[3] = {UI_BRIGHTNESS_LOW, UI_BRIGHTNESS_ACTIVE, UI_BRIGHTNESS_HIGH};
+  uint8_t want = kActive[min<uint8_t>(2, gC.m.brightLevel)];
   if (gC.dimmed) want = gC.m.night ? UI_BRIGHTNESS_NIGHT : UI_BRIGHTNESS_DIM;
   if (gC.dnd) want = 0;   // face down: nobody is looking
   if (want != gC.brightness) {
@@ -159,22 +162,67 @@ void runMenuItem(int i, uint32_t now) {
     case 3: post(PetEvent::Bath, now); break;
     case 4:
       if (sleepingNow(now)) break;
+      openOverlay(Overlay::Tricks, now);
+      break;
+    case 5:
+      if (sleepingNow(now)) break;
       openOverlay(Overlay::Arcade, now);
       break;
-    case 5: openOverlay(Overlay::Shop, now); break;
-    case 6: openOverlay(Overlay::Challenges, now); break;
-    case 7: post(PetEvent::Vet, now); break;
-    case 8:
+    case 6: openOverlay(Overlay::Shop, now); break;
+    case 7: openOverlay(Overlay::Challenges, now); break;
+    case 8: post(PetEvent::Vet, now); break;
+    case 9:
       openOverlay(Overlay::Briefing, now);
       ai::post(PetEvent::Morning);
       break;
-    case 9:
+    case 10:
       openOverlay(Overlay::Relax, now);
       gC.m.overlaySel = (int)relax::sound();
       break;
-    case 10: portal::requestSetupMode(); break;
+    case 11: openOverlay(Overlay::Settings, now); break;
     default: break;
   }
+}
+
+// On-device settings rows: audio, brightness, Wi-Fi, language, info.
+void runSetting(int row, uint32_t now) {
+  const bool it = gC.m.italian;
+  Settings st = settings::get();
+  switch (row) {
+    case 0:
+      sfx::setMuted(!sfx::muted());
+      settings::setSound(!sfx::muted());
+      if (!sfx::muted()) sfx::play(sfx::Id::Click);
+      break;
+    case 1:
+      st.brightness = (st.brightness + 1) % 3;
+      settings::save(st);
+      gC.m.brightLevel = st.brightness;
+      sfx::play(sfx::Id::Click);
+      break;
+    case 2:
+      gC.m.overlay = Overlay::None;
+      portal::requestSetupMode();
+      break;
+    case 3: {
+      static const char* const kLang[] = {"it", "en", "it+en"};
+      const int cur = st.language == "en" ? 1 : (st.language == "it+en" ? 2 : 0);
+      st.language = kLang[(cur + 1) % 3];
+      settings::save(st);
+      sfx::play(sfx::Id::Click);
+      break;
+    }
+    case 4: {
+      char t[48];
+      if (gC.m.wifiOn && gC.m.ip[0]) snprintf(t, sizeof(t), "CavieBuddy %s - %s", FW_VERSION, gC.m.ip);
+      else snprintf(t, sizeof(t), "CavieBuddy %s", FW_VERSION);
+      toast(t, now);
+      sfx::play(sfx::Id::Click);
+      break;
+    }
+    default: break;
+  }
+  (void)it;
 }
 
 void answerNotice(const PetState& s, bool yes, uint32_t now) {
@@ -264,6 +312,21 @@ void handleOverlay(const m5::touch_detail_t& t, uint32_t now) {
     } else if (h.hit == Hit::Center) {
       if (relax::playing() && relax::sound() == sel) relax::stop(now);
       else relax::start(sel, now);
+    }
+    return;
+  }
+  if (gC.m.overlay == Overlay::Settings) {
+    if (h.hit == Hit::Back) gC.m.overlay = Overlay::None;
+    else if (h.hit == Hit::Item) runSetting(h.index, now);
+    return;
+  }
+  if (gC.m.overlay == Overlay::Tricks) {
+    if (h.hit == Hit::Back) {
+      gC.m.overlay = Overlay::None;
+    } else if (h.hit == Hit::Item) {
+      gC.m.overlay = Overlay::None;
+      sfx::play(sfx::Id::Pet);
+      if (ai::post(PetEvent::Trick, h.index)) gC.m.page = Page::Home;
     }
     return;
   }
@@ -358,10 +421,8 @@ void handleTools(const m5::touch_detail_t& t, uint32_t now) {
   switch (gC.m.tool) {
     case Tool::Stopwatch:
       if (h.hit == Hit::BtnRight) tools::swToggle(now);
-      else if (h.hit == Hit::BtnLeft) {
-        if (tools::swRunning()) tools::swLap(now);
-        else tools::swReset();
-      }
+      else if (h.hit == Hit::BtnLeft && tools::swRunning()) tools::swLap(now);
+      else if (h.hit == Hit::Center) tools::swReset();
       break;
     case Tool::Timers:
       if (h.hit == Hit::Chip) {
@@ -497,6 +558,15 @@ void handleInput(const PetState& s, uint32_t now) {
     return;
   }
 
+  // ---- Level-up celebration: any tap or button closes it ----
+  if (gUi.levelUpActive(now)) {
+    if (t.wasClicked() || M5.BtnA.wasClicked() || M5.BtnB.wasClicked() || M5.BtnPWR.wasClicked()) {
+      gUi.dismissLevelUp();
+      sfx::play(sfx::Id::Click);
+    }
+    return;
+  }
+
   // ---- Notice on top ----
   if (notice && s.notice.kind == NoticeKind::Reminder) {
     if (M5.BtnB.wasClicked()) { answerNotice(s, true, now); return; }
@@ -577,18 +647,21 @@ void handleInput(const PetState& s, uint32_t now) {
         post(PetEvent::ButtonPress, now);
       }
       break;
-    case Page::Timer:
-      if (gUi.timerCenterAt(t.x, t.y)) {
+    case Page::Timer: {
+      const int b = gUi.timerButtonAt(t.x, t.y);
+      const bool on = companion::pomoState() != companion::Pomo::Off;
+      if (b == -1 || (b == 0 && gUi.timerCenterAt(t.x, t.y)) || (b == 1 && on)) {
         companion::pomoToggle(now);
         sfx::play(sfx::Id::Click);
       }
       break;
+    }
     case Page::Style: {
       const int dir = gUi.styleArrowAt(t.x, t.y);
       if (dir) {
         gC.m.styleSel = (gC.m.styleSel + kAccessoryCount + dir) % kAccessoryCount;
         sfx::play(sfx::Id::Click);
-      } else if (gUi.dogAt(t.x, 265, s) && abs(t.y - 265) < 90) {
+      } else if (gUi.dogAt(t.x, 232, s) && abs(t.y - 232) < 90) {
         const bool shopItem = gC.m.styleSel >= kFirstShopAccessory;
         if (shopItem ? progress::ownsAccessory(gC.m.styleSel)
                      : levelForXp(s.xp) >= accessoryUnlockLevel(gC.m.styleSel)) {
@@ -630,6 +703,10 @@ void refreshModel(const PetState& s, uint32_t now) {
     const Settings st = settings::get();
     strlcpy(gC.m.petName, st.petName.c_str(), sizeof(gC.m.petName));
     gC.m.italian = st.language != "en";
+    gC.m.langMode = st.language == "en" ? 1 : (st.language == "it+en" ? 2 : 0);
+    gC.m.female = st.gender != "m";
+    gC.m.brightLevel = st.brightness;
+    gC.brightness = 0xFF;   // re-apply
     gC.m.accessory = st.accessory;
     gC.watchFaceEnabled = st.watchFace;
     gC.m.pixelArt = st.pixelArt;
@@ -690,6 +767,11 @@ void refreshModel(const PetState& s, uint32_t now) {
     gC.m.charging = M5.Power.isCharging() == m5::Power_Class::is_charging;
   }
   gC.m.wifiOn = s.net == NetStatus::Online || s.net == NetStatus::Backoff;
+  if (gC.m.overlay == Overlay::Settings && (gC.lastNetInfoMs == 0 || now - gC.lastNetInfoMs > 2000)) {
+    gC.lastNetInfoMs = now;
+    strlcpy(gC.m.wifiSsid, WiFi.SSID().c_str(), sizeof(gC.m.wifiSsid));
+    strlcpy(gC.m.ip, WiFi.localIP().toString().c_str(), sizeof(gC.m.ip));
+  }
   gC.m.muted = sfx::muted();
   gC.m.pomo = companion::pomoState();
   gC.m.pomoRemainS = companion::pomoRemainingS(now);

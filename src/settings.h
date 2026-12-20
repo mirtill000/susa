@@ -35,6 +35,7 @@ struct Settings {
   bool pixelArt = false;   // false = realistic avatar, true = the old pixel-art Pepita
   bool events = true;      // seasonal events (Christmas, Halloween, birthdays...)
   uint8_t ownerBDay = 0, ownerBMonth = 0;  // owner's birthday (0 = not set)
+  uint8_t brightness = 1;  // screen brightness when active: 0 low, 1 medium, 2 high
 };
 
 namespace settings {

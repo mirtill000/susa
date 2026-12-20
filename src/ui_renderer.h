@@ -14,6 +14,7 @@
 #include <M5Unified.h>
 
 #include "assistant.h"
+#include "backdrop.h"
 #include "calendar.h"
 #include "companion.h"
 #include "mjpeg_player.h"
@@ -22,14 +23,15 @@
 #include "tools.h"
 #include "weather.h"
 
-enum class Page : uint8_t { Home = 0, Needs, Agenda, Tools, Timer, Memory, Style, Count };
+enum class Page : uint8_t { Home = 0, Needs, Agenda, Tools, Timer, Memory, Style, Weather, Count };
 
 // Full-screen panels opened from the menu (or by events) on top of the pages.
-enum class Overlay : uint8_t { None = 0, Arcade, Shop, Challenges, Briefing, Answer, NoteView, Relax, Walk };
+enum class Overlay : uint8_t { None = 0, Arcade, Shop, Challenges, Briefing, Answer, NoteView, Relax, Walk,
+                               Settings, Tricks };
 
-constexpr int kMenuItems = 11;
+constexpr int kMenuItems = 12;
 constexpr int kAgendaTabs = 5;   // notes, shopping, to-do, reminders, calendar
-constexpr int kAgendaRows = 5;
+constexpr int kAgendaRows = 4;
 
 // Little things Pepita does by herself when idle on the home screen.
 enum class Quirk : uint8_t { None = 0, Sneeze, Scratch, ChaseTail, Yawn };
@@ -86,11 +88,17 @@ struct UiModel {
   uint32_t pomoRemainS = 0, pomoTotalS = 1;
   uint8_t pomoDone = 0;
   char petName[20] = "Pepita";
+  bool female = true;             // Pepita's grammatical gender (Italian captions)
   bool italian = true;
   bool setupMode = false;
   char apSsid[24] = {0};
   char apPass[12] = {0};
   int ota = -1;
+  // v3.4 settings panel
+  uint8_t brightLevel = 1;        // 0 low, 1 medium, 2 high
+  uint8_t langMode = 0;           // 0 italiano, 1 English, 2 italiano + inglese
+  char wifiSsid[33] = {0};
+  char ip[16] = {0};
   char toast[48] = {0};           // short message, e.g. "Microfono non disponibile"
   uint32_t toastUntilMs = 0;
 };
@@ -111,6 +119,7 @@ class UiRenderer {
   bool dogAt(int x, int y, const PetState& s) const;
   int styleArrowAt(int x, int y) const;        // -1 left, +1 right, 0 none
   bool timerCenterAt(int x, int y) const;
+  int timerButtonAt(int x, int y) const;       // -1 play/pause (left), +1 stop (right), 0 none
 
   static const char* menuLabel(int i, bool italian);
   static const char* agendaTabName(uint8_t tab, bool italian);
@@ -119,6 +128,13 @@ class UiRenderer {
   bool usingSprite() const { return sprite_ != nullptr; }
   bool setSpriteMode(bool on);
   void showTestPattern(uint32_t nowMs) { testUntilMs_ = nowMs + 4000; }
+  // Level-up celebration (full screen for a few seconds, tap to close).
+  bool levelUpActive(uint32_t nowMs) const {
+    return a_.levelUpMs && nowMs - a_.levelUpMs < kLevelUpMs;
+  }
+  void dismissLevelUp() { a_.levelUpMs = 0; }
+  void showLevelUp(uint32_t nowMs) { a_.levelUpMs = nowMs ? nowMs : 1; a_.confettiMs = nowMs; }
+  static constexpr uint32_t kLevelUpMs = 5000;
   void blinkAt(uint32_t ms) { a_.blinkStartMs = ms; a_.nextBlinkMs = ms + 4000; }  // previews
   uint32_t frames() const { return frames_; }
   uint32_t lastFrameUs() const { return lastFrameUs_; }
@@ -153,11 +169,21 @@ class UiRenderer {
   void drawAnswer(G* g, const PetState& s, const UiModel& m, uint32_t now);
   void drawNoteView(G* g, const UiModel& m);
   void drawOverlay(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  // v3.4 screens (ui_screens.cpp)
+  void drawLevelUp(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  void drawWeather(G* g, const UiModel& m, uint32_t now);
+  void drawSettings(G* g, const UiModel& m, uint32_t now);
+  void drawTricks(G* g, const PetState& s, const UiModel& m, uint32_t now);
+  void drawSceneHeader(G* g, const PetState& s, const UiModel& m, uint32_t now);
   void drawCarouselArrows(G* g);
   void drawRelax(G* g, const UiModel& m, uint32_t now);
   void drawRelaxVisual(G* g, int sound, int cx, int cy, int r, bool on, uint32_t now, bool it);
   // Scenery (ui_screens.cpp)
   void drawSky(G* g, const UiModel& m, uint32_t now);
+  // v3.4: Pepita's painted living room (returns false if unavailable -> sky).
+  bool drawRoom(G* g, const UiModel& m, uint32_t now);
+  void drawWindow(G* g, const UiModel& m, int dx, int dy, uint32_t now);
+  backdrop::Id roomVariant(const UiModel& m) const;
   void drawWeatherFx(G* g, const UiModel& m, uint32_t now);
   void drawDecor(G* g, int cx, int groundY, int size);
   // Seasonal event: props behind the dog (front = false) and particles in front.
@@ -194,6 +220,7 @@ class UiRenderer {
   void drawWaveform(G* g, int cy, float level, bool active, uint32_t now);
   void drawThinkingDots(G* g, int cx, int cy, uint32_t now);
   void drawConfetti(G* g, uint32_t now);
+  void dimFrame();
   bool drawClipIfAny(G* g, Mood mood, uint32_t now);
   void drawTestPattern(G* g);
   void bar(G* g, int x, int y, int w, int h, uint8_t value, uint16_t color);
@@ -215,6 +242,7 @@ class UiRenderer {
     uint32_t replyShownMs = 0;
     uint32_t levelSeq = 0;
     uint32_t confettiMs = 0;
+    uint32_t levelUpMs = 0;
     uint32_t noticeSeq = 0;
     uint32_t noticeShownMs = 0;
     float wave[24] = {0};

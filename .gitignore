@@ -21,3 +21,6 @@ include/secrets.h
 Thumbs.db
 *.swp
 *~
+
+# Room generator scratch output
+tools/room_lab/out/

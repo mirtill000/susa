@@ -71,6 +71,7 @@ void begin() {
     s.watchFace = p.getBool("wface", s.watchFace);
     s.pixelArt = p.getBool("pixart", s.pixelArt);
     s.events = p.getBool("events", s.events);
+    s.brightness = min<uint8_t>(2, p.getUChar("bright", s.brightness));
     const uint16_t obd = p.getUShort("obday", 0);  // month * 100 + day
     s.ownerBMonth = obd / 100;
     s.ownerBDay = obd % 100;
@@ -120,6 +121,7 @@ void save(const Settings& s) {
   p.putBool("wface", s.watchFace);
   p.putBool("pixart", s.pixelArt);
   p.putBool("events", s.events);
+  p.putUChar("bright", s.brightness);
   p.putUShort("obday", (uint16_t)(s.ownerBMonth * 100 + s.ownerBDay));
   p.end();
 }

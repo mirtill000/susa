@@ -33,6 +33,11 @@ inline const lgfx::IFont* const kFontSmallBold = &fonts::FreeSansBold9pt7b;
 inline const lgfx::IFont* const kFontMed = &fonts::FreeSansBold12pt7b;
 inline const lgfx::IFont* const kFontBig = &fonts::FreeSansBold18pt7b;
 inline const lgfx::IFont* const kFontHuge = &fonts::FreeSansBold24pt7b;
+// v3.4: the name "Pepita" in a soft serif, like the mockups' logo.
+inline const lgfx::IFont* const kFontSerif = &fonts::FreeSerifBold18pt7b;
+inline const lgfx::IFont* const kFontSerifMed = &fonts::FreeSerifBold12pt7b;
+inline const lgfx::IFont* const kFontTiny = &fonts::DejaVu12;   // small labels (hints)
+inline const lgfx::IFont* const kFontMicro = &fonts::DejaVu9;   // tab captions
 
 constexpr float kPi = 3.14159265f;
 constexpr uint32_t kBlinkMs = 150;

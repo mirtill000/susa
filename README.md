@@ -95,6 +95,47 @@ and gyroscope (auto-detected by M5Unified; see [Motion sensor](#motion-sensor)).
 - **Fix:** the seasonal note no longer overwrote the event field sent to
   Claude. It is now called `festivity`.
 
+**3.4 – a cosy home and a glass UI.** The whole interface was redrawn
+following the new mockups.
+
+![3.4: room backgrounds, glass UI, Level Up, Meteo, Impostazioni, Trucchi](docs/novita_3_4.png)
+
+- **Pepita's room:** the home is now a painted room with a bookshelf, a plant,
+  a lamp, a framed paw, a striped rug and a wooden floor. There are three
+  versions: day, evening (lamp on) and night (moonlight).
+  - The window shows the live sky: time of day, sun and moon, clouds, rain,
+    snow, fog and autumn leaves.
+  - The room slides with the tilt (parallax).
+  - The real walk and the walk scene happen in an autumn park.
+  - The backgrounds are JPEGs made by `tools/room_lab/build_rooms.py`. They are
+    linked into the firmware and decoded once into PSRAM (`src/backdrop.*`).
+- **Glass UI kit** (`src/ui_kit.*`), used by every page:
+  - dark plum background with soft rings;
+  - headers with an icon;
+  - pink pill buttons, translucent cards, gradient discs;
+  - toggles, checkboxes and bars.
+- **Redesigned pages:**
+  - *Stato*: portrait on the left, bars on the right.
+  - *Agenda*: a row of tab icons.
+  - *Strumenti*: four gradient discs.
+  - *Cronometro*: a lap card and three round buttons (Giro, Azzera, play/pause).
+  - *Pomodoro*: a ring, the session tomatoes, and side play/stop buttons.
+  - *Memoria*: facts as pills.
+  - Also redrawn: *Stile*, menu, notices, voice, *Sala giochi* (tiles with
+    *Gioca!*), *Negozio* (price and *Compra*), *Attività di oggi* (checklist),
+    *Relax* and the walk.
+- **New screens:**
+  - *Level Up!*: rays, arched title, a pink ribbon with the level and
+    confetti. Tap to continue.
+  - *Meteo* (8th page): city, temperature, sky and skyline that change with
+    the time and the weather, min/max and rain chance.
+  - *Impostazioni* (menu): audio on/off, brightness in three levels (saved),
+    Wi-Fi (opens the setup), language (it / en / it+en) and info (version and IP).
+  - *Trucchi* (menu): the 7 tricks as buttons.
+  - Care scenes get a header with an icon and a caption pill ("Mangia", "Gioca"...).
+- **Menu with 12 items:** Pappa, Gioco, Passeggiata, Bagnetto, Trucchi,
+  Sala giochi, Negozio, Attività, Veterinario, Buongiorno, Relax, Impostazioni.
+
 ## Features
 
 | | |
@@ -108,7 +149,7 @@ and gyroscope (auto-detected by M5Unified; see [Motion sensor](#motion-sensor)).
 | **4 · Voice chat** | Hold A, speak, release: 16 kHz audio from the ES8311 mic → speech-to-text (Deepgram) → Claude → reply bubble |
 | **5 · Mini-games** | *Acchiappa la pallina* (drag the dog to catch tennis balls, 30 s) and *Riflessi* (tap when the ball appears, best of 3). Records, XP and Claude comments the score |
 | **7 · Reminders + Pomodoro** | Affectionate reminders (water, stretch, eyes, breathe) every N min during the day. Needs become questions with ✓/✗ ("Passeggiata?", "Pappa?", "Bagnetto?", "Pepita vuole giocare!"). Pomodoro timer page (25/5 min) with a celebration at the end |
-| **9 · Phone setup** | First boot (or *Configura* in the menu): Wi-Fi access point with QR code + password on the screen, a captive page for Wi-Fi, keys, name, language, gender, night window, reminders |
+| **9 · Phone setup** | First boot (or *Impostazioni → Wi-Fi* in the menu): Wi-Fi access point with QR code + password on the screen, a captive page for Wi-Fi, keys, name, language, gender, night window, reminders |
 | **10 · OTA + diary** | `http://caviebuddy.local` (user `admin`): stats, chart of the last days, diary of every reply, memories, settings, firmware upload. `pio run -e ota -t upload` works too |
 
 ### New in 3.0
@@ -160,6 +201,8 @@ src/
   ui_screens.cpp          agenda, tools, watch face, arcade, shop, challenges,
                           briefing, answers, sky/weather/seasons, decor
   ui_style.h              shared colours, fonts and timings
+  ui_kit.*                glass UI kit (backgrounds, headers, pills, cards, toggles)
+  backdrop.*              room / park JPEG backgrounds decoded into PSRAM
   progress.*              coins, daily challenges, streak, shop
   assistant.*             notes, shopping, to-dos, reminders (/assist.json)
   intents.*               local voice command parser (tricks, lists, times)
@@ -175,7 +218,9 @@ src/
   events.*                seasonal events and birthdays (dates, gifts, Claude note)
   mjpeg_player.*          optional MJPEG clips from LittleFS
 assets/pepita.avp         realistic Pepita artwork (39 layers, ~1 MB, linked into the firmware)
+assets/room_*.jpg park.jpg painted backgrounds (day / evening / night room, park)
 tools/avatar_lab/         generator of the artwork (build_assets.py) and style studies
+tools/room_lab/           generator of the room and park backgrounds (build_rooms.py)
 tools/relax_lab/          renders the relax sounds to WAV on a PC
 tools/screen_preview/     renders all screens to PNG on a PC (real UI code)
 tools/preview_sprites.py  renders sprite_data.h to PNG
@@ -301,7 +346,7 @@ for the StopWatch.
 |---|---|
 | **A** click | next page: Home → Stato e bisogni → Agenda → Strumenti → Pomodoro → Memoria → Crescita e stile |
 | **A** hold | push-to-talk: speak, release to send (max 6 s) |
-| **B** click | action menu: Pappa, Gioco, Passeggiata, Bagnetto, Sala giochi, Negozio, Sfide, Veterinario, Buongiorno, Relax, Configura |
+| **B** click | action menu: Pappa, Gioco, Passeggiata, Bagnetto, Trucchi, Sala giochi, Negozio, Attività, Veterinario, Buongiorno, Relax, Impostazioni |
 | **B** hold | mute / unmute |
 | Notifications | **B** or ✓ = yes, **A** or ✗ = no (or tap) |
 | Swipe left/right | change page |
@@ -339,8 +384,8 @@ pip install pillow
 tools/screen_preview/build.sh  # -> tools/screen_preview/shots/*.png, docs/screens.png
 ```
 
-It compiles the real `ui_renderer.cpp` / `ui_screens.cpp` / `ui_games.cpp` / `pet_art.cpp` / `ui_text.cpp` against
-M5GFX's desktop backend and renders 103 scenes (`preview.cpp`). Edit the pixel
+It compiles the real `ui_renderer.cpp` / `ui_screens.cpp` / `ui_games.cpp` / `pet_art.cpp` / `ui_text.cpp` / `ui_kit.cpp` / `backdrop.cpp` against
+M5GFX's desktop backend and renders 113 scenes (`preview.cpp`). Edit the pixel
 art in `src/sprite_data.h` and check it in seconds.
 
 ## The realistic avatar

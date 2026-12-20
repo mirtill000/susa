@@ -326,5 +326,19 @@ int main() {
   m = model(); m.imu = true; m.overlay = Overlay::Briefing; m.stepsYesterday = 8120; m.stepGoal = 6000;
   s = base(); strcpy(s.last_reply, "Ieri 8000 passi, che campionessa! Oggi pausa al parco?");
   shot("103_briefing_steps", s, m);
+  // v3.4: glass look, room by time of day, new screens
+  m = model(); m.hour = 21; m.minute = 10; shot("104_home_evening_lamp", base(), m);
+  m = model(); m.hour = 13; m.minute = 0; preview::wx.sky = weather::Sky::Rain; shot("105_home_rain_window", base(), m);
+  preview::wx.sky = weather::Sky::Clear;
+  m = model(); m.page = Page::Weather; shot("106_weather_page", base(), m);
+  m.hour = 19; m.minute = 30; shot("107_weather_sunset", base(), m);
+  m = model(); m.overlay = Overlay::Settings; m.wifiOn = true; strcpy(m.wifiSsid, "Casa-WiFi"); strcpy(m.ip, "192.168.1.42");
+  shot("108_settings", base(), m);
+  m = model(); m.overlay = Overlay::Tricks; shot("109_tricks", base(), m);
+  m = model(); s = base(); s.xp = 5 * 20 * 6; ui.showLevelUp(gFakeMs + 20001); shot("110_level_up", s, m, 900);
+  ui.dismissLevelUp();
+  shot("111_scene_eat_header", inScene(Activity::Eat, 1200), model());
+  m = model(); m.page = Page::Timer; shot("112_pomodoro_idle", base(), m);
+  m = model(); m.menuOpen = true; m.night = true; m.hour = 23; shot("113_menu_night", base(), m);
   return 0;
 }

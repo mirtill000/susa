@@ -16,7 +16,10 @@ enum class Mouth : uint8_t { Smile = 0, Tongue, Open, Flat };
 enum class Icon : uint8_t {
   Bowl = 0, Ball, Tree, Tub, Heart, Trophy, Bolt, Gear, Mic, Bell, Timer, Check, Cross,
   Moon, Sun, Lock, Star, Bag, Calendar, Note, Paw, Coin, Medic, Drop, Dice, Gift, Cloud,
-  Phone, Gamepad, List, Sunrise, Count
+  Phone, Gamepad, List, Sunrise,
+  // v3.4 (glass UI)
+  Wrench, Brain, Chef, Laptop, Flame, Tomato, Shop, Info, Globe, Wifi, Speaker, Play, Pause, Stop,
+  Smile, Hanger, Coffee, Bright, Count
 };
 
 void begin();                          // builds the palette lookup table

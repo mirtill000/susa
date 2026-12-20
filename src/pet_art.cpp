@@ -701,13 +701,128 @@ void drawIcon(lgfx::LGFXBase* g, Icon icon, int cx, int cy, int sz, uint16_t c) 
       }
       break;
     case Icon::Sunrise:
-      g->fillCircle(cx, cy + h / 4, h * 2 / 3, c);
-      g->fillRect(cx - h, cy + h / 4, 2 * h, h, 0x0000);
+      g->fillArc(cx, cy + h / 4, h * 2 / 3, 0, 180, 360, c);   // upper half only (no black cut-out)
       g->fillRect(cx - h, cy + h / 4, 2 * h, max(2, sz / 14), c);
       for (int i = 0; i < 5; ++i) {
         const float a = 3.14159f + i * 3.14159f / 4;
         g->drawLine(cx + (int)(cosf(a) * h * 0.8f), cy + h / 4 + (int)(sinf(a) * h * 0.8f),
                     cx + (int)(cosf(a) * h), cy + h / 4 + (int)(sinf(a) * h), c);
+      }
+      break;
+    // ---- v3.4 glass UI icons ----
+    case Icon::Wrench: {
+      const int t = max(3, sz / 7);
+      for (int k = -t / 2; k <= t / 2; ++k) g->drawLine(cx - h * 2 / 3 + k, cy + h * 2 / 3, cx + h / 5 + k, cy - h / 5, c);
+      g->fillArc(cx + h / 3, cy - h / 3, h / 2, h / 4, 0, 270, c);   // open jaw towards the top right
+      g->fillCircle(cx - h * 2 / 3, cy + h * 2 / 3, t * 2 / 3 + 1, c);
+      break;
+    }
+    case Icon::Brain:
+      g->fillCircle(cx - h / 3, cy - h / 4, h / 2, c);
+      g->fillCircle(cx + h / 3, cy - h / 4, h / 2, c);
+      g->fillCircle(cx - h / 2, cy + h / 4, h * 2 / 5, c);
+      g->fillCircle(cx + h / 2, cy + h / 4, h * 2 / 5, c);
+      g->fillCircle(cx, cy + h / 3, h * 2 / 5, c);
+      g->drawFastVLine(cx, cy - h * 2 / 3, h * 4 / 3, rgb(120, 40, 80));
+      g->drawArc(cx - h / 3, cy, h / 4, h / 4 - 1, 180, 360, rgb(120, 40, 80));
+      g->drawArc(cx + h / 3, cy - h / 4, h / 4, h / 4 - 1, 0, 180, rgb(120, 40, 80));
+      break;
+    case Icon::Chef:
+      g->fillCircle(cx - h / 2, cy - h / 4, h / 2, c);
+      g->fillCircle(cx + h / 2, cy - h / 4, h / 2, c);
+      g->fillCircle(cx, cy - h / 2, h * 3 / 5, c);
+      g->fillRect(cx - h / 2 - 1, cy - h / 6, h + 2, h * 2 / 3, c);
+      g->fillRoundRect(cx - h * 2 / 3, cy + h / 2, h * 4 / 3, h / 3 + 1, 2, c);
+      break;
+    case Icon::Laptop:
+      g->drawRoundRect(cx - h * 2 / 3, cy - h * 2 / 3, h * 4 / 3, h, 3, c);
+      g->drawRoundRect(cx - h * 2 / 3 + 1, cy - h * 2 / 3 + 1, h * 4 / 3 - 2, h - 2, 2, c);
+      g->fillRoundRect(cx - h, cy + h / 2, 2 * h, max(3, h / 5), 2, c);
+      break;
+    case Icon::Flame:
+      g->fillCircle(cx, cy + h / 4, h * 3 / 5, c);
+      g->fillTriangle(cx - h * 3 / 5, cy + h / 5, cx + h * 3 / 5, cy + h / 5, cx + h / 6, cy - h, c);
+      g->fillCircle(cx, cy + h / 3, h / 3, rgb(255, 210, 60));
+      break;
+    case Icon::Tomato:
+      g->fillEllipse(cx, cy + h / 6, h * 4 / 5, h * 2 / 3 + 1, c);
+      g->fillCircle(cx - h / 3, cy - h / 6, h / 6, rgb(255, 150, 130));
+      g->fillTriangle(cx - h / 2, cy - h / 2, cx + h / 2, cy - h / 2, cx, cy - h / 4, rgb(70, 170, 70));
+      g->fillRect(cx - 1, cy - h, 3, h / 2, rgb(70, 170, 70));
+      break;
+    case Icon::Shop:
+      g->fillRect(cx - h * 3 / 4, cy - h / 6, h * 3 / 2, h, c);
+      for (int i = 0; i < 4; ++i) {
+        const int x = cx - h + i * h / 2;
+        g->fillArc(x + h / 4, cy - h / 3, h / 4, 0, 0, 180, i % 2 ? kWhite : c);
+        g->fillRect(x, cy - h * 3 / 4, h / 2, h * 5 / 12, i % 2 ? kWhite : c);
+      }
+      g->fillRect(cx - h / 5, cy + h / 4, h * 2 / 5, h * 7 / 12, rgb(60, 40, 50));
+      break;
+    case Icon::Info:
+      g->drawCircle(cx, cy, h, c);
+      g->drawCircle(cx, cy, h - 1, c);
+      g->fillCircle(cx, cy - h / 2, max(1, h / 7), c);
+      g->fillRect(cx - max(1, h / 8), cy - h / 5, max(2, h / 4), h * 3 / 4, c);
+      break;
+    case Icon::Globe:
+      g->drawCircle(cx, cy, h, c);
+      g->drawCircle(cx, cy, h - 1, c);
+      g->drawEllipse(cx, cy, h / 2, h, c);
+      g->drawFastHLine(cx - h, cy, 2 * h, c);
+      g->drawFastHLine(cx - h * 4 / 5, cy - h / 2, h * 8 / 5, c);
+      g->drawFastHLine(cx - h * 4 / 5, cy + h / 2, h * 8 / 5, c);
+      break;
+    case Icon::Wifi:
+      for (int i = 0; i < 3; ++i) {
+        const int r = h / 3 + i * h / 3 + 1;
+        g->fillArc(cx, cy + h / 2, r, r - max(2, h / 6), 225, 315, c);
+      }
+      g->fillCircle(cx, cy + h / 2, max(2, h / 6), c);
+      break;
+    case Icon::Speaker:
+      g->fillRect(cx - h, cy - h / 3, h / 2, h * 2 / 3, c);
+      g->fillTriangle(cx - h / 2, cy - h / 3, cx, cy - h, cx, cy + h, c);
+      g->fillTriangle(cx - h / 2, cy - h / 3, cx - h / 2, cy + h / 3, cx, cy + h, c);
+      g->drawArc(cx + h / 6, cy, h / 2, h / 2 - 2, 300, 60, c);
+      g->drawArc(cx + h / 6, cy, h * 9 / 10, h * 9 / 10 - 2, 300, 60, c);
+      break;
+    case Icon::Play:
+      g->fillTriangle(cx - h / 2, cy - h * 2 / 3, cx - h / 2, cy + h * 2 / 3, cx + h * 2 / 3, cy, c);
+      break;
+    case Icon::Pause:
+      g->fillRoundRect(cx - h / 2, cy - h * 2 / 3, h / 3 + 1, h * 4 / 3, 2, c);
+      g->fillRoundRect(cx + h / 6, cy - h * 2 / 3, h / 3 + 1, h * 4 / 3, 2, c);
+      break;
+    case Icon::Stop:
+      g->fillRoundRect(cx - h / 2, cy - h / 2, h, h, max(2, h / 5), c);
+      break;
+    case Icon::Smile:
+      g->fillCircle(cx, cy, h, c);
+      g->fillCircle(cx - h / 3, cy - h / 4, max(1, h / 7), rgb(60, 40, 20));
+      g->fillCircle(cx + h / 3, cy - h / 4, max(1, h / 7), rgb(60, 40, 20));
+      g->fillArc(cx, cy + h / 8, h / 2, h / 2 - max(2, h / 6), 20, 160, rgb(60, 40, 20));
+      break;
+    case Icon::Hanger:
+      g->drawArc(cx, cy - h * 2 / 3, h / 4, h / 4 - 2, 180, 90, c);
+      g->drawLine(cx, cy - h / 2, cx, cy - h / 4, c);
+      for (int k = 0; k < 2; ++k) {
+        g->drawLine(cx, cy - h / 4 + k, cx - h, cy + h / 2 + k, c);
+        g->drawLine(cx, cy - h / 4 + k, cx + h, cy + h / 2 + k, c);
+      }
+      g->fillRect(cx - h, cy + h / 2, 2 * h, 2, c);
+      break;
+    case Icon::Coffee:
+      g->fillRoundRect(cx - h * 2 / 3, cy - h / 4, h, h * 3 / 4 + 2, 3, c);
+      g->drawArc(cx + h / 3, cy + h / 8, h / 4, h / 4 - 2, 270, 90, c);
+      for (int i = -1; i <= 1; ++i) g->drawLine(cx - h / 6 + i * h / 4, cy - h * 3 / 4, cx - h / 6 + i * h / 4 + 2, cy - h / 2, c);
+      break;
+    case Icon::Bright:
+      g->fillCircle(cx, cy, h / 3, c);
+      for (int i = 0; i < 8; ++i) {
+        const float a = i * 3.14159f / 4;
+        g->drawLine(cx + (int)(cosf(a) * h * 0.55f), cy + (int)(sinf(a) * h * 0.55f), cx + (int)(cosf(a) * h * 0.9f),
+                    cy + (int)(sinf(a) * h * 0.9f), c);
       }
       break;
     default: break;

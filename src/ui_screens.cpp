@@ -8,6 +8,9 @@
 #include <math.h>
 
 #include "avatar.h"
+#include "backdrop.h"
+#include "config.h"
+#include "intents.h"
 #include "games.h"
 #include "pet_art.h"
 #include "events.h"
@@ -15,6 +18,7 @@
 #include "relax.h"
 #include "settings.h"
 #include "ui_renderer.h"
+#include "ui_kit.h"
 #include "ui_style.h"
 #include "ui_text.h"
 
@@ -22,10 +26,21 @@ using namespace uistyle;
 
 namespace {
 
-constexpr int kWalkBtnY = 400;
-constexpr int kRelaxChipY = 372;
-constexpr int kAgendaY0 = 124;
-constexpr int kAgendaRowH = 48;
+constexpr int kWalkBtnY = 414;
+constexpr int kRelaxChipY = 384;
+constexpr int kAgendaY0 = 186;
+constexpr int kAgendaRowH = 45;
+constexpr int kAgendaTabY = 146;   // centre of the tab tiles
+constexpr int kAgendaTabW = 52;
+constexpr int kToolDX = 72, kToolY0 = 182, kToolY1 = 318, kToolR = 64;   // tools grid
+constexpr int kSwBtnY = 356, kSwBtnDX = 90;                              // stopwatch buttons
+constexpr int kSetY0 = 124, kSetRowH = 50, kSetRows = 5;                  // settings rows
+constexpr int kTrickCount = 7, kTrickW = 150, kTrickH = 42;               // tricks grid
+
+void trickPos(int i, int cx, int& x, int& y) {
+  y = 140 + (i / 2) * 52;
+  x = (i == 6) ? cx : cx + (i % 2 ? 80 : -80);
+}
 
 const char* const kWeekIt[] = {"Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"};
 const char* const kWeekEn[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
@@ -174,7 +189,30 @@ HitResult UiRenderer::hitTest(const UiModel& m, int x, int y) const {
       return r;
     }
     if (m.overlay == Overlay::Walk) {   // only the "Done" button
-      if (abs(y - kWalkBtnY) < 32 && abs(x - cx_) < 95) r.hit = Hit::Center;
+      if (abs(y - kWalkBtnY) < 30 && abs(x - cx_) < 80) r.hit = Hit::Center;
+      return r;
+    }
+    if (m.overlay == Overlay::Settings) {
+      if (y < 105) r.hit = Hit::Back;
+      else if (y >= kSetY0 && y < kSetY0 + kSetRows * kSetRowH && abs(x - cx_) < 170) {
+        r.hit = Hit::Item;
+        r.index = (y - kSetY0) / kSetRowH;
+      }
+      return r;
+    }
+    if (m.overlay == Overlay::Tricks) {
+      if (y < 105) {
+        r.hit = Hit::Back;
+        return r;
+      }
+      for (int i = 0; i < kTrickCount; ++i) {
+        int bx, by;
+        trickPos(i, cx_, bx, by);
+        if (abs(x - bx) < kTrickW / 2 + 4 && abs(y - by) < kTrickH / 2 + 4) {
+          r.hit = Hit::Item;
+          r.index = i + 1;   // intents::Trick
+        }
+      }
       return r;
     }
     if (m.overlay == Overlay::Arcade || m.overlay == Overlay::Shop) {
@@ -188,8 +226,13 @@ HitResult UiRenderer::hitTest(const UiModel& m, int x, int y) const {
     return r;
   }
   if (m.page == Page::Agenda) {
-    if (abs(y - 92) < 34 && x < cx_ - 70) r.hit = Hit::Prev;
-    else if (abs(y - 92) < 34 && x > cx_ + 70) r.hit = Hit::Next;
+    const int tabsHalf = (kAgendaTabs * (kAgendaTabW + 4)) / 2;
+    if (abs(y - kAgendaTabY) < 32 && x < cx_ - tabsHalf) r.hit = Hit::Prev;
+    else if (abs(y - kAgendaTabY) < 32 && x > cx_ + tabsHalf) r.hit = Hit::Next;
+    else if (abs(y - kAgendaTabY) < 30) {
+      r.hit = Hit::Chip;
+      r.index = constrain((x - (cx_ - tabsHalf)) / (kAgendaTabW + 4), 0, kAgendaTabs - 1);
+    }
     else if (y >= kAgendaY0 && y < kAgendaY0 + kAgendaRows * kAgendaRowH && x > 50 && x < w_ - 50) {
       const int i = (y - kAgendaY0) / kAgendaRowH;
       if (i < c_.itemCount) {
@@ -204,8 +247,8 @@ HitResult UiRenderer::hitTest(const UiModel& m, int x, int y) const {
     using tools::Tool;
     if (m.tool == Tool::None) {
       for (int i = 0; i < 4; ++i) {
-        const int bx = cx_ + (i % 2 ? 72 : -72), by = cy_ + (i / 2 ? 78 : -50);
-        if (inCircle(x, y, bx, by, 66)) {
+        const int bx = cx_ + (i % 2 ? kToolDX : -kToolDX), by = i / 2 ? kToolY1 : kToolY0;
+        if (inCircle(x, y, bx, by, kToolR + 4)) {
           r.hit = Hit::Item;
           r.index = i;
         }
@@ -218,8 +261,9 @@ HitResult UiRenderer::hitTest(const UiModel& m, int x, int y) const {
     }
     switch (m.tool) {
       case Tool::Stopwatch:
-        if (inCircle(x, y, cx_ - 75, 350, 46)) r.hit = Hit::BtnLeft;
-        else if (inCircle(x, y, cx_ + 75, 350, 46)) r.hit = Hit::BtnRight;
+        if (inCircle(x, y, cx_ - kSwBtnDX, kSwBtnY, 40)) r.hit = Hit::BtnLeft;
+        else if (inCircle(x, y, cx_, kSwBtnY, 40)) r.hit = Hit::Center;
+        else if (inCircle(x, y, cx_ + kSwBtnDX, kSwBtnY, 40)) r.hit = Hit::BtnRight;
         break;
       case Tool::Timers:
         for (int i = 0; i < 6; ++i) {
@@ -238,9 +282,9 @@ HitResult UiRenderer::hitTest(const UiModel& m, int x, int y) const {
         }
         break;
       case Tool::Water:
-        if (inCircle(x, y, cx_ - 115, 300, 44)) r.hit = Hit::BtnLeft;
-        else if (inCircle(x, y, cx_ + 115, 300, 44)) r.hit = Hit::BtnRight;
-        else if (inCircle(x, y, cx_, 220, 90)) r.hit = Hit::BtnRight;
+        if (inCircle(x, y, cx_ - 125, 230, 42)) r.hit = Hit::BtnLeft;
+        else if (inCircle(x, y, cx_ + 125, 230, 42)) r.hit = Hit::BtnRight;
+        else if (inCircle(x, y, cx_, 214, 80)) r.hit = Hit::BtnRight;
         break;
       case Tool::Dice:
         if (abs(y - 388) < 24 && abs(x - cx_) < 90) r.hit = Hit::Toggle;
@@ -253,9 +297,7 @@ HitResult UiRenderer::hitTest(const UiModel& m, int x, int y) const {
 }
 
 void UiRenderer::drawCarouselArrows(G* g) {
-  const int y = cy_ - 10;
-  g->fillTriangle(52, y, 80, y - 24, 80, y + 24, kDim);
-  g->fillTriangle(w_ - 52, y, w_ - 80, y - 24, w_ - 80, y + 24, kDim);
+  kit::arrows(g, cx_, cy_ - 10, 182, rgb(200, 180, 230));
 }
 
 // ---- Agenda page -----------------------------------------------------------------------------------
@@ -268,21 +310,27 @@ void UiRenderer::drawAgenda(G* g, const UiModel& m, uint32_t now) {
     c_.tab = 255;  // force refresh
     refreshCache(now);
   }
-  static const pa::Icon kTabIcon[] = {pa::Icon::Note, pa::Icon::Bag, pa::Icon::List, pa::Icon::Bell,
+  static const pa::Icon kTabIcon[] = {pa::Icon::Note, pa::Icon::Bag, pa::Icon::Check, pa::Icon::Bell,
                                       pa::Icon::Calendar};
   static const uint16_t kTabColor[] = {kYellow, kOrange, kGreen, kPink, kBlue};
+  static const char* const kShortIt[] = {"Note", "Spesa", "Da fare", "Promem.", "Calend."};
+  static const char* const kShortEn[] = {"Notes", "Shop", "To-do", "Remind.", "Calend."};
   const uint8_t tab = m.agendaTab;
-  char title[40];
-  if (tab < 4) snprintf(title, sizeof(title), "%s (%d)", agendaTabName(tab, it), assist::count(agendaList(tab)));
-  else snprintf(title, sizeof(title), "%s", agendaTabName(tab, it));
-  g->setFont(kFontMed);
-  const int tw = txt::width(g, title);
-  pa::drawIcon(g, kTabIcon[tab], cx_ - tw / 2 - 18, 86, 22, kTabColor[tab]);
-  txt::draw(g, title, cx_ - tw / 2 + 2, 96, kWhite);
-  const int ax = std::max(128, tw / 2 + 64);  // keep arrows clear of icon + title
-  g->fillTriangle(cx_ - ax, 90, cx_ - ax + 16, 80, cx_ - ax + 16, 100, kDim);
-  g->fillTriangle(cx_ + ax, 90, cx_ + ax - 16, 80, cx_ + ax - 16, 100, kDim);
-  for (int i = 0; i < kAgendaTabs; ++i) g->fillCircle(cx_ - 24 + i * 12, 112, 2, i == tab ? kWhite : kFaint);
+  kit::header(g, cx_, 92, pa::Icon::Calendar, kPink, "Agenda");
+  // Tab tiles
+  const int step = kAgendaTabW + 4;
+  const int tx0 = cx_ - (kAgendaTabs * step - 4) / 2;
+  for (int i = 0; i < kAgendaTabs; ++i) {
+    const int x = tx0 + i * step, y = kAgendaTabY - 27;
+    const bool sel = i == tab;
+    if (sel) kit::gradRect(g, x, y, kAgendaTabW, 54, 12, rgb(150, 100, 240), rgb(96, 60, 170));
+    else kit::card(g, x, y, kAgendaTabW, 54, 12);
+    if (sel) g->drawRoundRect(x, y, kAgendaTabW, 54, 12, rgb(190, 160, 255));
+    pa::drawIcon(g, kTabIcon[i], x + kAgendaTabW / 2, y + 19, 20, sel ? kWhite : kTabColor[i]);
+    g->setFont(kFontMicro);
+    txt::drawCentered(g, it ? kShortIt[i] : kShortEn[i], x + kAgendaTabW / 2, y + 46, sel ? kWhite : kDim);
+  }
+  kit::arrows(g, cx_, kAgendaTabY, (kAgendaTabs * step) / 2 + 30, rgb(180, 150, 240));
 
   if (c_.itemCount == 0) {
     g->setFont(kFontSmall);
@@ -297,29 +345,29 @@ void UiRenderer::drawAgenda(G* g, const UiModel& m, uint32_t now) {
                    ? (it ? "Nessun evento oggi e domani" : "No events today or tomorrow")
                    : (it ? "Aggiungi il link iCal del tuo calendario nel pannello web" : "Add your calendar iCal link in the web panel");
     }
-    txt::wrap(g, hint, cx_, cy_, 190, 200, 26, 4, kDim, 9999, true, 330);
+    txt::wrap(g, hint, cx_, cy_, 190, 236, 26, 4, kDim, 9999, true, 320);
     return;
   }
 
   for (int i = 0; i < c_.itemCount; ++i) {
     const int y = kAgendaY0 + i * kAgendaRowH;
     const int mid = y + kAgendaRowH / 2;
-    const int half = (int)sqrtf((float)(205 * 205 - (mid - cy_) * (mid - cy_)));
-    const int x0 = cx_ - half + 6, x1 = cx_ + half - 6;
-    g->fillRoundRect(x0, y + 4, x1 - x0, kAgendaRowH - 8, 14, kCard);
+    const int half = min(170, kit::chord(212, cy_, mid));
+    const int x0 = cx_ - half + 4, x1 = cx_ + half - 4;
+    kit::card(g, x0, y + 3, x1 - x0, kAgendaRowH - 6, (kAgendaRowH - 6) / 2);
     char line[128], shown[128];
     int tx = x0 + 44;
     if (tab < 4) {
       const assist::Item& itx = c_.items[i];
       const bool done = itx.done;
       if (tab == 0) {
-        pa::drawIcon(g, pa::Icon::Note, x0 + 22, mid, 18, kYellow);
+        pa::drawIcon(g, pa::Icon::Note, x0 + 24, mid, 18, kYellow);
+      } else if (done) {
+        g->fillCircle(x0 + 24, mid, 11, kGreen);
+        pa::drawIcon(g, pa::Icon::Check, x0 + 24, mid, 14, kWhite);
       } else {
-        g->drawCircle(x0 + 22, mid, 10, done ? kGreen : kDim);
-        if (done) {
-          g->fillCircle(x0 + 22, mid, 10, kGreen);
-          pa::drawIcon(g, pa::Icon::Check, x0 + 22, mid, 14, kBlack);
-        }
+        g->drawCircle(x0 + 24, mid, 11, rgb(200, 192, 214));
+        g->drawCircle(x0 + 24, mid, 10, rgb(200, 192, 214));
       }
       if (tab == 3 && itx.at) {
         char hm[8];
@@ -331,23 +379,23 @@ void UiRenderer::drawAgenda(G* g, const UiModel& m, uint32_t now) {
       }
       // Shopping lists may keep several lines: show them on one.
       for (char* p = line; *p; ++p) if (*p == '\n') *p = ',';
-      g->setFont(kFontSmallBold);
-      fit(g, line, shown, sizeof(shown), x1 - tx - 12);
+      g->setFont(kFontSmall);
+      fit(g, line, shown, sizeof(shown), x1 - tx - 16);
       txt::draw(g, shown, tx, mid + 6, done ? kDim : kWhite);
       if (done) g->drawFastHLine(tx, mid + 1, txt::width(g, shown), kDim);
     } else {
       const cal::Event& e = c_.events[c_.scroll + i];
       char when[16];
-      if (e.allDay) strlcpy(when, it ? "tutto il g." : "all day", sizeof(when));
+      if (e.allDay) strlcpy(when, it ? "giorno" : "all day", sizeof(when));
       else fmtClock(when, sizeof(when), e.start);
       const bool today = isToday(e.start);
+      g->setFont(kFontTiny);
+      txt::draw(g, today ? (it ? "oggi" : "today") : (it ? "dom." : "tmrw"), x0 + 16, mid - 4, today ? kGreen : kDim);
       g->setFont(kFontSmallBold);
-      txt::draw(g, today ? (it ? "oggi" : "today") : (it ? "dom." : "tmrw"), x0 + 12, mid - 4, today ? kGreen : kDim);
+      txt::draw(g, when, x0 + 16, mid + 13, kWhite);
+      tx = x0 + 88;
       g->setFont(kFontSmall);
-      txt::draw(g, when, x0 + 12, mid + 14, kWhite);
-      tx = x0 + 96;
-      g->setFont(kFontSmallBold);
-      fit(g, e.title, shown, sizeof(shown), x1 - tx - 12);
+      fit(g, e.title, shown, sizeof(shown), x1 - tx - 16);
       txt::draw(g, shown, tx, mid + 6, kWhite);
     }
   }
@@ -357,8 +405,9 @@ void UiRenderer::drawAgenda(G* g, const UiModel& m, uint32_t now) {
     snprintf(more, sizeof(more), "%d-%d / %d", c_.scroll + 1, c_.scroll + c_.itemCount, c_.listTotal);
     txt::drawCentered(g, more, cx_, 384, kDim);
   }
-  if (tab > 0 && tab < 4) txt::drawCentered(g, it ? "tocca: fatto  -  tieni: elimina" : "tap: done  -  hold: delete", cx_, 408, kDim);
-  else if (tab == 0) txt::drawCentered(g, it ? "tocca: leggi  -  tieni: elimina" : "tap: read  -  hold: delete", cx_, 408, kDim);
+  g->setFont(kFontTiny);
+  if (tab > 0 && tab < 4) txt::drawCentered(g, it ? "tocca: fatto  -  tieni: elimina" : "tap: done  -  hold: delete", cx_, 410, kDim);
+  else if (tab == 0) txt::drawCentered(g, it ? "tocca: leggi  -  tieni: elimina" : "tap: read  -  hold: delete", cx_, 410, kDim);
 }
 
 // ---- Tools page ----------------------------------------------------------------------------------
@@ -366,76 +415,89 @@ void UiRenderer::drawTools(G* g, const UiModel& m, uint32_t now) {
   using tools::Tool;
   const bool it = m.italian;
   if (m.tool == Tool::None) {
-    g->setFont(kFontMed);
-    txt::drawCentered(g, it ? "Strumenti" : "Tools", cx_, 100, kWhite);
+    kit::header(g, cx_, 92, pa::Icon::Wrench, rgb(210, 190, 240), it ? "Strumenti" : "Tools");
     struct B {
       pa::Icon icon;
-      uint16_t c;
+      uint16_t top, bottom, ic;
       const char* it;
       const char* en;
-    } b[4] = {{pa::Icon::Timer, kYellow, "Cronometro", "Stopwatch"},
-              {pa::Icon::Bell, kOrange, "Timer cucina", "Timers"},
-              {pa::Icon::Drop, kBlue, "Acqua", "Water"},
-              {pa::Icon::Dice, kWhite, "Dadi", "Dice"}};
+    } b[4] = {{pa::Icon::Timer, rgb(124, 84, 186), rgb(56, 34, 96), rgb(220, 200, 255), "Cronometro", "Stopwatch"},
+              {pa::Icon::Chef, rgb(158, 96, 64), rgb(78, 42, 30), rgb(255, 190, 120), "Timer cucina", "Timers"},
+              {pa::Icon::Drop, rgb(62, 112, 186), rgb(26, 50, 100), rgb(150, 210, 255), "Acqua", "Water"},
+              {pa::Icon::Dice, rgb(196, 76, 116), rgb(100, 30, 62), rgb(255, 200, 220), "Dadi", "Dice"}};
     for (int i = 0; i < 4; ++i) {
-      const int bx = cx_ + (i % 2 ? 72 : -72), by = cy_ + (i / 2 ? 78 : -50);
-      g->fillCircle(bx, by, 60, kCard);
-      pa::drawIcon(g, b[i].icon, bx, by - 10, 46, b[i].c);
-      g->setFont(kFontSmall);
-      txt::drawCentered(g, it ? b[i].it : b[i].en, bx, by + 38, kWhite);
+      const int bx = cx_ + (i % 2 ? kToolDX : -kToolDX), by = i / 2 ? kToolY1 : kToolY0;
+      kit::gradDisc(g, bx, by, kToolR, b[i].top, b[i].bottom);
+      g->drawCircle(bx, by, kToolR, kit::lighten(b[i].top, 0.15f));
+      pa::drawIcon(g, b[i].icon, bx, by - 14, 40, b[i].ic);
+      g->setFont(kFontSmallBold);
+      const char* label = it ? b[i].it : b[i].en;
+      if (i == 1 && it) {   // two lines inside the circle
+        txt::drawCentered(g, "Timer", bx, by + 26, kWhite);
+        txt::drawCentered(g, "cucina", bx, by + 44, kWhite);
+      } else {
+        txt::drawCentered(g, label, bx, by + 32, kWhite);
+      }
     }
     // Small live badges
-    if (tools::swRunning()) g->fillCircle(cx_ - 72 + 44, cy_ - 50 - 44, 7, kGreen);
+    if (tools::swRunning()) g->fillCircle(cx_ - kToolDX + 46, kToolY0 - 46, 7, kGreen);
     int active = 0;
     for (int i = 0; i < tools::kTimers; ++i) active += tools::timer(i).active;
-    if (active) g->fillCircle(cx_ + 72 + 44, cy_ - 50 - 44, 7, kOrange);
+    if (active) g->fillCircle(cx_ + kToolDX + 46, kToolY0 - 46, 7, kOrange);
     return;
   }
 
-  auto title = [&](const char* t) {
+  auto title = [&](pa::Icon icon, uint16_t c, const char* t) {
+    kit::header(g, cx_, 96, icon, c, t);
     g->setFont(kFontMed);
-    const int ax = std::max(100, txt::width(g, t) / 2 + 26);
-    g->fillTriangle(cx_ - ax, 92, cx_ - ax + 14, 82, cx_ - ax + 14, 102, kDim);
-    txt::drawCentered(g, t, cx_, 100, kWhite);
-  };
-  auto roundBtn = [&](int x, int y, uint16_t c, const char* label) {
-    g->fillCircle(x, y, 42, c);
-    g->setFont(kFontSmallBold);
-    txt::drawCentered(g, label, x, y + 6, kWhite);
+    const int ax = std::max(110, txt::width(g, t) / 2 + 50);
+    g->fillTriangle(cx_ - ax, 88, cx_ - ax + 12, 80, cx_ - ax + 12, 96, kDim);
   };
 
   switch (m.tool) {
     case Tool::Stopwatch: {
-      title(it ? "Cronometro" : "Stopwatch");
+      title(pa::Icon::Timer, kPink, it ? "Cronometro" : "Stopwatch");
       const uint32_t ms = tools::swMs(now);
-      char t[16];
+      char t[24];
       snprintf(t, sizeof(t), "%02lu:%02lu.%lu", (unsigned long)(ms / 60000), (unsigned long)(ms / 1000 % 60),
                (unsigned long)(ms / 100 % 10));
       g->setFont(kFontHuge);
-      txt::drawCentered(g, t, cx_, 190, tools::swRunning() ? kWhite : kDim);
+      g->setTextSize(1.3f);
+      txt::drawCentered(g, t, cx_, 178, tools::swRunning() || ms ? kWhite : kDim);
+      g->setTextSize(1);
       uint32_t laps[5];
       const int n = tools::swLaps(laps, 3);
-      g->setFont(kFontSmall);
+      const int cx0 = cx_ - 140, cy0 = 198, cw = 280, rowH = 34;
+      kit::card(g, cx0, cy0, cw, rowH * 3 + 8, 16);
+      if (n == 0) {
+        g->setFont(kFontSmall);
+        txt::drawCentered(g, it ? "Premi Giro per segnare un tempo" : "Tap Lap to mark a time", cx_, cy0 + 58, kDim);
+      }
       for (int i = 0; i < n; ++i) {
-        snprintf(t, sizeof(t), "%s %d  %02lu:%02lu.%lu", it ? "giro" : "lap", n - i, (unsigned long)(laps[i] / 60000),
+        const int ry = cy0 + 4 + i * rowH;
+        if (i == 0) kit::gradRect(g, cx0 + 4, ry, cw - 8, rowH, 12, rgb(80, 56, 120), rgb(56, 38, 88));
+        else g->drawFastHLine(cx0 + 16, ry, cw - 32, rgb(56, 48, 70));
+        char lab[16];
+        snprintf(lab, sizeof(lab), "%s %d", it ? "Giro" : "Lap", n - i);
+        snprintf(t, sizeof(t), "%02lu:%02lu.%lu", (unsigned long)(laps[i] / 60000),
                  (unsigned long)(laps[i] / 1000 % 60), (unsigned long)(laps[i] / 100 % 10));
-        txt::drawCentered(g, t, cx_, 232 + i * 24, i == 0 ? kYellow : kDim);
+        g->setFont(kFontSmallBold);
+        txt::draw(g, lab, cx0 + 22, ry + 23, i == 0 ? kWhite : kDim);
+        txt::draw(g, t, cx0 + cw - 22 - txt::width(g, t), ry + 23, i == 0 ? kWhite : kDim);
       }
       const bool run = tools::swRunning();
-      roundBtn(cx_ - 75, 350, kCard, run ? (it ? "Giro" : "Lap") : (it ? "Azzera" : "Reset"));
-      roundBtn(cx_ + 75, 350, run ? kRed : kGreen, run ? "Stop" : "Start");
+      kit::roundButtonText(g, cx_ - kSwBtnDX, kSwBtnY, 34, kPurple, it ? "Giro" : "Lap");
+      kit::roundButtonText(g, cx_, kSwBtnY, 34, rgb(80, 74, 92), it ? "Azzera" : "Reset");
+      kit::roundButton(g, cx_ + kSwBtnDX, kSwBtnY, 34, run ? kRed : kGreen, run ? pa::Icon::Pause : pa::Icon::Play, 30);
       break;
     }
     case Tool::Timers: {
-      title(it ? "Timer cucina" : "Kitchen timers");
+      title(pa::Icon::Chef, kOrange, it ? "Timer cucina" : "Kitchen timers");
       for (int i = 0; i < 6; ++i) {
         const int bx = cx_ + (i % 3 - 1) * 104, by = 150 + (i / 3) * 54;
-        g->fillRoundRect(bx - 46, by - 22, 92, 44, 22, kCard);
-        g->drawRoundRect(bx - 46, by - 22, 92, 44, 22, kOrange);
         char l[10];
         snprintf(l, sizeof(l), "%u min", kTimerPresetsS[i] / 60);
-        g->setFont(kFontSmallBold);
-        txt::drawCentered(g, l, bx, by + 6, kWhite);
+        kit::chip(g, bx, by, 92, 44, l, kOrange, kWhite);
       }
       int shown = 0;
       for (int i = 0; i < tools::kTimers; ++i) {
@@ -447,43 +509,45 @@ void UiRenderer::drawTools(G* g, const UiModel& m, uint32_t now) {
         const uint32_t s = left > 0 ? (left + 999) / 1000 : 0;
         char l[32];
         snprintf(l, sizeof(l), "%02lu:%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60));
-        g->fillRoundRect(cx_ - 140, by - 18, 280, 36, 18, kPurpleDark);
+        kit::card(g, cx_ - 140, by - 18, 280, 36, 18);
         const float frac = t.totalS ? (float)s / t.totalS : 0;
-        g->fillRoundRect(cx_ - 140, by - 18, max(36, (int)(280 * frac)), 36, 18, rgb(120, 70, 20));
+        kit::gradRect(g, cx_ - 140, by - 18, max(36, (int)(280 * frac)), 36, 18, rgb(200, 120, 50), rgb(130, 66, 24));
         g->setFont(kFontMed);
         txt::drawCentered(g, l, cx_ - 10, by + 8, kWhite);
-        pa::drawIcon(g, pa::Icon::Cross, cx_ + 116, by, 14, kDim);
+        pa::drawIcon(g, pa::Icon::Cross, cx_ + 116, by, 14, kWhite);
       }
       g->setFont(kFontSmall);
       if (!shown) txt::drawCentered(g, it ? "Tocca una durata per avviare" : "Tap a duration to start", cx_, 300, kDim);
       break;
     }
     case Tool::Water: {
-      title(it ? "Acqua di oggi" : "Water today");
+      title(pa::Icon::Drop, kBlue, it ? "Acqua di oggi" : "Water today");
       const uint8_t w = tools::water();
-      pa::drawIcon(g, pa::Icon::Drop, cx_, 196, 120, w >= tools::kWaterGoal ? kGreen : kBlue);
+      const bool goal = w >= tools::kWaterGoal;
+      kit::gradDisc(g, cx_, 214, 74, goal ? rgb(50, 120, 80) : rgb(50, 96, 170), goal ? rgb(20, 60, 40) : rgb(20, 40, 90));
+      pa::drawIcon(g, pa::Icon::Drop, cx_, 200, 70, goal ? rgb(160, 255, 190) : rgb(160, 215, 255));
       char l[16];
       snprintf(l, sizeof(l), "%u/%u", w, tools::kWaterGoal);
-      g->setFont(kFontBig);
-      txt::drawCentered(g, l, cx_, 246, kWhite);
+      g->setFont(kFontMed);
+      txt::drawCentered(g, l, cx_, 262, kWhite);
       for (int i = 0; i < tools::kWaterGoal; ++i) {  // glasses
-        const int gx = cx_ - 3 * 36 - 18 + i * 36 + 18, gy = 362;
-        const uint16_t c = i < w ? kBlue : kFaint;
-        g->fillTriangle(gx - 11, gy - 16, gx + 11, gy - 16, gx, gy + 14, kBlack);
-        g->fillRect(gx - 10, gy - 16, 20, 28, c);
-        g->drawRect(gx - 11, gy - 17, 22, 30, kDim);
+        const int gx = cx_ - 3 * 34 - 17 + i * 34 + 17, gy = 352;
+        const bool full = i < w;
+        g->fillTriangle(gx - 11, gy - 15, gx + 11, gy - 15, gx + 8, gy + 13, full ? kBlue : rgb(50, 44, 62));
+        g->fillTriangle(gx - 11, gy - 15, gx - 8, gy + 13, gx + 8, gy + 13, full ? kBlue : rgb(50, 44, 62));
+        if (full) g->drawFastHLine(gx - 9, gy - 9, 18, rgb(170, 220, 255));
       }
-      roundBtn(cx_ - 115, 300, kCard, "-1");
-      roundBtn(cx_ + 115, 300, kBlue, "+1");
+      kit::roundButtonText(g, cx_ - 125, 230, 32, rgb(80, 74, 92), "-1");
+      kit::roundButtonText(g, cx_ + 125, 230, 32, kBlue, "+1");
       g->setFont(kFontSmall);
-      txt::drawCentered(g, w >= tools::kWaterGoal ? (it ? "Obiettivo raggiunto!" : "Goal reached!")
-                                                  : (it ? "un bicchiere = +1" : "one glass = +1"),
-                        cx_, 406, w >= tools::kWaterGoal ? kGreen : kDim);
+      txt::drawCentered(g, goal ? (it ? "Obiettivo raggiunto!" : "Goal reached!") : (it ? "un bicchiere = +1" : "one glass = +1"),
+                        cx_, 398, goal ? kGreen : kDim);
       break;
     }
     case Tool::Dice: {
       const bool coin = tools::coinMode();
-      title(coin ? (it ? "Testa o croce" : "Heads or tails") : (it ? "Dadi" : "Dice"));
+      title(coin ? pa::Icon::Coin : pa::Icon::Dice, coin ? kYellow : kPink,
+            coin ? (it ? "Testa o croce" : "Heads or tails") : (it ? "Dadi" : "Dice"));
       const uint32_t since = now - tools::rolledMs();
       const bool rolling = tools::rolledMs() && since < 650;
       if (coin) {
@@ -514,12 +578,11 @@ void UiRenderer::drawTools(G* g, const UiModel& m, uint32_t now) {
       }
       if (!tools::rolledMs()) {
         g->setFont(kFontSmall);
-        txt::drawCentered(g, it ? "Tocca per lanciare" : "Tap to roll", cx_, 330, kDim);
+        txt::drawCentered(g, m.imu ? (it ? "Tocca o scuoti per lanciare" : "Tap or shake to roll")
+                                   : (it ? "Tocca per lanciare" : "Tap to roll"), cx_, 330, kDim);
       }
-      g->fillRoundRect(cx_ - 85, 368, 170, 40, 20, kCard);
-      g->setFont(kFontSmallBold);
-      txt::drawCentered(g, coin ? (it ? "Passa ai dadi" : "Use dice") : (it ? "Passa alla moneta" : "Use a coin"),
-                        cx_, 394, kWhite);
+      kit::chip(g, cx_, 388, 190, 40, coin ? (it ? "Passa ai dadi" : "Use dice") : (it ? "Passa alla moneta" : "Use a coin"),
+                kPink, kWhite);
       break;
     }
     default: break;
@@ -609,6 +672,8 @@ void UiRenderer::drawOverlay(G* g, const PetState& s, const UiModel& m, uint32_t
     case Overlay::NoteView: drawNoteView(g, m); break;
     case Overlay::Relax: drawRelax(g, m, now); break;
     case Overlay::Walk: drawWalk(g, s, m, now); break;
+    case Overlay::Settings: drawSettings(g, m, now); break;
+    case Overlay::Tricks: drawTricks(g, s, m, now); break;
     default: break;
   }
 }
@@ -616,88 +681,101 @@ void UiRenderer::drawOverlay(G* g, const PetState& s, const UiModel& m, uint32_t
 // ---- Real walk with Pepita (steps from the motion sensor) -----------------------------------------
 void UiRenderer::drawWalk(G* g, const PetState& s, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
+  const bool park = sprite_ && backdrop::blit(backdrop::Id::Park, (uint16_t*)sprite_->getBuffer(), w_, h_);
+  if (!park) kit::pageBg(g, cx_, cy_, w_ / 2);
+  av::setLight(av::lightFor(15, false, false));
   // Today's step goal around the bezel.
   const float goal = min(1.0f, m.stepsToday / (float)max<uint32_t>(1, m.stepGoal));
-  g->fillArc(cx_, cy_, 228, 220, 0, 360, kFaint);
-  if (goal > 0) g->fillArc(cx_, cy_, 228, 220, -90, -90 + 360 * goal, goal >= 1 ? kYellow : kGreen);
-  g->setFont(kFontSmallBold);
-  txt::drawCentered(g, it ? "Passeggiata" : "Walk", cx_, 74, kGreen);
-  // The park: sky band, trees scrolling while you walk.
+  g->fillArc(cx_, cy_, 230, 222, 0, 360, rgb(40, 34, 30));
+  if (goal > 0) g->fillArc(cx_, cy_, 230, 222, -90, -90 + 360 * goal, goal >= 1 ? kGreen : kYellow);
+  g->setFont(kFontMed);
+  const char* title = it ? "Passeggiata" : "Walk";
+  const int tw = txt::width(g, title);
+  g->fillRoundRect(cx_ - tw / 2 - 30, 50, tw + 56, 32, 16, rgb(30, 22, 20));
+  pa::drawIcon(g, pa::Icon::Paw, cx_ - tw / 2 - 8, 65, 20, kPink);
+  txt::draw(g, title, cx_ - tw / 2 + 10, 74, kWhite);
   const bool moving = m.walkLastStepMs && now - m.walkLastStepMs < 2500;
-  const int top = 92, ground = 252;
-  for (int y = top; y < ground; y += 8) {
-    const int k = (y - top) * 40 / (ground - top);
-    g->fillRect(40, y, w_ - 80, 8, rgb(14, 30 + k / 2, 64 + k));
-  }
-  g->fillRect(40, ground, w_ - 80, 10, rgb(50, 110, 45));
+  const int ground = 284;
+  // leaves blowing on the path while you walk
   static uint32_t scrollT = 0, lastNow = 0;
   if (moving) scrollT += min<uint32_t>(100, now - lastNow);
   lastNow = now;
-  const int off = (int)((scrollT / 7) % 600);
-  for (int i = 0; i < 4; ++i) {
-    const int tx = 520 - ((off + i * 150) % 600);
-    if (tx > 30 && tx < w_ - 30) pa::drawTree(g, tx, ground, 70 + (i % 2) * 24);
+  static const uint16_t kLeaf[] = {rgb(230, 120, 40), rgb(200, 70, 40), rgb(230, 170, 60)};
+  for (int i = 0; i < 6; ++i) {
+    const int x = 420 - (int)((scrollT / (5 + i % 3) + i * 90) % 400);
+    const int y = ground - 10 + (i * 17) % 40;
+    pa::drawLeaf(g, x, y, 5, scrollT / 300.0f + i, kLeaf[i % 3]);
   }
   if (moving) {
-    const int sc = 3, w = 36 * sc, h = 24 * sc;
-    const int x = cx_ - w / 2 - 20, y = ground - h + 8;
+    const int sc = 4, w = 36 * sc, h = 24 * sc;
+    const int x = cx_ - w / 2 - 10, y = ground - h;
     pa::drawRun(g, x, y, sc, (int)(now / 130));
     const int lx = x + 24 * sc, ly = y + 11 * sc;
-    for (int t = 0; t < 3; ++t) g->drawLine(lx + t, ly, cx_ + 120 + t, top + 6, kRed);
+    for (int t = 0; t < 3; ++t) g->drawLine(lx + t, ly, cx_ + 150 + t, 110, kRed);
   } else {
     pa::Pose pose;
     pose.tail = (int8_t)roundf(sinf(now / 90.0f) * 2);
     pose.eventHat = eventHat_;
-    pa::drawSitting(g, cx_ - 64, ground - 120, 4, pa::Eyes::Big, pa::Mouth::Tongue, m.accessory, false, pose);
-    for (int t = 0; t < 3; ++t) g->drawLine(cx_ + 10 + t, ground - 62, cx_ + 120 + t, top + 6, kRed);
+    pa::drawSitting(g, cx_ - 64, ground - 124, 4, pa::Eyes::Big, pa::Mouth::Tongue, m.accessory, false, pose);
+    for (int t = 0; t < 3; ++t) g->drawLine(cx_ + 6 + t, ground - 64, cx_ + 150 + t, 110, kRed);
+  }
+  if (m.walkSteps == 0 && now - m.walkStartMs < 30000) {
+    kit::chip(g, cx_, 108, 190, 32, it ? "Cammina con me!" : "Walk with me!", kYellow, kWhite);
   }
   // Numbers
   char b[32];
   snprintf(b, sizeof(b), "%u", (unsigned)m.walkSteps);
   g->setFont(kFontHuge);
-  txt::drawCentered(g, b, cx_, 314, kWhite);
+  txt::drawCentered(g, b, cx_, 332, kWhite);
   g->setFont(kFontSmall);
-  txt::drawCentered(g, it ? "passi" : "steps", cx_, 336, kDim);
+  txt::drawCentered(g, it ? "passi" : "steps", cx_, 352, rgb(220, 210, 200));
   const uint32_t el = (now - m.walkStartMs) / 1000;
   const float km = m.walkSteps * 0.72f / 1000.0f;
-  snprintf(b, sizeof(b), "%u:%02u   %.2f km", (unsigned)(el / 60), (unsigned)(el % 60), km);
-  g->setFont(kFontSmallBold);
-  txt::drawCentered(g, b, cx_, 362, kWhite);
-  if (m.walkSteps == 0 && el < 30) {
-    g->setFont(kFontSmall);
-    txt::drawCentered(g, it ? "Cammina con me!" : "Walk with me!", cx_, 112, kYellow);
-  }
-  g->fillRoundRect(cx_ - 80, kWalkBtnY - 22, 160, 44, 22, kGreen);
-  g->setFont(kFontMed);
-  txt::drawCentered(g, it ? "Fine" : "Done", cx_, kWalkBtnY + 8, kBlack);
+  snprintf(b, sizeof(b), "%u:%02u  -  %.2f km", (unsigned)(el / 60), (unsigned)(el % 60), km);
+  kit::chip(g, cx_, 378, 180, 30, b, kYellow, kWhite);
+  kit::pill(g, cx_, kWalkBtnY, 120, 34, it ? "Fine" : "Done");
   (void)s;
 }
 
 void UiRenderer::drawArcade(G* g, const PetState& s, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
-  g->setFont(kFontMed);
-  txt::drawCentered(g, it ? "Sala giochi" : "Arcade", cx_, 96, kYellow);
+  kit::header(g, cx_, 92, pa::Icon::Gamepad, kPink, it ? "Sala giochi" : "Arcade");
+  const int n = games::kGameCount;
   const games::Kind k = (games::Kind)(m.overlaySel + 1);
+  const uint8_t lvl = levelForXp(s.xp);
   const uint8_t need = games::unlockLevel(k);
-  const bool locked = levelForXp(s.xp) < need;
-  const float bob = sinf(now / 300.0f) * 4;
-  g->fillCircle(cx_, cy_ - 40, 78, kCard);
-  drawGameIcon(g, (int)k, cx_, cy_ - 40 + (int)bob, 92, locked);
+  const bool locked = lvl < need;
+  const int ty = 186;
+  // neighbours, smaller and dimmer
+  for (int side = -1; side <= 1; side += 2) {
+    const games::Kind nk = (games::Kind)((m.overlaySel + side + n) % n + 1);
+    const int x = cx_ + side * 106;
+    kit::card(g, x - 36, ty - 36, 72, 72, 18);
+    drawGameIcon(g, (int)nk, x, ty, 44, lvl < games::unlockLevel(nk));
+  }
+  const float bob = sinf(now / 300.0f) * 3;
+  if (locked) kit::card(g, cx_ - 52, ty - 52, 104, 104, 24, false);
+  else kit::gradRect(g, cx_ - 52, ty - 52, 104, 104, 24, rgb(120, 70, 150), rgb(60, 32, 84));
+  g->drawRoundRect(cx_ - 52, ty - 52, 104, 104, 24, locked ? kit::kGlassEdge : rgb(210, 150, 255));
+  drawGameIcon(g, (int)k, cx_, ty + (int)bob, 66, locked);
   g->setFont(kFontMed);
-  txt::drawCentered(g, games::name(k, it), cx_, cy_ + 72, locked ? kDim : kWhite);
+  txt::drawCentered(g, games::name(k, it), cx_, 278, locked ? kDim : kWhite);
   g->setFont(kFontSmall);
   char l[48];
   if (k >= games::Kind::Maze) {   // motion game badge
     const char* b = m.imu ? (it ? "inclina l'orologio" : "tilt the watch")
                           : (games::needsMotion(k) ? (it ? "serve il giroscopio" : "needs the motion sensor")
                                                    : (it ? "versione touch" : "touch version"));
-    txt::drawCentered(g, b, cx_, cy_ + 160, m.imu ? kBlue : kDim);
+    g->setFont(kFontTiny);
+    txt::drawCentered(g, b, cx_, 396, m.imu ? kBlue : kDim);
+    g->setFont(kFontSmall);
   }
   if (locked) {
     snprintf(l, sizeof(l), it ? "Si sblocca al Lv.%u" : "Unlocks at Lv.%u", need);
-    txt::drawCentered(g, l, cx_, cy_ + 100, kDim);
+    pa::drawIcon(g, pa::Icon::Lock, cx_ - txt::width(g, l) / 2 - 14, 296, 16, kDim);
+    txt::drawCentered(g, l, cx_ + 8, 302, kDim);
   } else if (!m.imu && games::needsMotion(k)) {
-    txt::drawCentered(g, it ? "Sensore di movimento non trovato" : "No motion sensor found", cx_, cy_ + 100, kDim);
+    txt::drawCentered(g, it ? "Sensore di movimento non trovato" : "No motion sensor found", cx_, 302, kDim);
   } else {
     const int best = games::best(k);
     if (best) {
@@ -706,114 +784,108 @@ void UiRenderer::drawArcade(G* g, const PetState& s, const UiModel& m, uint32_t 
     } else {
       strlcpy(l, it ? "Nessun record ancora" : "No record yet", sizeof(l));
     }
-    txt::drawCentered(g, l, cx_, cy_ + 100, kDim);
-    g->setFont(kFontSmallBold);
-    txt::drawCentered(g, it ? "Tocca per giocare" : "Tap to play", cx_, cy_ + 132, kGreen);
+    txt::drawCentered(g, l, cx_, 302, kDim);
+    kit::pill(g, cx_, 346, 140, 40, it ? "Gioca!" : "Play!", kit::kPinkBtn, kit::kPinkBtnLo, kWhite, kFontMed);
   }
-  drawCarouselArrows(g);
-  for (int i = 0; i < games::kGameCount; ++i) {
-    g->fillCircle(cx_ - (games::kGameCount - 1) * 7 + i * 14, 418, i == m.overlaySel ? 4 : 3,
-                  i == m.overlaySel ? kWhite : kFaint);
-  }
+  kit::arrows(g, cx_, ty, 196, rgb(200, 180, 230));
+  kit::dots(g, cx_, 422, n, m.overlaySel, kPink);
 }
 
 void UiRenderer::drawShop(G* g, const PetState& s, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
   const progress::State pg = progress::get();
-  g->setFont(kFontMed);
-  txt::drawCentered(g, it ? "Negozio" : "Shop", cx_, 92, kOrange);
+  kit::header(g, cx_, 92, pa::Icon::Shop, kPink, it ? "Negozio" : "Shop");
   char l[48];
   snprintf(l, sizeof(l), "%lu", (unsigned long)pg.coins);
   g->setFont(kFontSmallBold);
-  const int cw = txt::width(g, l);
-  pa::drawIcon(g, pa::Icon::Coin, cx_ - cw / 2 - 12, 112, 18, kYellow);
-  txt::draw(g, l, cx_ - cw / 2 + 4, 118, kYellow);
+  const int cw = txt::width(g, l) + 46;
+  g->fillRoundRect(cx_ - cw / 2, 106, cw, 28, 14, kit::kGlass);
+  g->drawRoundRect(cx_ - cw / 2, 106, cw, 28, 14, rgb(120, 96, 40));
+  pa::drawIcon(g, pa::Icon::Coin, cx_ - cw / 2 + 17, 120, 18, kYellow);
+  txt::draw(g, l, cx_ - cw / 2 + 31, 126, kYellow);
 
   const int i = m.overlaySel;
   const progress::Item& item = progress::item(i);
   const bool owned = progress::owned(i);
-  const int py = cy_ - 18;
+  const int py = cy_ - 16;
+  g->fillEllipse(cx_, py + 70, 96, 15, rgb(40, 30, 50));
+  g->fillEllipse(cx_, py + 70, 70, 10, rgb(56, 42, 68));
   if (item.wear) {
-    pa::drawSitting(g, cx_ - 64, py - 64, 4, pa::Eyes::Happy, pa::Mouth::Smile, item.wear,
+    pa::drawSitting(g, cx_ - 64, py - 60, 4, pa::Eyes::Happy, pa::Mouth::Smile, item.wear,
                     stageForLevel(levelForXp(s.xp)) == Stage::Champion,
                     pa::Pose{(int8_t)roundf(sinf(now / 200.0f) * 2)});
   } else {
     switch (item.decor) {
-      case 1: pa::drawCushion(g, cx_, py + 20, 190, 80, 1); break;
-      case 2: pa::drawCushion(g, cx_, py + 20, 190, 80, 2); break;
-      case 3: pa::drawRug(g, cx_, py + 20, 220, 90); break;
-      case 4: pa::drawBone(g, cx_, py, 110, rgb(245, 235, 215)); break;
-      case 5: pa::drawKennel(g, cx_, py + 66, 108); break;
+      case 1: pa::drawCushion(g, cx_, py + 30, 190, 80, 1); break;
+      case 2: pa::drawCushion(g, cx_, py + 30, 190, 80, 2); break;
+      case 3: pa::drawRug(g, cx_, py + 40, 220, 90); break;
+      case 4: pa::drawBone(g, cx_, py + 20, 110, rgb(245, 235, 215)); break;
+      case 5: pa::drawKennel(g, cx_, py + 70, 108); break;
       default: break;
     }
   }
   g->setFont(kFontMed);
-  txt::drawCentered(g, it ? item.it : item.en, cx_, cy_ + 82, kWhite);
-  g->setFont(kFontSmallBold);
+  txt::drawCentered(g, it ? item.it : item.en, cx_, cy_ + 86, kWhite);
+  const int pillY = cy_ + 146;
   if (!owned) {
     snprintf(l, sizeof(l), "%u", item.price);
+    g->setFont(kFontSmallBold);
     const int pw = txt::width(g, l);
-    pa::drawIcon(g, pa::Icon::Coin, cx_ - pw / 2 - 12, cy_ + 104, 18, kYellow);
-    txt::draw(g, l, cx_ - pw / 2 + 4, cy_ + 110, pg.coins >= item.price ? kYellow : kRed);
-    txt::drawCentered(g, pg.coins >= item.price ? (it ? "Tocca per comprare" : "Tap to buy")
-                                                : (it ? "Servono altre crocchette" : "Not enough kibble"),
-                      cx_, cy_ + 140, pg.coins >= item.price ? kGreen : kDim);
+    const bool afford = pg.coins >= item.price;
+    pa::drawIcon(g, pa::Icon::Coin, cx_ - pw / 2 - 12, cy_ + 106, 18, kYellow);
+    txt::draw(g, l, cx_ - pw / 2 + 4, cy_ + 112, afford ? kYellow : kRed);
+    if (afford) kit::pill(g, cx_, pillY, 140, 38, it ? "Compra" : "Buy");
+    else kit::pill(g, cx_, pillY, 200, 34, it ? "Servono crocchette" : "Not enough kibble", kit::kGlassHi, kit::kGlass, kDim);
   } else if (item.wear) {
     const bool worn = settings::get().accessory == item.wear;
-    txt::drawCentered(g, worn ? (it ? "Indossato" : "Wearing it") : (it ? "Tuo!" : "Yours!"), cx_, cy_ + 110,
+    g->setFont(kFontSmallBold);
+    txt::drawCentered(g, worn ? (it ? "Indossato" : "Wearing it") : (it ? "Tuo!" : "Yours!"), cx_, cy_ + 112,
                       worn ? kGreen : kWhite);
-    txt::drawCentered(g, worn ? (it ? "Tocca per togliere" : "Tap to take off") : (it ? "Tocca per indossare" : "Tap to wear"),
-                      cx_, cy_ + 140, kDim);
+    kit::pill(g, cx_, pillY, 140, 38, worn ? (it ? "Togli" : "Take off") : (it ? "Indossa" : "Wear"));
   } else {
     const bool on = progress::decorActive(i);
-    txt::drawCentered(g, on ? (it ? "In casa" : "At home") : (it ? "In soffitta" : "In the attic"), cx_, cy_ + 110,
+    g->setFont(kFontSmallBold);
+    txt::drawCentered(g, on ? (it ? "In casa" : "At home") : (it ? "In soffitta" : "In the attic"), cx_, cy_ + 112,
                       on ? kGreen : kWhite);
-    txt::drawCentered(g, on ? (it ? "Tocca per togliere" : "Tap to remove") : (it ? "Tocca per mettere" : "Tap to place"),
-                      cx_, cy_ + 140, kDim);
+    kit::pill(g, cx_, pillY, 140, 38, on ? (it ? "Togli" : "Remove") : (it ? "Metti" : "Place"));
   }
-  drawCarouselArrows(g);
-  for (int k = 0; k < progress::shopCount(); ++k) {
-    g->fillCircle(cx_ - (progress::shopCount() - 1) * 7 + k * 14, 418, k == i ? 4 : 3, k == i ? kWhite : kFaint);
-  }
+  kit::arrows(g, cx_, cy_ - 10, 182, rgb(200, 180, 230));
+  kit::dots(g, cx_, 424, progress::shopCount(), i, kPink);
 }
 
 void UiRenderer::drawChallenges(G* g, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
   const progress::State pg = progress::get();
-  g->setFont(kFontMed);
-  txt::drawCentered(g, it ? "Sfide di oggi" : "Today's challenges", cx_, 100, kYellow);
+  kit::header(g, cx_, 96, pa::Icon::Calendar, kPink, it ? "Attività di oggi" : "Today's activities");
   for (int i = 0; i < 3; ++i) {
     const progress::Challenge& c = pg.ch[i];
-    const int y = 140 + i * 72;
-    g->fillRoundRect(cx_ - 175, y, 350, 62, 18, kCard);
-    if (c.done) {
-      g->fillCircle(cx_ - 145, y + 31, 16, kGreen);
-      pa::drawIcon(g, pa::Icon::Check, cx_ - 145, y + 31, 18, kBlack);
-    } else {
-      g->drawCircle(cx_ - 145, y + 31, 16, kDim);
-    }
-    char t[64];
+    const int y = 130 + i * 66;
+    const int half = min(180, kit::chord(220, cy_, y + 28));
+    kit::card(g, cx_ - half, y, 2 * half, 56, 18, false);
+    kit::checkbox(g, cx_ - half + 30, y + 28, 22, c.done);
+    char t[64], shown[64];
     progress::challengeText(c, it, t, sizeof(t));
     g->setFont(kFontSmallBold);
-    char shown[64];
-    fit(g, t, shown, sizeof(shown), 280);
-    txt::draw(g, shown, cx_ - 118, y + 26, c.done ? kDim : kWhite);
-    const uint8_t pct = (uint8_t)min(100, c.progress * 100 / max<int>(1, c.target));
-    bar(g, cx_ - 118, y + 38, 230, 10, pct, c.done ? kGreen : kYellow);
+    fit(g, t, shown, sizeof(shown), 2 * half - 120);
+    txt::draw(g, shown, cx_ - half + 54, y + 25, c.done ? kDim : kWhite);
+    kit::bar(g, cx_ - half + 54, y + 34, 2 * half - 128, 8, (float)c.progress / max<int>(1, c.target),
+             c.done ? kGreen : kYellow);
     char p[12];
     if (c.type == progress::Metric::Steps) snprintf(p, sizeof(p), "%u", (unsigned)min(c.progress, c.target) * 100);
     else snprintf(p, sizeof(p), "%u/%u", min(c.progress, c.target), c.target);
-    g->setFont(kFontSmall);
-    txt::draw(g, p, cx_ + 122, y + 48, kDim);
+    g->setFont(kFontTiny);
+    txt::draw(g, p, cx_ + half - 64, y + 43, kDim);
   }
-  g->setFont(kFontSmallBold);
   char l[48];
   snprintf(l, sizeof(l), it ? "Serie: %u giorni" : "Streak: %u days", pg.streak);
-  txt::drawCentered(g, l, cx_, 372, kOrange);
+  g->setFont(kFontSmallBold);
+  const int w = txt::width(g, l);
+  pa::drawIcon(g, pa::Icon::Flame, cx_ - w / 2 - 6, 352, 20, kOrange);
+  txt::draw(g, l, cx_ - w / 2 + 10, 359, kOrange);
   g->setFont(kFontSmall);
   txt::drawCentered(g, pg.allDone ? (it ? "Tutte completate! Bravissimo!" : "All done! Amazing!")
-                                  : (it ? "Ogni sfida +10, tutte e 3: bonus!" : "+10 each, all 3: bonus!"),
-                    cx_, 398, pg.allDone ? kGreen : kDim);
+                                  : (it ? "Ogni attività +10, tutte e 3: bonus!" : "+10 each, all 3: bonus!"),
+                    cx_, 388, pg.allDone ? kGreen : kDim);
   (void)now;
 }
 
@@ -903,6 +975,437 @@ void UiRenderer::drawNoteView(G* g, const UiModel& m) {
   txt::wrap(g, m.noteText, cx_, cy_, 200, 150, 30, 8, kWhite, 9999, true, 330);
   g->setFont(kFontSmall);
   txt::drawCentered(g, m.italian ? "tocca per chiudere" : "tap to close", cx_, 420, kFaint);
+}
+
+// ---- v3.4 screens ----------------------------------------------------------------------------------
+namespace {
+const char* trickLabel(int t, bool it) {
+  static const char* const kIt[] = {"", "Seduta", "Zampa", "Rotola", "Salta", "Abbaia", "Gira", "Fai il morto"};
+  static const char* const kEn[] = {"", "Sit", "Paw", "Roll over", "Jump", "Speak", "Spin", "Play dead"};
+  return t > 0 && t < 8 ? (it ? kIt[t] : kEn[t]) : "";
+}
+}  // namespace
+
+// Title + caption while Pepita eats, plays, bathes... on the home screen.
+void UiRenderer::drawSceneHeader(G* g, const PetState& s, const UiModel& m, uint32_t now) {
+  const bool it = m.italian;
+  const bool bubble = now - a_.replyShownMs < kReplyFreshMs && a_.replySeq != 0;
+  pa::Icon icon = pa::Icon::Paw;
+  uint16_t ic = kPink;
+  const char* title = "";
+  const char* caption = "";
+  char buf[32];
+  switch (s.activity) {
+    case Activity::Eat: icon = pa::Icon::Bowl; ic = rgb(240, 96, 86); title = it ? "Mangia" : "Eating";
+      caption = it ? "Buon appetito!" : "Enjoy your meal!"; break;
+    case Activity::Play: icon = pa::Icon::Ball; ic = kYellow; title = it ? "Gioca" : "Play";
+      caption = it ? "Prendi la pallina!" : "Catch the ball!"; break;
+    case Activity::Walk: icon = pa::Icon::Tree; ic = kGreen; title = it ? "Passeggiata" : "Walk";
+      caption = it ? "Che bella giornata!" : "What a nice day!"; break;
+    case Activity::Bath: icon = pa::Icon::Drop; ic = kBlue; title = it ? "Bagnetto" : "Bath time";
+      caption = it ? "Splash splash!" : "Splish splash!"; break;
+    case Activity::Vet: icon = pa::Icon::Medic; ic = kRed; title = it ? "Veterinario" : "Vet";
+      caption = it ? "Visita in corso" : "Check-up"; break;
+    case Activity::Welcome: icon = pa::Icon::Heart; ic = kPink; title = it ? "Che bello!" : "Welcome back!";
+      caption = it ? "Finalmente insieme" : "Together again"; break;
+    case Activity::Gift: icon = pa::Icon::Gift; ic = kPink; title = it ? "Regalo" : "Gift";
+      caption = it ? "Che sorpresa!" : "What a surprise!"; break;
+    case Activity::Trick:
+      icon = pa::Icon::Mic; ic = kPurple;
+      snprintf(buf, sizeof(buf), "%s!", trickLabel(s.trick, it));
+      title = buf;
+      caption = it ? (m.female ? "Bravissima!" : "Bravissimo!") : "Good dog!";
+      break;
+    default: return;
+  }
+  if (!bubble) {
+    g->setFont(kFontMed);
+    const int tw = txt::width(g, title);
+    pa::drawIcon(g, icon, cx_ - tw / 2 - 10, 99, 24, ic);
+    txt::draw(g, title, cx_ - tw / 2 + 9, 108, kBlack);
+    txt::draw(g, title, cx_ - tw / 2 + 8, 107, kWhite);
+  }
+  kit::pillAuto(g, cx_, 394, caption, 150, 40);
+}
+
+// "Level Up!" celebration: rays, arched title, Pepita, ribbon with the level.
+void UiRenderer::drawLevelUp(G* g, const PetState& s, const UiModel& m, uint32_t now) {
+  const bool it = m.italian;
+  kit::pageBg(g, cx_, cy_, w_ / 2);
+  const uint32_t age = now - a_.levelUpMs;
+  const int ry = 222;
+  // rotating rays
+  const float rot = now / 2500.0f;
+  for (int i = 0; i < 16; ++i) {
+    const float a0 = rot + i * kPi / 8, a1 = a0 + kPi / 22;
+    g->fillTriangle(cx_, ry, cx_ + (int)(cosf(a0) * 260), ry + (int)(sinf(a0) * 260), cx_ + (int)(cosf(a1) * 260),
+                    ry + (int)(sinf(a1) * 260), i % 2 ? rgb(46, 30, 26) : rgb(64, 42, 24));
+  }
+  av::glow(cx_, ry, 130, 255, 190, 80, 110);
+  // sparkles
+  static const uint16_t kSp[] = {kYellow, kPink, kGreen, kBlue, kOrange};
+  for (int i = 0; i < 10; ++i) {
+    const float a = i * 0.63f + now / 1800.0f;
+    const int r = 120 + (i * 37) % 60;
+    const int x = cx_ + (int)(cosf(a) * r), y = ry + (int)(sinf(a) * r * 0.8f);
+    const float tw = 0.5f + 0.5f * sinf(now / 200.0f + i);
+    if (tw > 0.35f) pa::drawIcon(g, pa::Icon::Star, x, y, 10 + (int)(tw * 8), kSp[i % 5]);
+  }
+  // Pepita jumping for joy
+  const float hop = fabsf(sinf(age / 260.0f)) * 14;
+  pa::Pose pose;
+  pose.tail = (int8_t)roundf(sinf(now / 70.0f) * 2);
+  pose.eventHat = eventHat_;
+  const int sc = 4, size = 32 * sc;
+  pa::drawSitting(g, cx_ - size / 2, ry - size / 2 - 6 - (int)hop, sc, pa::Eyes::Happy, pa::Mouth::Tongue,
+                  m.accessory, stageForLevel(levelForXp(s.xp)) == Stage::Champion, pose);
+  // arched "Level Up!"
+  const char* t = "Level Up!";
+  g->setFont(kFontHuge);
+  const int n = strlen(t);
+  int total = 0;
+  int wch[12];
+  for (int i = 0; i < n; ++i) {
+    char c[2] = {t[i], 0};
+    wch[i] = txt::width(g, c) + (t[i] == ' ' ? 6 : 2);
+    total += wch[i];
+  }
+  const float R = 210.0f;
+  float x = -total / 2.0f;
+  const float pop = age < 400 ? age / 400.0f : 1.0f;
+  for (int i = 0; i < n; ++i) {
+    char c[2] = {t[i], 0};
+    const float mid = x + wch[i] / 2.0f;
+    const float a = mid / R;   // radians along the arc
+    const int px = cx_ + (int)(sinf(a) * R) - wch[i] / 2;
+    const int py = 108 + (int)((1 - cosf(a)) * R) - (int)((1 - pop) * 30);
+    txt::draw(g, c, px + 2, py + 3, rgb(120, 60, 0));
+    txt::draw(g, c, px, py, kYellow);
+    x += wch[i];
+  }
+  // ribbon
+  const int by = 300;
+  for (int side = -1; side <= 1; side += 2) {   // ribbon tails with a notch
+    const int x0 = cx_ + side * 96, x1 = cx_ + side * 132, xm = cx_ + side * 118;
+    g->fillTriangle(x0, by - 4, x1, by - 4, xm, by + 11, rgb(150, 40, 90));
+    g->fillTriangle(x0, by - 4, xm, by + 11, x0, by + 28, rgb(150, 40, 90));
+    g->fillTriangle(xm, by + 11, x1, by + 28, x0, by + 28, rgb(150, 40, 90));
+  }
+  kit::gradRect(g, cx_ - 104, by - 14, 208, 40, 6, rgb(255, 120, 170), rgb(200, 50, 110));
+  char lv[12];
+  snprintf(lv, sizeof(lv), "Lv.%u", levelForXp(s.xp));
+  g->setFont(kFontBig);
+  txt::drawCentered(g, lv, cx_, by + 18, kWhite);
+  char line[48];
+  g->setFont(kFontSmallBold);
+  if (it) snprintf(line, sizeof(line), "%s %s!", m.female ? "Brava" : "Bravo", m.petName);
+  else snprintf(line, sizeof(line), "Well done %s!", m.petName);
+  txt::drawCentered(g, line, cx_, 356, kWhite);
+  g->setFont(kFontSmall);
+  if (it) snprintf(line, sizeof(line), "Hai raggiunto il livello %u!", levelForXp(s.xp));
+  else snprintf(line, sizeof(line), "You reached level %u!", levelForXp(s.xp));
+  txt::drawCentered(g, line, cx_, 380, rgb(230, 220, 240));
+  g->setFont(kFontTiny);
+  txt::drawCentered(g, it ? "tocca per continuare" : "tap to continue", cx_, 414, kDim);
+}
+
+// Weather page: city, big icon and temperature over a skyline at the time of day.
+void UiRenderer::drawWeather(G* g, const UiModel& m, uint32_t now) {
+  const bool it = m.italian;
+  const float hr = m.timeValid ? m.hour + m.minute / 60.0f : 12.0f;
+  const bool night = m.night || hr < 6.0f || hr >= 21.0f;
+  const bool grey = c_.wx.valid && c_.wx.sky != weather::Sky::Clear;
+  Rgb top{24, 50, 110}, hor{240, 160, 110};
+  if (night) { top = {4, 6, 22}; hor = {30, 30, 70}; }
+  else if (hr >= 8.0f && hr < 17.0f) { top = {30, 80, 160}; hor = {140, 190, 230}; }
+  if (grey) { top = mix(top, night ? Rgb{14, 16, 24} : Rgb{70, 76, 90}, 0.6f); hor = mix(hor, night ? Rgb{30, 32, 40} : Rgb{150, 154, 166}, 0.6f); }
+  for (int y = 0; y < 330; y += 4) {
+    const Rgb c = mix(top, hor, (float)y / 330);
+    g->fillRect(0, y, w_, 4, rgb(c.r, c.g, c.b));
+  }
+  if (night && !grey) {
+    for (int i = 0; i < 18; ++i) {
+      const float tw = 0.5f + 0.5f * sinf(now / 700.0f + i * 1.3f);
+      const uint8_t v = (uint8_t)(80 + tw * 150);
+      g->drawPixel(40 + (i * 97) % 390, 70 + (i * 53) % 200, rgb(v, v, v));
+    }
+  }
+  // skyline
+  static const uint8_t kB[] = {60, 90, 70, 120, 80, 150, 100, 70, 130, 95, 60, 110, 85, 140, 75, 100, 65, 90};
+  const uint16_t bc = night ? rgb(12, 10, 26) : rgb(36, 30, 56);
+  int x = 0;
+  for (int i = 0; i < 18; ++i) {
+    const int bw = 22 + (i * 7) % 12, bh = kB[i];
+    g->fillRect(x, 330 - bh, bw, bh + 140, bc);
+    if (i == 5 || i == 13) {   // spires
+      g->fillTriangle(x + bw / 2 - 6, 330 - bh, x + bw / 2 + 6, 330 - bh, x + bw / 2, 330 - bh - 30, bc);
+    }
+    for (int wy = 330 - bh + 8; wy < 320; wy += 12) {
+      for (int wx = x + 4; wx < x + bw - 4; wx += 8) {
+        if (((wx * 13 + wy * 7 + i) % 5) < (night ? 2 : 1)) g->fillRect(wx, wy, 3, 4, rgb(255, 210, 120));
+      }
+    }
+    x += bw;
+    if (x > w_) break;
+  }
+  g->fillRect(0, 330, w_, h_ - 330, bc);
+  // vignette to black at the bottom
+  for (int y = 330; y < h_; y += 4) g->fillRect(0, y, w_, 4, kit::mix(bc, kBlack, (float)(y - 330) / (h_ - 330)));
+  if (c_.wx.valid && (c_.wx.sky == weather::Sky::Rain || c_.wx.sky == weather::Sky::Storm ||
+                      c_.wx.sky == weather::Sky::Snow)) {
+    drawWeatherFx(g, m, now);
+  }
+  g->setFont(kFontMed);
+  const char* city = c_.wx.city[0] ? c_.wx.city : (it ? "Meteo" : "Weather");
+  txt::drawCentered(g, city, cx_ + 1, 93, kBlack);
+  txt::drawCentered(g, city, cx_, 92, kWhite);
+  if (!c_.wx.valid) {
+    g->setFont(kFontSmallBold);
+    txt::drawCentered(g, it ? "Meteo non disponibile" : "No weather yet", cx_, 200, kWhite);
+    g->setFont(kFontSmall);
+    txt::wrap(g, it ? "Imposta la città nel pannello web e collega il Wi-Fi" : "Set your city in the web panel and connect Wi-Fi",
+              cx_, cy_, 190, 232, 24, 3, rgb(220, 220, 235), 9999, true, 300);
+    return;
+  }
+  const pa::Icon ic = skyIcon(c_.wx.sky, !night);
+  char t[12];
+  snprintf(t, sizeof(t), "%d°", (int)lroundf(c_.wx.temp));
+  g->setFont(kFontHuge);
+  g->setTextSize(1.4f);
+  const int tw = txt::width(g, t);
+  const int ix = cx_ - (tw + 96) / 2 + 36;
+  if (ic == pa::Icon::Sun && pa::realistic()) av::glow(ix, 168, 70, 255, 200, 80, 120);
+  pa::drawIcon(g, ic, ix, 168, 70, skyIconColor(c_.wx.sky));
+  txt::draw(g, t + 0, ix + 50, 196, kWhite);
+  g->setTextSize(1);
+  g->setFont(kFontMed);
+  txt::drawCentered(g, weather::skyName(c_.wx.sky, it), cx_ + 1, 371, kBlack);
+  txt::drawCentered(g, weather::skyName(c_.wx.sky, it), cx_, 370, kWhite);
+  char l[48];
+  snprintf(l, sizeof(l), "%d° / %d°   %s %u%%", (int)lroundf(c_.wx.tmin), (int)lroundf(c_.wx.tmax),
+           it ? "pioggia" : "rain", c_.wx.rainProb);
+  g->setFont(kFontSmall);
+  txt::drawCentered(g, l, cx_, 398, rgb(220, 214, 230));
+}
+
+// On-device settings: audio, brightness, Wi-Fi, language, info.
+void UiRenderer::drawSettings(G* g, const UiModel& m, uint32_t now) {
+  const bool it = m.italian;
+  kit::header(g, cx_, 96, pa::Icon::Gear, rgb(200, 196, 214), it ? "Impostazioni" : "Settings");
+  static const char* const kBright[2][3] = {{"Bassa", "Media", "Alta"}, {"Low", "Medium", "High"}};
+  static const char* const kLang[3] = {"IT", "EN", "IT+EN"};
+  struct Row {
+    pa::Icon icon;
+    const char* label;
+  } rows[kSetRows] = {{pa::Icon::Speaker, "Audio"},
+                      {pa::Icon::Bright, it ? "Luminosità" : "Brightness"},
+                      {pa::Icon::Wifi, "Wi-Fi"},
+                      {pa::Icon::Globe, it ? "Lingua" : "Language"},
+                      {pa::Icon::Info, "Info"}};
+  for (int i = 0; i < kSetRows; ++i) {
+    const int y = kSetY0 + i * kSetRowH;
+    const int half = min(160, kit::chord(222, cy_, y + 21) - 6);
+    kit::card(g, cx_ - half, y + 2, 2 * half, kSetRowH - 8, (kSetRowH - 8) / 2);
+    const int mid = y + 2 + (kSetRowH - 8) / 2;
+    pa::drawIcon(g, rows[i].icon, cx_ - half + 26, mid, 20, kWhite);
+    g->setFont(kFontSmallBold);
+    txt::draw(g, rows[i].label, cx_ - half + 46, mid + 6, kWhite);
+    const int rx = cx_ + half - 18;
+    char v[40];
+    switch (i) {
+      case 0: kit::toggle(g, rx - 18, mid, !m.muted); break;
+      case 1:
+        for (int k = 0; k < 3; ++k) g->fillCircle(rx - 70 + k * 12, mid, 4, k <= m.brightLevel ? kYellow : kFaint);
+        g->setFont(kFontTiny);
+        txt::draw(g, kBright[it ? 0 : 1][min<int>(2, m.brightLevel)], rx - 40, mid + 5, kDim);
+        break;
+      case 2:
+        g->setFont(kFontTiny);
+        fit(g, m.wifiOn ? m.wifiSsid : (it ? "non connesso" : "offline"), v, sizeof(v), half - 40);
+        txt::draw(g, v, rx - 6 - txt::width(g, v), mid + 5, m.wifiOn ? kDim : kRed);
+        g->fillTriangle(rx + 2, mid, rx - 4, mid - 6, rx - 4, mid + 6, kDim);
+        break;
+      case 3:
+        g->setFont(kFontSmallBold);
+        txt::draw(g, kLang[min<int>(2, m.langMode)], rx - 6 - txt::width(g, kLang[min<int>(2, m.langMode)]), mid + 6, kYellow);
+        g->fillTriangle(rx + 2, mid, rx - 4, mid - 6, rx - 4, mid + 6, kDim);
+        break;
+      default:
+        snprintf(v, sizeof(v), "v%s", FW_VERSION);
+        g->setFont(kFontTiny);
+        txt::draw(g, v, rx - txt::width(g, v), mid + 5, kDim);
+        break;
+    }
+  }
+  g->setFont(kFontTiny);
+  char l[48];
+  if (m.wifiOn && m.ip[0]) snprintf(l, sizeof(l), it ? "Altro su caviebuddy.local (%s)" : "More at caviebuddy.local (%s)", m.ip);
+  else strlcpy(l, it ? "Wi-Fi: tocca per configurare" : "Wi-Fi: tap to set up", sizeof(l));
+  txt::drawCentered(g, l, cx_, 396, kDim);
+  (void)now;
+}
+
+// Tricks: tap one and Pepita does it (or hold A and say it).
+void UiRenderer::drawTricks(G* g, const PetState& s, const UiModel& m, uint32_t now) {
+  const bool it = m.italian;
+  kit::header(g, cx_, 96, pa::Icon::Paw, kPink, it ? "Trucchi" : "Tricks");
+  static const uint16_t kC[] = {kYellow, kPink, kOrange, kGreen, kBlue, kPurple, rgb(200, 196, 214)};
+  for (int i = 0; i < kTrickCount; ++i) {
+    int bx, by;
+    trickPos(i, cx_, bx, by);
+    kit::card(g, bx - kTrickW / 2, by - kTrickH / 2, kTrickW, kTrickH, kTrickH / 2);
+    g->fillCircle(bx - kTrickW / 2 + 22, by, 13, kit::scale(kC[i], 0.35f));
+    pa::drawIcon(g, pa::Icon::Paw, bx - kTrickW / 2 + 22, by, 16, kC[i]);
+    g->setFont(kFontSmallBold);
+    txt::draw(g, trickLabel(i + 1, it), bx - kTrickW / 2 + 42, by + 6, kWhite);
+  }
+  kit::gradDisc(g, cx_, 362, 26, rgb(150, 96, 230), rgb(80, 40, 140));
+  pa::drawIcon(g, pa::Icon::Mic, cx_, 362, 26, kWhite);
+  g->setFont(kFontTiny);
+  txt::drawCentered(g, it ? "oppure tieni premuto A e dillo!" : "or hold A and say it!", cx_, 408, kDim);
+  (void)s;
+  (void)now;
+}
+
+// ---- Pepita's living room (v3.4) ------------------------------------------------------------------
+namespace {
+// Window pane in screen coordinates (tools/room_lab/build_rooms.py WIN).
+constexpr int kWinX0 = 270, kWinY0 = 104, kWinX1 = 364, kWinY1 = 188;
+constexpr uint16_t kWinFrame = pa::rgb(214, 202, 184);
+}  // namespace
+
+backdrop::Id UiRenderer::roomVariant(const UiModel& m) const {
+  if (m.night || m.dnd) return backdrop::Id::RoomNight;
+  if (!m.timeValid) return backdrop::Id::RoomDay;
+  const float h = m.hour + m.minute / 60.0f;
+  if (h >= 7.0f && h < 18.0f) return backdrop::Id::RoomDay;
+  return backdrop::Id::RoomEve;   // lamp on before bedtime and at dawn
+}
+
+bool UiRenderer::drawRoom(G* g, const UiModel& m, uint32_t now) {
+  if (!sprite_) return false;
+  const backdrop::Id id = roomVariant(m);
+  const int offX = (int)lroundf(parX_ * 10), offY = (int)lroundf(parY_ * 8);
+  if (!backdrop::blit(id, (uint16_t*)sprite_->getBuffer(), w_, h_, offX, offY)) return false;
+  const float hr = m.timeValid ? m.hour + m.minute / 60.0f : 12.0f;
+  const bool grey = c_.wx.valid && (c_.wx.sky == weather::Sky::Cloudy || c_.wx.sky == weather::Sky::Rain ||
+                                    c_.wx.sky == weather::Sky::Fog || c_.wx.sky == weather::Sky::Storm);
+  // Light on Pepita: daylight from the window, the warm table lamp, moonlight.
+  if (id == backdrop::Id::RoomNight) {
+    av::setLight(av::lightFor(0, true, false));
+  } else if (id == backdrop::Id::RoomEve) {
+    av::Light l;
+    l.tr = 255, l.tg = 226, l.tb = 196;
+    l.rr = 255, l.rg = 150, l.rb = 70;
+    av::setLight(l);
+  } else {
+    av::setLight(av::lightFor(hr, false, grey));
+  }
+  drawWindow(g, m, -offX, -offY, now);
+  return true;
+}
+
+// The real sky of the moment through the window: time of day, sun or moon,
+// clouds, rain, snow, fog, lightning, falling leaves in autumn.
+void UiRenderer::drawWindow(G* g, const UiModel& m, int dx, int dy, uint32_t now) {
+  const int x0 = kWinX0 + dx, y0 = kWinY0 + dy, w = kWinX1 - kWinX0 + 1, h = kWinY1 - kWinY0 + 1;
+  const float hr = m.timeValid ? m.hour + m.minute / 60.0f : 12.0f;
+  const bool night = m.night || hr < 6.0f || hr >= 21.0f;
+  Rgb top{70, 130, 200}, hor{170, 205, 235};
+  if (night) {
+    top = {6, 10, 30};
+    hor = {22, 30, 62};
+  } else if (hr < 8.0f) {
+    top = mix({40, 40, 90}, {70, 130, 200}, (hr - 6) / 2);
+    hor = mix({250, 160, 120}, {170, 205, 235}, (hr - 6) / 2);
+  } else if (hr >= 17.0f) {
+    top = mix({70, 130, 200}, {40, 30, 90}, (hr - 17) / 4);
+    hor = mix({170, 205, 235}, {250, 140, 80}, (hr - 17) / 2.5f);
+  }
+  const bool storm = c_.wx.valid && c_.wx.sky == weather::Sky::Storm;
+  const bool rain = c_.wx.valid && (c_.wx.sky == weather::Sky::Rain || storm);
+  const bool snow = c_.wx.valid && c_.wx.sky == weather::Sky::Snow;
+  const bool fog = c_.wx.valid && c_.wx.sky == weather::Sky::Fog;
+  const bool grey = c_.wx.valid && (c_.wx.sky == weather::Sky::Cloudy || rain || fog);
+  if (grey) {
+    top = mix(top, night ? Rgb{20, 22, 30} : Rgb{120, 128, 140}, 0.7f);
+    hor = mix(hor, night ? Rgb{30, 32, 40} : Rgb{160, 165, 175}, 0.7f);
+  }
+  if (storm && now - a_.flashMs < 90) {
+    top = {220, 220, 240};
+    hor = {240, 240, 255};
+  } else if (storm && (esp_random() % 300) == 0) {
+    a_.flashMs = now;
+  }
+  for (int i = 0; i < h; ++i) {
+    const Rgb c = mix(top, hor, (float)i / (h - 1));
+    g->drawFastHLine(x0, y0 + i, w, rgb(c.r, c.g, c.b));
+  }
+  g->setClipRect(x0, y0, w, h);
+  // distant rooftops
+  static const uint8_t roofs[] = {22, 30, 18, 34, 26, 20, 28, 16, 24, 32};
+  const uint16_t roofC = night ? rgb(14, 14, 26) : (grey ? rgb(90, 92, 104) : rgb(96, 110, 140));
+  for (int i = 0; i < 10; ++i) {
+    const int bx = x0 + i * w / 10, bh = roofs[i] / 2 + 6;
+    g->fillRect(bx, y0 + h - bh, w / 10 + 1, bh, roofC);
+    if (night && (i * 7 + 3) % 3 == 0) g->fillRect(bx + 3, y0 + h - bh + 4, 2, 3, rgb(255, 210, 120));
+  }
+  if (night) {
+    for (int i = 0; i < 9; ++i) {
+      const int sx = x0 + (i * 37 + 11) % w, sy = y0 + (i * 23 + 7) % (h - 30);
+      const float tw = 0.5f + 0.5f * sinf(now / 600.0f + i * 1.9f);
+      const uint8_t v = (uint8_t)(90 + tw * 140);
+      if (!grey) g->drawPixel(sx, sy, rgb(v, v, v));
+    }
+    if (!grey) {
+      g->fillCircle(x0 + w - 26, y0 + 24, 11, rgb(245, 238, 200));
+      g->fillCircle(x0 + w - 21, y0 + 20, 10, rgb(top.r, top.g, top.b));   // crescent
+    }
+  } else if (!grey) {
+    // sun along the window from 6:00 (left) to 20:00 (right)
+    const float p = constrain((hr - 6.0f) / 14.0f, 0.0f, 1.0f);
+    const int sx = x0 + 10 + (int)(p * (w - 20)), sy = y0 + h - 20 - (int)(sinf(p * kPi) * (h - 40));
+    const bool warm = hr < 8.0f || hr > 17.5f;
+    g->fillCircle(sx, sy, 15, warm ? rgb(255, 190, 120) : rgb(255, 245, 200));
+    g->fillCircle(sx, sy, 10, warm ? rgb(255, 150, 60) : rgb(255, 230, 120));
+  }
+  if (grey) {
+    for (int i = 0; i < 2; ++i) {
+      const int span = w + 80;
+      const int cxl = x0 - 40 + (int)((now / (90 + i * 40) + i * 60) % span);
+      pa::drawCloud(g, cxl, y0 + 22 + i * 22, 44 + i * 10, night ? rgb(40, 42, 54) : rgb(200, 204, 214));
+    }
+  }
+  if (rain) {
+    for (int i = 0; i < 16; ++i) {
+      const uint32_t hsh = (uint32_t)i * 2654435761u;
+      const int x = x0 + (int)(hsh % (w + 10));
+      const int y = y0 + (int)((now * (5 + (hsh >> 9) % 3) / 10 + (hsh >> 12)) % (h + 12)) - 12;
+      g->drawLine(x, y, x - 2, y + 8, night ? rgb(90, 110, 160) : rgb(230, 240, 255));
+    }
+  } else if (snow) {
+    for (int i = 0; i < 18; ++i) {
+      const uint32_t hsh = (uint32_t)i * 2246822519u;
+      const int x = x0 + (int)(hsh % w) + (int)(sinf(now / 1000.0f + i) * 4);
+      const int y = y0 + (int)((now / (30 + (hsh >> 10) % 20) + (hsh >> 14)) % (h + 6)) - 3;
+      g->fillCircle(x, y, 1 + (hsh >> 20) % 2, kWhite);
+    }
+  } else if (fog) {
+    for (int i = 0; i < 4; ++i) g->fillRect(x0, y0 + 20 + i * 18, w, 6, rgb(190, 192, 200));
+  } else if (m.timeValid && season(m.month, m.day) == 3) {   // autumn leaves blowing past
+    static const uint16_t cols[] = {rgb(230, 120, 40), rgb(200, 70, 40), rgb(190, 150, 50)};
+    for (int i = 0; i < 3; ++i) {
+      const uint32_t hsh = (uint32_t)i * 2654435761u;
+      const float t = now / 1000.0f;
+      const int x = x0 + (int)((now / (40 + i * 13) + hsh % w) % (w + 20)) - 10;
+      const int y = y0 + (int)((now / (55 + i * 9) + (hsh >> 12)) % (h + 20)) - 10 + (int)(sinf(t * 2 + i) * 6);
+      pa::drawLeaf(g, x, y, 5, t * 3 + i, cols[i]);
+    }
+  }
+  g->clearClipRect();
+  // mullions
+  g->fillRect(x0 + w / 2 - 2, y0, 4, h, kWinFrame);
+  g->fillRect(x0, y0 + h / 2 - 2, w, 4, kWinFrame);
 }
 
 // ---- Scenery ---------------------------------------------------------------------------------------
@@ -1197,20 +1700,20 @@ void UiRenderer::drawRelaxVisual(G* g, int snd, int cx, int cy, int r, bool on, 
 void UiRenderer::drawRelax(G* g, const UiModel& m, uint32_t now) {
   const bool it = m.italian;
   drawNightSky(g, now);
-  g->setFont(kFontMed);
-  txt::drawCentered(g, "Relax", cx_, 96, rgb(170, 175, 255));
+  kit::header(g, cx_, 92, pa::Icon::Moon, rgb(190, 180, 255), "Relax");
   const int sel = m.overlaySel % relax::kSoundCount;
   const bool same = (int)relax::sound() == sel;
   const bool on = same && relax::playing();
+  g->drawCircle(cx_, cy_ - 40, 86, rgb(90, 70, 130));
+  g->drawCircle(cx_, cy_ - 40, 87, rgb(60, 46, 90));
   drawRelaxVisual(g, sel, cx_, cy_ - 40, 80, on || (same && relax::fadingOut()), now, it);
   g->setFont(kFontMed);
-  txt::drawCentered(g, relax::name((relax::Sound)sel, it), cx_, cy_ + 72, kWhite);
-  g->setFont(kFontSmall);
+  txt::drawCentered(g, relax::name((relax::Sound)sel, it), cx_, cy_ + 76, kWhite);
   const char* st;
-  if (on) st = it ? "Tocca per fermare" : "Tap to stop";
+  if (on) st = it ? "Ferma" : "Stop";
   else if (same && relax::fadingOut()) st = it ? "Sfuma piano..." : "Fading out...";
-  else st = it ? "Tocca per ascoltare" : "Tap to listen";
-  txt::drawCentered(g, st, cx_, cy_ + 100, on ? kGreen : kDim);
+  else st = it ? "Ascolta" : "Listen";
+  kit::pill(g, cx_, cy_ + 106, 130, 34, st, on ? rgb(110, 90, 200) : kit::kPinkBtn, on ? rgb(70, 54, 140) : kit::kPinkBtnLo);
   // chips: sleep timer and volume
   char a[32];
   const uint16_t tm = relax::timerMin();
@@ -1222,18 +1725,15 @@ void UiRenderer::drawRelax(G* g, const UiModel& m, uint32_t now) {
   } else {
     snprintf(a, sizeof(a), "Timer %u min", tm);
   }
-  g->fillRoundRect(cx_ - 148, kRelaxChipY - 20, 140, 40, 20, kCard);
+  kit::chip(g, cx_ - 76, kRelaxChipY, 140, 38, a, tm ? kYellow : kit::kGlassEdge, tm ? kYellow : kDim);
+  kit::chip(g, cx_ + 76, kRelaxChipY, 140, 38, "", kit::kGlassEdge, kDim);
   g->setFont(kFontSmallBold);
-  txt::drawCentered(g, a, cx_ - 78, kRelaxChipY + 6, tm ? kYellow : kDim);
-  g->fillRoundRect(cx_ + 8, kRelaxChipY - 20, 140, 40, 20, kCard);
-  txt::drawCentered(g, "Vol", cx_ + 50, kRelaxChipY + 6, kDim);
+  txt::drawCentered(g, "Vol", cx_ + 42, kRelaxChipY + 6, kDim);
   for (int i = 0; i < 3; ++i) {
-    g->fillCircle(cx_ + 84 + i * 16, kRelaxChipY, 5, i < relax::volume() ? kWhite : kFaint);
+    g->fillCircle(cx_ + 78 + i * 16, kRelaxChipY, 5, i < relax::volume() ? kWhite : kFaint);
   }
-  drawCarouselArrows(g);
-  for (int i = 0; i < relax::kSoundCount; ++i) {
-    g->fillCircle(cx_ - (relax::kSoundCount - 1) * 7 + i * 14, 418, i == sel ? 4 : 3, i == sel ? kWhite : kFaint);
-  }
+  kit::arrows(g, cx_, cy_ - 40, 186, rgb(200, 180, 230));
+  kit::dots(g, cx_, 426, relax::kSoundCount, sel, rgb(190, 180, 255));
 }
 
 // ---- Seasonal events --------------------------------------------------------------------------
