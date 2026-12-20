@@ -1,0 +1,25 @@
+{
+  "name": "Pepita Curious",
+  "animation": "curious",
+  "frames": 8,
+  "frame_width": 256,
+  "frame_height": 256,
+  "spritesheets": {
+    "4x2": "spritesheets/pepita_curious_4x2.png",
+    "8x1": "spritesheets/pepita_curious_8x1.png"
+  },
+  "individual_frames": [
+    "individual/pepita_curious_01.png",
+    "individual/pepita_curious_02.png",
+    "individual/pepita_curious_03.png",
+    "individual/pepita_curious_04.png",
+    "individual/pepita_curious_05.png",
+    "individual/pepita_curious_06.png",
+    "individual/pepita_curious_07.png",
+    "individual/pepita_curious_08.png"
+  ],
+  "format": "PNG RGBA, transparent background",
+  "playback": "loop",
+  "recommended_fps": 8,
+  "notes": "Head tilt / curious expression. Verify alpha edges and frame alignment on target device."
+}

@@ -122,7 +122,10 @@
    "loop": false,
    "vista": "3/4 frontale, seduta",
    "descrizione": "Inclina la testa di lato e alza un orecchio, poi resta in posa (l'ultimo frame viene tenuto).",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/curiosa",
+   "chiudi_buchi": true,
+   "pulisci_bordo": true
   },
   {
    "id": "allerta",

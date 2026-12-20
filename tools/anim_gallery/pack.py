@@ -94,6 +94,31 @@ def drop_white_bg(im, thr=250):
     return Image.fromarray(a.astype(np.uint8), "RGBA")
 
 
+def close_holes(im, edge=2):
+    """For frames whose black parts (pupils, nose) were keyed out as background:
+    transparent pockets fully enclosed by the body are made opaque again, in the
+    near-black they had. The outer outline is never touched. Packed copy only."""
+    import cv2
+    import numpy as np
+    from scipy import ndimage
+    a = np.array(im).astype(np.int32)
+    al = a[..., 3]
+    solid = al > 16
+    filled = ndimage.binary_fill_holes(solid)
+    holes = filled & ~solid
+    ring = cv2.dilate(holes.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    dist = cv2.distanceTransform(filled.astype(np.uint8), cv2.DIST_L2, 3)
+    fix = (holes | (ring & (al < 255)) | (al < 255)) & (dist > edge)   # also see-through specks inside
+    k = al[fix, None] / 255.0                      # blend what is left over a warm black
+    a[..., :3][fix] = (a[..., :3][fix] * k + np.array([22, 14, 12]) * (1 - k)).astype(np.int32)
+    a[..., 3][fix] = 255
+    lab, n = ndimage.label(a[..., 3] > 0)          # stray specks around the outline
+    if n > 1:
+        sizes = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))
+        a[..., 3][np.isin(lab, 1 + np.nonzero(sizes < 200)[0])] = 0
+    return Image.fromarray(a.astype(np.uint8), "RGBA")
+
+
 def fixed(s, n):
     b = s.encode("utf-8")[:n - 1]
     return b + b"\0" * (n - len(b))
@@ -150,6 +175,8 @@ def main():
                 raise SystemExit(f"{a['id']}: no frames in {d}/individual")
             for f in files:
                 im = Image.open(f).convert("RGBA")
+                if a.get("chiudi_buchi"):   # pupils / nose keyed out as background
+                    im = close_holes(im)
                 if a.get("togli_sfondo_bianco"):   # white background patches left in the frame
                     im = drop_white_bg(im)
                 if a.get("pulisci_bordo"):   # white rim from a flood-filled background
