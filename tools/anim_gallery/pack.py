@@ -122,7 +122,7 @@ def main():
             mf = next(os.path.join(d, n) for n in ("assets_manifest.json", "manifest.json")
                       if os.path.exists(os.path.join(d, n)))
             man = json.load(open(mf))
-            fps = a.get("fps_override") or man.get("suggested_fps") or man.get("recommended_fps") or man.get("fps") or fps
+            fps = a.get("fps_override") or man.get("suggested_fps") or man.get("recommended_fps") or man.get("fps_recommended") or man.get("fps") or fps
             loop = man.get("loop", loop)
             files = sorted(glob.glob(os.path.join(d, "individual", "*.png")))
             if not files:

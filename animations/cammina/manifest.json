@@ -1,0 +1,34 @@
+{
+  "animation": "walk",
+  "description": "Pepita cammina verso destra, ciclo di 8 frame",
+  "frame_count": 8,
+  "frame_width": 256,
+  "frame_height": 256,
+  "grid": {
+    "columns": 4,
+    "rows": 2
+  },
+  "fps_recommended": 10,
+  "fps_range": [
+    8,
+    12
+  ],
+  "loop": true,
+  "format": "PNG RGBA",
+  "transparent_background": true,
+  "individual_frames": [
+    "individual/pepita_walk_01.png",
+    "individual/pepita_walk_02.png",
+    "individual/pepita_walk_03.png",
+    "individual/pepita_walk_04.png",
+    "individual/pepita_walk_05.png",
+    "individual/pepita_walk_06.png",
+    "individual/pepita_walk_07.png",
+    "individual/pepita_walk_08.png"
+  ],
+  "spritesheets": [
+    "spritesheets/pepita_walk_4x2.png",
+    "spritesheets/pepita_walk_8x1.png"
+  ],
+  "notes": "Frame ricavati da un unico sheet generato; controllare continuità del passo e alpha sul dispositivo."
+}
