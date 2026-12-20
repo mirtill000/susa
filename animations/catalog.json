@@ -65,7 +65,9 @@
    "loop": true,
    "vista": "3/4 frontale, seduta",
    "descrizione": "Seduta, coda che va a destra e sinistra, testa leggermente inclinata, espressione contenta.",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/scodinzola",
+   "pulisci_bordo": true
   },
   {
    "id": "cammina",

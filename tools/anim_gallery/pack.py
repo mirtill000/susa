@@ -57,6 +57,26 @@ def encode(im):
     return ncol, pal + zlib.compress(idx, 9)
 
 
+def defringe(im, band=3):
+    """For frames cut from a white background by flood fill: the 1-3 px rim
+    left around the outline takes the colour of the fur just inside, and its
+    outermost pixel is softened. Only the packed copy changes, never the zip."""
+    import cv2
+    import numpy as np
+    a = np.array(im).astype(np.float32)
+    rgb, al = a[..., :3], a[..., 3] / 255.0
+    solid = (al > 0.05).astype(np.uint8)
+    dist = cv2.distanceTransform(solid, cv2.DIST_L2, 3)
+    rim = (dist > 0) & (dist <= band)
+    inner = (dist > band + 0.5).astype(np.float32)
+    num = cv2.blur(rgb * inner[..., None], (9, 9))
+    den = cv2.blur(inner, (9, 9))[..., None]
+    fill = np.where(den > 1e-3, num / np.maximum(den, 1e-3), rgb)
+    rgb[rim] = fill[rim]
+    al[(dist > 0) & (dist <= 1)] *= 0.55
+    return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), al * 255]).astype(np.uint8), "RGBA")
+
+
 def fixed(s, n):
     b = s.encode("utf-8")[:n - 1]
     return b + b"\0" * (n - len(b))
@@ -109,6 +129,8 @@ def main():
                 raise SystemExit(f"{a['id']}: no frames in {d}/individual")
             for f in files:
                 im = Image.open(f).convert("RGBA")
+                if a.get("pulisci_bordo"):   # white rim from a flood-filled background
+                    im = defringe(im)
                 cw, ch = max(cw, im.width), max(ch, im.height)
                 bb = im.getchannel("A").point(lambda v: 255 if v > 3 else 0).getbbox()
                 if not bb:
