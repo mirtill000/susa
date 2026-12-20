@@ -262,7 +262,10 @@
    "loop": true,
    "vista": "3/4 frontale",
    "descrizione": "Muso nella ciotola rosa con le crocchette, la testa si alza e si abbassa.",
-   "stato": "da creare"
+   "stato": "pronta",
+   "cartella": "animations/mangia",
+   "allinea_su": [130, 190, 222, 226],
+   "togli_puntini": true
   },
   {
    "id": "beve",

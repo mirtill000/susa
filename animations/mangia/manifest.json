@@ -1,0 +1,46 @@
+{
+  "asset": "pepita_eating",
+  "action": "eating",
+  "frame_count": 8,
+  "frame_size": [
+    256,
+    256
+  ],
+  "format": "PNG RGBA",
+  "background": "transparent",
+  "spritesheets": {
+    "4x2": {
+      "file": "spritesheets/pepita_eating_4x2.png",
+      "size": [
+        1024,
+        512
+      ],
+      "order": "left-to-right, top-to-bottom"
+    },
+    "8x1": {
+      "file": "spritesheets/pepita_eating_8x1.png",
+      "size": [
+        2048,
+        256
+      ],
+      "order": "left-to-right"
+    }
+  },
+  "individual_frames": [
+    "individual/pepita_eating_01.png",
+    "individual/pepita_eating_02.png",
+    "individual/pepita_eating_03.png",
+    "individual/pepita_eating_04.png",
+    "individual/pepita_eating_05.png",
+    "individual/pepita_eating_06.png",
+    "individual/pepita_eating_07.png",
+    "individual/pepita_eating_08.png"
+  ],
+  "recommended_fps": 6,
+  "playback": "loop",
+  "notes": [
+    "The food bowl is part of each character frame.",
+    "Check the crop and transparent edges on the target display before firmware integration.",
+    "Use the same frame anchor and display scale across the animation."
+  ]
+}

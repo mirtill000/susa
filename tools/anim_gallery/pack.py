@@ -143,6 +143,29 @@ def drop_specks(im, min_px=200):
     return Image.fromarray(a, "RGBA")
 
 
+def align_offsets(files, rect):
+    """Per-frame shift that keeps a still object (the bowl) where it is in frame 1:
+    `rect` = [x0, y0, x1, y1] around it in frame 1, found in every frame by template
+    matching. Only the frame offsets change, the pixels are not resampled."""
+    import cv2
+    import numpy as np
+
+    def rgb(f):
+        im = Image.open(f).convert("RGBA")
+        bg = Image.new("RGBA", im.size, (0, 0, 0, 255))
+        bg.alpha_composite(im)
+        return np.array(bg.convert("RGB")).astype(np.float32)
+
+    x0, y0, x1, y1 = rect
+    tpl = rgb(files[0])[y0:y1, x0:x1]
+    out = []
+    for f in files:
+        r = cv2.matchTemplate(rgb(f), tpl, cv2.TM_CCOEFF_NORMED)
+        _, _, _, (x, y) = cv2.minMaxLoc(r)
+        out.append((x0 - x, y0 - y))
+    return out
+
+
 def fixed(s, n):
     b = s.encode("utf-8")[:n - 1]
     return b + b"\0" * (n - len(b))
@@ -197,7 +220,8 @@ def main():
             files = sorted(glob.glob(os.path.join(d, "individual", "*.png")))
             if not files:
                 raise SystemExit(f"{a['id']}: no frames in {d}/individual")
-            for f in files:
+            shift = align_offsets(files, a["allinea_su"]) if a.get("allinea_su") else [(0, 0)] * len(files)
+            for f, (dx, dy) in zip(files, shift):
                 im = Image.open(f).convert("RGBA")
                 if a.get("chiudi_buchi"):   # pupils / nose keyed out as background
                     im = close_holes(im)
@@ -211,7 +235,7 @@ def main():
                 bb = im.getchannel("A").point(lambda v: 255 if v > 3 else 0).getbbox()
                 if not bb:
                     bb = (0, 0, 1, 1)
-                frames.append((bb[0], bb[1], im.crop(bb)))
+                frames.append((bb[0] + dx, bb[1] + dy, im.crop(bb)))
             cnt = len(files)
         flags = (1 if loop else 0) | (2 if cnt else 0)
         anims.append(fixed(a["id"], 16) + fixed(a["nome"], 40) + fixed(a.get("gruppo", ""), 16) +

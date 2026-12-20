@@ -38,7 +38,7 @@ Priorità: 1 = serve subito (Home, cure base, trucchi principali), 2 = poi, 3 = 
 | 16 | `malata` | Malata | Salute | 2 | 6 | 6 | loop | 3/4 frontale, sdraiata | Borsa del ghiaccio azzurra in testa, occhi stanchi, piccolo tremito. | **da creare** |
 | 17 | `starnuto` | Starnuto | Salute | 3 | 6 | 12 | una volta | 3/4 frontale, seduta | Arriccia il naso, chiude gli occhi, starnutisce scuotendo la testa. | **da creare** |
 | 18 | `brrr` | Ha freddo | Salute | 3 | 6 | 12 | loop | 3/4 frontale, seduta | Trema, orecchie basse, sciarpa rossa. | **da creare** |
-| 19 | `mangia` | Mangia | Cura | 1 | 8 | 8 | loop | 3/4 frontale | Muso nella ciotola rosa con le crocchette, la testa si alza e si abbassa. | **da creare** |
+| 19 | `mangia` | Mangia | Cura | 1 | 8 | 8 | loop | 3/4 frontale | Muso nella ciotola rosa con le crocchette, la testa si alza e si abbassa. | **pronta** |
 | 20 | `beve` | Beve | Cura | 2 | 8 | 10 | loop | 3/4 frontale | Lecca l'acqua dalla ciotola azzurra. | **da creare** |
 | 21 | `bagnetto` | Bagnetto | Cura | 1 | 8 | 8 | loop | 3/4 frontale, nella vasca | Nella vasca bianca con la schiuma, si muove un po' e sorride (bolle disegnate nella vasca, niente bolle volanti). | **da creare** |
 | 22 | `scrolla` | Si scrolla l'acqua | Cura | 2 | 8 | 14 | una volta | 3/4 frontale, in piedi | Pelo bagnato, si scuote dalla testa alla coda. | **da creare** |
